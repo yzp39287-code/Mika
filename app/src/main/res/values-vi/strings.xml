@@ -214,4 +214,5 @@
     <string name="star_go_github">Bấm Star trên GitHub</string>
     <string name="star_done">Tôi đã bấm Star rồi</string>
     <string name="star_later">Để sau nhé</string>
+    <string name="model_reasoning_always_on">Mô hình này không hỗ trợ tắt suy nghĩ (thay vào đó dùng mặc định).</string>
 </resources>

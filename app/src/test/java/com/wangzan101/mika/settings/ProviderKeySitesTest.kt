@@ -1,5 +1,6 @@
 package com.wangzan101.mika.settings
 
+import com.wangzan101.mika.core.model.OpenKodo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -43,7 +44,11 @@ class ProviderKeySitesTest {
     @Test
     fun `每个云服务商预设都能认出申请页`() {
         // 官方 Key 申请页暂未确认的预设:显式豁免,确认了就把映射补上、从这里去掉
-        val unmapped = setOf("OpenCode Go")
+        // OpenKodo(第三方中转)的官方申请页未核实,不猜 URL;主/备域名都不给链接。
+        val unmapped = setOf("OpenCode Go", "OpenKodo（OpenAI 兼容）", "OpenKodo（Anthropic 兼容）")
+        assertNull(ProviderKeySites.forBaseUrl(OpenKodo.OPENAI_BASE))
+        assertNull(ProviderKeySites.forBaseUrl(OpenKodo.ANTHROPIC_BASE))
+        assertNull(ProviderKeySites.forBaseUrl(OpenKodo.FALLBACK_OPENAI_BASE))
         // 自建(本机地址)和自定义(空地址)不在内;映射表跟着预设清单走,漏了就失败
         val missing = ProviderPresets.all
             .filter { !it.selfHosted && it.baseUrl.isNotEmpty() }

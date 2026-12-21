@@ -197,4 +197,5 @@
     <string name="star_go_github">Поставить Star на GitHub</string>
     <string name="star_done">Я уже поставил(а) Star</string>
     <string name="star_later">Может, позже</string>
+    <string name="model_reasoning_always_on">Эта модель не поддерживает отключение размышлений (вместо этого используется значение по умолчанию).</string>
 </resources>

@@ -255,6 +255,12 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
             )
         }
 
+        // 第三方中转的数据边界提示；Anthropic 兼容端点再提示优先用 OpenAI 兼容预设。
+        ModelsCopy.relayWarning(p.baseUrl)?.let { FooterNote(it, Modifier.testTag("provider-relay-warning"), color = c.warn) }
+        if (ModelsCopy.relayPrefersOpenAi(p.baseUrl, p.kind)) {
+            FooterNote(ModelsCopy.OPENKODO_PREFER_OPENAI, Modifier.testTag("provider-openkodo-prefer-openai"))
+        }
+
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             GroupLabel(ModelsCopy.MODELS, Modifier.weight(1f))
             BarIconButton(MikaIcons.Refresh, ModelsCopy.REFRESH, actions.refresh, enabled = state != ListState.Running)

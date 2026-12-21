@@ -26,6 +26,7 @@ import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.core.model.ModelSession
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
+import com.wangzan101.mika.core.model.ThinkingPolicy
 import com.wangzan101.mika.core.search.GoogleGroundingSearch
 import com.wangzan101.mika.core.search.WebSearch
 import com.wangzan101.mika.core.model.usage.ProactiveBudget
@@ -87,6 +88,7 @@ internal fun ProviderStore.meteredWith(
 ): ChatModel {
     val p = provider(cfg.providerId)
     val listed = listedOf(cfg)
+    val effective = ReasoningOptions.effectiveEfforts(cfg, listed)
     val source = UsageSource(cfg.providerId, p?.name ?: cfg.name, cfg.model, purpose,
         tariff = Tariffs.forEndpoint(adapterFor(cfg, listed?.endpoint).second))
     val settings = p?.contextSettings?.get(cfg.model)
@@ -97,16 +99,19 @@ internal fun ProviderStore.meteredWith(
         compactionTriggerTokens = settings.triggerTokens,
         compactionEveryRounds = TEMP_COMPACTION_EVERY_ROUNDS,
     ))
-    val roleEffort = if (useRoleEffort) effortOverride ?: _roles.value.reasoningEffort(role) else effortOverride
+    // 所有入口(主模型/轻量/主动/备援/组/旧存档)的档位都在这里过一遍强制思考守卫。
+    val rawEffort = if (useRoleEffort) effortOverride ?: _roles.value.reasoningEffort(role) else effortOverride
+    val roleEffort = ThinkingPolicy.sanitizeEffort(cfg.model, rawEffort, effective)
     // 主动能力:思考取服务商写明的最低档;回复短的那两种请求另设上限(见 ProactiveModelSetup)
     val (effort, cap) = if (purpose == UsagePurpose.Proactive) {
-        ProactiveModelSetup.of(adapterFor(cfg, listed?.endpoint).first, ReasoningOptions.of(cfg, listed), roleEffort, call)
+        ProactiveModelSetup.of(adapterFor(cfg, listed?.endpoint).first, ReasoningOptions.of(cfg, listed), roleEffort, call,
+            model = cfg.model, reasoningEfforts = effective)
     } else roleEffort to null
     return modelFactory(configured, apiKey(cfg.id), listed?.endpoint, ClientSetup(
         headers(p?.sessionHeader, session), maxOutputTokens = cap, reasoningEffort = effort,
         thinkingTypes = listed?.thinkingTypes, readTimeoutSeconds = settings?.readTimeoutSeconds,
         serviceTier = p?.requestedServiceTier(cfg.model, listed?.endpoint),
-        promptCacheKey = session.id,
+        promptCacheKey = session.id, reasoningEfforts = effective,
     )).metered(source, usage, beforeRetry = beforeRetry, beforeCall = beforeCall)
 }
 

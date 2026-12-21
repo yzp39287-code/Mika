@@ -198,4 +198,5 @@
     <string name="star_go_github">ثبت Star در GitHub</string>
     <string name="star_done">قبلاً Star داده‌ام</string>
     <string name="star_later">شاید بعداً</string>
+    <string name="model_reasoning_always_on">این مدل از خاموش‌کردن تفکر پشتیبانی نمی‌کند (در عوض پیش‌فرض استفاده می‌شود).</string>
 </resources>

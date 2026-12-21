@@ -56,4 +56,6 @@
     <string name="task_fail_group_exhausted_detail">模型组「%1$s」的模型都达到限额了（%2$s）。请稍后再试或调整组设置。</string>
     <string name="task_fail_cancelled">已取消</string>
     <string name="task_fail_aborted">任务异常中断</string>
+    <string name="task_fail_always_thinking">该模型强制思考，不能关闭思考。请在设置 › 模型里把思考强度改为默认或受支持的档位（low、medium、high、xhigh、max）。</string>
+    <string name="task_fail_always_thinking_detail">该模型强制思考，不能关闭思考。服务端说明：%1$s。请在设置 › 模型里把思考强度改为默认或受支持的档位（low、medium、high、xhigh、max）。</string>
 </resources>

@@ -56,4 +56,6 @@
     <string name="task_fail_group_exhausted_detail">All models in group “%1$s” have reached their limits (%2$s). Try again later or adjust the group settings.</string>
     <string name="task_fail_cancelled">Cancelled</string>
     <string name="task_fail_aborted">The task stopped unexpectedly</string>
+    <string name="task_fail_always_thinking">This model always thinks and does not allow turning thinking off. In Settings › Model, set reasoning effort to default or a supported level (low, medium, high, xhigh or max).</string>
+    <string name="task_fail_always_thinking_detail">This model always thinks and does not allow turning thinking off. The server said: %1$s. In Settings › Model, set reasoning effort to default or a supported level (low, medium, high, xhigh or max).</string>
 </resources>

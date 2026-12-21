@@ -14,9 +14,12 @@ import com.wangzan101.mika.core.model.GroupStrategy
 import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.core.model.ListFailure
 import com.wangzan101.mika.core.model.ModelListResult
+import com.wangzan101.mika.core.model.OpenKodo
 import com.wangzan101.mika.settings.ModelOption
 import com.wangzan101.mika.settings.Provider
 import com.wangzan101.mika.settings.ProviderConfig
+import com.wangzan101.mika.settings.ProviderPreset
+import com.wangzan101.mika.settings.ProviderPresets
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.settings.RoleChoice
 import com.wangzan101.mika.settings.RoleChoices
@@ -431,6 +434,30 @@ object ModelsCopy {
         ProviderConfig.Kind.ChatGpt -> "ChatGPT"
         ProviderConfig.Kind.Xai -> "xAI Responses"
     }
+
+    // ---------- 第三方中转(OpenKodo)与强制思考提示 ----------
+
+    /**
+     * 第三方中转服务的数据边界提示:消息与 Key 会经由中转发给上游模型,隐私敏感内容建议用本地模型。
+     * 不是中转的预设/地址为 null。只陈述中转事实,不写未核实的留存/违约指控。
+     */
+    fun relayWarning(baseUrl: String): String? {
+        val preset = relayPreset(baseUrl) ?: return null
+        val name = if (OpenKodo.isOpenKodo(baseUrl)) "OpenKodo" else preset.label
+        return tr(R.string.model_relay_warning, name)
+    }
+
+    /** 中转选了 Anthropic 兼容端点时提示优先用 OpenAI 兼容预设(Anthropic 端点近期有用量重复计数的反馈)。 */
+    fun relayPrefersOpenAi(baseUrl: String, kind: ProviderConfig.Kind): Boolean =
+        kind == ProviderConfig.Kind.Anthropic && OpenKodo.isOpenKodo(baseUrl) && relayPreset(baseUrl) != null
+
+    private fun relayPreset(baseUrl: String): ProviderPreset? =
+        ProviderPresets.forBaseUrl(baseUrl)?.takeIf { it.relay } ?: ProviderPresets.forHost(baseUrl)?.takeIf { it.relay }
+
+    val OPENKODO_PREFER_OPENAI: String get() = tr(R.string.model_openkodo_prefer_openai)
+
+    /** 旧存档选了 none、但模型强制思考时显示在思考强度弹窗里的说明。 */
+    val ALWAYS_THINKING_NOTE: String get() = tr(R.string.model_reasoning_always_on)
 
     fun shortUrl(url: String) = url.removePrefix("https://").removePrefix("http://")
 

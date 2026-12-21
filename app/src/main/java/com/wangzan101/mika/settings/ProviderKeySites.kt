@@ -5,6 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 /**
  * 各家官方申请 API Key 的页面,按 baseUrl 的主机名认:选了预设、或自定义手填了官方地址,都能给出直达链接。
  * 只收官方文档/控制台写明的地址,跟着 [ProviderPresets] 的清单走;认不出的为 null,界面上不显示链接。
+ * OpenKodo 官方申请页尚未核实,不猜 URL,暂不提供直达链接(见 ProviderKeySitesTest 的显式豁免)。
  */
 object ProviderKeySites {
     private val byHost: Map<String, String> = mapOf(

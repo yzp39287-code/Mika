@@ -317,6 +317,8 @@ data class RoleChoices(
  * 建一个模型客户端时额外给的:[headers] 每个请求都带(客户端标识、会话号,见 [ClientHeaders]);
  * [maxOutputTokens] 限制回复长度(连接测试、主动能力的短回复用),null 按适配器默认(模型资料写明的上限或默认值,见 [com.wangzan101.mika.core.model.OutputLimit]);[reasoningEffort] 是这个用途选的思考强度;
  * [thinkingTypes] 是模型列表写明这个模型接受的思考方式(见 [ListedModel.thinkingTypes]),没说为 null;
+ * [reasoningEfforts] 是“有效目录档位”(列表写明的档位,再按官方文档补齐写明的 `none`),强制思考守卫据此判断
+ * 目录是否声明了不能关闭的档位(见 core 的 ThinkingPolicy);null 表示只看静态白名单。
  * [readTimeoutSeconds] 是这条配置单独的读超时,慢速本地推理(#295)可调大,null 用全局默认(120 秒)。
  * [promptCacheKey] 是这次请求所属对话的会话号([com.wangzan101.mika.core.model.ModelSession.id]),Chat Completions 和 Responses
  * 发作 `prompt_cache_key`,让同一段对话的请求落到同一处、命中提示词缓存;null 不发。
@@ -329,6 +331,7 @@ data class ClientSetup(
     val readTimeoutSeconds: Int? = null,
     val serviceTier: OpenAiServiceTier? = null,
     val promptCacheKey: String? = null,
+    val reasoningEfforts: List<String>? = null,
 )
 
 /** 「测试并保存」试调用(见 [ProviderStore.probe])的结果。 */

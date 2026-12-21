@@ -34,4 +34,6 @@
     <string name="vendor_group_other">别的用途 · %1$d</string>
     <string name="vendor_empty">还没有服务商</string>
     <string name="vendor_signin_note">用你已经买了的订阅或余额，不用填 Key。</string>
+    <string name="model_relay_warning">第三方中转：消息与 Key 会经由 %1$s 发送给上游模型，隐私敏感内容建议使用本地模型。</string>
+    <string name="model_openkodo_prefer_openai">OpenKodo 的 Anthropic 兼容端点近期有反馈 input_tokens 与 cache_read_input_tokens 重复计数的显示问题，建议优先使用 OpenAI 兼容预设。</string>
 </resources>

@@ -12,6 +12,7 @@ import com.wangzan101.mika.core.model.ModelProtocol
 import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.core.model.OpenAiServiceTier
 import com.wangzan101.mika.core.model.PromptCaching
+import com.wangzan101.mika.core.model.ThinkingPolicy
 import com.wangzan101.mika.core.workspace.AtomicFiles
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -136,14 +137,33 @@ internal fun ProviderStore.repairUnavailableReasoningEfforts() {
         val cfgs = groupFor(role)?.enabledMembers?.mapNotNull { m -> _configs.value.firstOrNull { it.id == m.configId } }
             ?: listOfNotNull(configFor(role))
         if (cfgs.isEmpty()) return@mapNotNull null
-        val supported = cfgs.any { cfg ->
+        val accepted = cfgs.firstNotNullOfOrNull { cfg ->
             val listed = provider(cfg.providerId)?.models?.firstOrNull { it.id == cfg.model }
             val options = ReasoningOptions.of(cfg, listed)
-            options != null && effort in options.levels
+            val clean = ThinkingPolicy.sanitizeEffort(cfg.model, effort, ReasoningOptions.effectiveEfforts(cfg, listed))
+            clean?.takeIf { options != null && it in options.levels }
         }
-        if (supported) role to effort else null
+        if (accepted != null) role to accepted else null
     }.toMap()
     _roles.value = _roles.value.copy(reasoningEfforts = repaired)
+    // 组成员的旧档位(MiniMax-M4 的 none 等)同样清理;只动强制思考守卫会拒绝的值,其余保持原样。
+    val groups = _groups.value.map { sanitizeGroupEfforts(it) }
+    if (groups != _groups.value) _groups.value = groups
+}
+
+/**
+ * 把组里每个成员的思考档位过一遍强制思考守卫:强制思考模型的 `none`/不支持的档位清成 null,
+ * 其他模型的档位原样保留。保存组与读盘修复共用,避免旧存档或手输把关闭参数带进请求。
+ */
+internal fun ProviderStore.sanitizeGroupEfforts(group: ModelGroup): ModelGroup {
+    val members = group.members.map { m ->
+        val effort = m.reasoningEffort ?: return@map m
+        val cfg = _configs.value.firstOrNull { it.id == m.configId } ?: return@map m
+        val listed = provider(cfg.providerId)?.models?.firstOrNull { it.id == cfg.model }
+        val clean = ThinkingPolicy.sanitizeEffort(cfg.model, effort, ReasoningOptions.effectiveEfforts(cfg, listed))
+        if (clean == effort) m else m.copy(reasoningEffort = clean)
+    }
+    return if (members == group.members) group else group.copy(members = members)
 }
 
 /**
@@ -214,6 +234,8 @@ internal fun ProviderStore.providerOf(o: JsonObject) = Provider(
             },
             unsupportedApis = m["unsupportedApis"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty(),
             protocols = m["protocols"]?.jsonArray?.mapNotNull { ModelProtocol.of(it.jsonPrimitive.content) }?.takeIf { it.isNotEmpty() },
+            maxOutputTokens = m["maxOutputTokens"]?.jsonPrimitive?.intOrNull,
+            catalogUnmatched = m["catalogUnmatched"]?.jsonPrimitive?.booleanOrNull ?: false,
         )
     },
 )
@@ -350,6 +372,8 @@ internal fun ProviderStore.configJson(
                                     }
                                     if (m.unsupportedApis.isNotEmpty()) putJsonArray("unsupportedApis") { m.unsupportedApis.forEach { add(it) } }
                                     m.protocols?.takeIf { it.isNotEmpty() }?.let { ps -> putJsonArray("protocols") { ps.forEach { add(it.wire) } } }
+                                    m.maxOutputTokens?.let { put("maxOutputTokens", it) }
+                                    if (m.catalogUnmatched) put("catalogUnmatched", true)
                                 }
                             }
                         }

@@ -22,6 +22,8 @@ data class ModelOption(
     val chat: Boolean? = null,
     val typed: Boolean = false,
     val visionByUser: Boolean? = null,
+    /** 公开目录里没找到这个模型(目录失败或不匹配):请求按所选预设的协议发,列表里标「未匹配公开目录」。 */
+    val catalogUnmatched: Boolean = false,
 ) {
     /** 供参考的能力标记;用户选模型时不按它们过滤。 */
     val canBeMain: Boolean get() = capabilities.toolCalls
@@ -42,6 +44,8 @@ object ModelOptions {
                     vision = m.vision ?: base.vision,
                     contextTokens = m.contextTokens ?: base.contextTokens,
                     reasoning = m.reasoning ?: base.reasoning,
+                    // 目录写明回复上限时带上;没写就沿用预设/内置资料的初值
+                    maxOutputTokens = m.maxOutputTokens ?: base.maxOutputTokens,
                     // 看图定位准不准要实测过才算,新连的一律未验证
                     groundingVerified = false,
                 ),
@@ -50,6 +54,7 @@ object ModelOptions {
                 contextKnown = m.contextTokens != null,
                 displayName = m.displayName,
                 chat = m.chat,
+                catalogUnmatched = m.catalogUnmatched,
             )
         }.sortedBy { if (it.canBeMain) 0 else 1 }
 

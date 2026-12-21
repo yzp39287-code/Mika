@@ -214,4 +214,5 @@
     <string name="star_go_github">GitHub\'da Star ver</string>
     <string name="star_done">Star verdim bile</string>
     <string name="star_later">Belki sonra</string>
+    <string name="model_reasoning_always_on">Bu model düşünmeyi kapatmayı desteklemez (bunun yerine varsayılan kullanılır).</string>
 </resources>

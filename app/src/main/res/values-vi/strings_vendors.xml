@@ -34,4 +34,6 @@
     <string name="vendor_group_other">Mục đích khác · %1$d</string>
     <string name="vendor_empty">Chưa có nhà cung cấp</string>
     <string name="vendor_signin_note">Dùng gói đăng ký hoặc số dư bạn đã trả. Không cần API key.</string>
+    <string name="model_relay_warning">Trung chuyển bên thứ ba: tin nhắn và khóa API của bạn được gửi qua %1$s đến các mô hình thượng nguồn. Với nội dung nhạy cảm, hãy dùng mô hình cục bộ.</string>
+    <string name="model_openkodo_prefer_openai">Gần đây có báo cáo rằng endpoint tương thích Anthropic của OpenKodo tính mức sử dụng hai lần (input_tokens và cache_read_input_tokens). Nên ưu tiên cài đặt sẵn tương thích OpenAI.</string>
 </resources>

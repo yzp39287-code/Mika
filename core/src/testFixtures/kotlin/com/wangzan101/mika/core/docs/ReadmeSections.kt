@@ -2,6 +2,7 @@ package com.wangzan101.mika.core.docs
 
 import com.wangzan101.mika.core.learn.knowledge.IndexEntry
 import com.wangzan101.mika.core.learn.knowledge.KnowledgeIndex
+import com.wangzan101.mika.core.model.OpenKodo
 import java.io.File
 
 /**
@@ -10,7 +11,8 @@ import java.io.File
  * `./gradlew updateReadme` 改写这两份 README;core 的 `ReadmeSectionsTest` 守着它们和生成结果一致。其他译文不带生成段落。
  *
  * 知识清单用构建索引的同一个 [KnowledgeIndex.build],顺序就是索引的顺序。服务商预设在 app 的 `ProviderPresets.kt` 里,
- * core 加载不了安卓模块的类,这里按「`ProviderPreset("名字", ProviderConfig.Kind.<类型>, "地址"`」逐条读源码;
+ * core 加载不了安卓模块的类,这里按「`ProviderPreset("名字", ProviderConfig.Kind.<类型>, "地址"`」逐条读源码
+ * (地址也可以是 `OpenKodo.OPENAI_BASE` 这类集中常量,在这里解析成实际地址);
  * app 的 `ReadmePresetsTest` 拿真对象 `ProviderPresets.all` 对照,读法跟不上源码时那边失败。
  */
 object ReadmeSections {
@@ -30,10 +32,22 @@ object ReadmeSections {
     /** 源码里的一条预设;[kind] 是 `ProviderConfig.Kind` 的枚举名,[baseUrl] 为空的是「自定义」。 */
     data class Preset(val label: String, val kind: String, val baseUrl: String)
 
-    private val PRESET = Regex("""ProviderPreset\(\s*"([^"]+)"\s*,\s*ProviderConfig\.Kind\.(\w+)\s*,\s*"([^"]*)"""")
+    private val PRESET = Regex("""ProviderPreset\(\s*"([^"]+)"\s*,\s*ProviderConfig\.Kind\.(\w+)\s*,\s*(?:"([^"]*)"|([A-Za-z_][\w.]*))""")
+
+    /** 预设地址里允许用集中常量,避免把 OpenKodo 主/备域名散在源码里;只认这里登记过的常量。 */
+    private fun presetUrl(literal: String?, constant: String?): String = when {
+        constant == null -> literal.orEmpty()
+        constant == "OpenKodo.OPENAI_BASE" -> OpenKodo.OPENAI_BASE
+        constant == "OpenKodo.ANTHROPIC_BASE" -> OpenKodo.ANTHROPIC_BASE
+        constant == "OpenKodo.FALLBACK_OPENAI_BASE" -> OpenKodo.FALLBACK_OPENAI_BASE
+        constant == "OpenKodo.FALLBACK_ANTHROPIC_BASE" -> OpenKodo.FALLBACK_ANTHROPIC_BASE
+        else -> error("ProviderPresets.kt 里的预设地址用了未登记的常量 $constant")
+    }
 
     fun presets(source: String): List<Preset> =
-        PRESET.findAll(source).map { Preset(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }.toList()
+        PRESET.findAll(source).map {
+            Preset(it.groupValues[1], it.groupValues[2], presetUrl(it.groups[3]?.value, it.groups[4]?.value))
+        }.toList()
 
     private fun kindName(kind: String) = when (kind) { "OpenAiCompat" -> "OpenAI 兼容"; "OpenAiResponses" -> "OpenAI Responses"; else -> kind }
     private fun kindNameEn(kind: String) = when (kind) { "OpenAiCompat" -> "OpenAI-compatible"; "OpenAiResponses" -> "OpenAI Responses"; else -> kind }

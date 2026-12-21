@@ -130,4 +130,5 @@
         <item quantity="one">%1$d achquch qoshush</item>
         <item quantity="other">%1$d achquch qoshush</item>
     </plurals>
+    <string name="cap_catalog_unmatched">Ammiwi munderijide yoq</string>
 </resources>

@@ -56,4 +56,6 @@
     <string name="task_fail_group_exhausted_detail">Все модели группы «%1$s» исчерпали лимиты (%2$s). Повторите позже или измените настройки группы.</string>
     <string name="task_fail_cancelled">Отменено</string>
     <string name="task_fail_aborted">Задача неожиданно прервалась</string>
+    <string name="task_fail_always_thinking">Эта модель всегда размышляет и не позволяет отключить размышления. В разделе Настройки › Модель установите уровень размышлений по умолчанию или один из поддерживаемых уровней (low, medium, high, xhigh или max).</string>
+    <string name="task_fail_always_thinking_detail">Эта модель всегда размышляет и не позволяет отключить размышления. Сервер ответил: %1$s. В разделе Настройки › Модель установите уровень размышлений по умолчанию или один из поддерживаемых уровней (low, medium, high, xhigh или max).</string>
 </resources>

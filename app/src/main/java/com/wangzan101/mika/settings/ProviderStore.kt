@@ -14,6 +14,8 @@ import com.wangzan101.mika.core.model.ModelEndpoint
 import com.wangzan101.mika.core.model.ModelGroup
 import com.wangzan101.mika.core.model.ModelListResult
 import com.wangzan101.mika.core.model.ModelRole
+import com.wangzan101.mika.core.model.OpenKodo
+import com.wangzan101.mika.core.model.OpenKodoCatalog
 import com.wangzan101.mika.core.model.ToolSpec
 import com.wangzan101.mika.core.net.NetProxy
 import com.wangzan101.mika.core.model.oauth.AccountTokens
@@ -197,6 +199,9 @@ class ProviderStore(
 
         internal val catalog by lazy { ModelCatalog(shortHttp) }
 
+        /** OpenKodo 的目录驱动列模型(公开目录缓存 10 分钟;见 [OpenKodoCatalog])。 */
+        internal val openKodoCatalog by lazy { OpenKodoCatalog(shortHttp) }
+
         internal val defaultChatGptAuth by lazy { ChatGptAuth(shortHttp) }
         internal val defaultOpenRouterAuth by lazy { OpenRouterAuth(shortHttp) }
         internal val defaultXaiAuth by lazy { XaiAuth(shortHttp) }
@@ -226,7 +231,10 @@ class ProviderStore(
          * [headers] 每个请求都带(见 [ClientHeaders])。
          */
         suspend fun listAvailable(kind: ProviderConfig.Kind, baseUrl: String, apiKey: String?, headers: Map<String, String>): ModelListResult =
-            when (kind) {
+            if (OpenKodo.isOpenKodo(baseUrl)) {
+                // OpenKodo 两个预设都用同一个 OpenAI 兼容账户目录,再按公开目录逐模型决定协议。
+                openKodoCatalog.list(baseUrl, apiKey, headers)
+            } else when (kind) {
                 ProviderConfig.Kind.OpenAiCompat, ProviderConfig.Kind.OpenAiResponses, ProviderConfig.Kind.ChatGpt, ProviderConfig.Kind.Xai ->
                     catalog.openAiCompat(baseUrl, apiKey, headers)
                 ProviderConfig.Kind.Anthropic -> catalog.anthropic(baseUrl, apiKey.orEmpty(), headers)

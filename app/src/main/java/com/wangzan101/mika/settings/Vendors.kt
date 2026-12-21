@@ -115,6 +115,8 @@ object Vendors {
         Vendor("groq", "Groq", presets = listOf("Groq"), voice = "groq", keyUrl = "https://console.groq.com/keys"),
         Vendor("openrouter", "OpenRouter", presets = listOf("OpenRouter"), keyUrl = "https://openrouter.ai/settings/keys"),
         Vendor("opencode", "OpenCode Go", presets = listOf("OpenCode Go")),
+        // 第三方中转：同一把 Key 两个端点；UI 默认优先选 OpenAI 兼容(Anthropic 端点近期有用量重复计数反馈)。
+        Vendor("openkodo", "OpenKodo", presets = listOf("OpenKodo（OpenAI 兼容）", "OpenKodo（Anthropic 兼容）")),
         Vendor("cloudflare", "Cloudflare Workers AI", presets = listOf("Cloudflare Workers AI")),
         Vendor("mimo", VoiceVendors.byId("mimo")?.name ?: "MiMo", voice = "mimo"),
         Vendor("xfyun", VoiceVendors.byId("xfyun")?.name ?: "xfyun", voice = "xfyun"),

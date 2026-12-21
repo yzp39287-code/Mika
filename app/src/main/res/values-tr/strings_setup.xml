@@ -130,4 +130,5 @@
         <item quantity="one">%1$d anahtar ekle</item>
         <item quantity="other">%1$d anahtar ekle</item>
     </plurals>
+    <string name="cap_catalog_unmatched">Genel katalogda yok</string>
 </resources>

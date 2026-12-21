@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.docs
 
+import com.wangzan101.mika.core.model.OpenKodo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -46,6 +47,21 @@ class ReadmeSectionsTest {
                 ReadmeSections.Preset("甲", "OpenAiCompat", "https://a.example/v1"),
                 ReadmeSections.Preset("乙", "Gemini", "https://b.example"),
                 ReadmeSections.Preset("自定义", "OpenAiCompat", ""),
+            ),
+            ReadmeSections.presets(src),
+        )
+    }
+
+    /** 预设地址可以是 OpenKodo 的集中常量;README 生成时解析成实际地址,与 ProviderPresets 的真对象一致。 */
+    @Test fun readsPresetUrlsFromCentralConstants() {
+        val src = """
+            ProviderPreset("OpenKodo（Anthropic 兼容）", ProviderConfig.Kind.Anthropic, OpenKodo.ANTHROPIC_BASE, caps(), relay = true),
+            ProviderPreset("OpenKodo（OpenAI 兼容）", ProviderConfig.Kind.OpenAiCompat, OpenKodo.OPENAI_BASE, caps(), relay = true),
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                ReadmeSections.Preset("OpenKodo（Anthropic 兼容）", "Anthropic", "https://api.openkodo.ai"),
+                ReadmeSections.Preset("OpenKodo（OpenAI 兼容）", "OpenAiCompat", "https://api.openkodo.ai/v1"),
             ),
             ReadmeSections.presets(src),
         )

@@ -26,10 +26,11 @@ class AnthropicModelTest {
 
     private fun model(
         vision: Boolean = false, maxTokens: Int? = null, reasoningEffort: String? = null, thinkingTypes: List<String>? = null,
+        name: String = "claude-x", reasoningEfforts: List<String>? = null,
     ) = AnthropicModel(
-        server.url("/").toString().trimEnd('/'), "sk-ant", "claude-x",
+        server.url("/").toString().trimEnd('/'), "sk-ant", name,
         Capabilities(true, vision, 200000, false), OkHttpClient(), maxTokens,
-        reasoningEffort = reasoningEffort, thinkingTypes = thinkingTypes,
+        reasoningEffort = reasoningEffort, thinkingTypes = thinkingTypes, reasoningEfforts = reasoningEfforts,
     )
     private val endpoint get() = server.url("/").toString().trimEnd('/') + "/v1/messages"
     private val user = listOf(Message(Role.User, listOf(Part.Text("hi")), Author.Mika))
@@ -474,6 +475,67 @@ class AnthropicModelTest {
         val j = sentBody()
         assertEquals("S1\n\nS2", j.arr("system")[0].jsonObject.str("text"))
         assertEquals(1, j.arr("messages").size)
+    }
+
+    /** MiniMax 强制思考:Anthropic 端点也绝不发 thinking.type=disabled / output_config.effort=none。 */
+    @Test fun miniMaxAlwaysThinkingNeverSendsDisabledThinking() = runTest {
+        for (effort in listOf("none", "off", "disabled", "minimal")) {
+            server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
+            model(name = "MiniMax-M4", reasoningEffort = effort, reasoningEfforts = listOf("low", "medium", "high", "max"))
+                .complete("s", user, emptyList())
+            val raw = server.takeRequest().body.readUtf8()
+            val j = Json.parseToJsonElement(raw).jsonObject
+            assertFalse("$effort: $raw", j.containsKey("thinking"))
+            assertFalse(j.containsKey("output_config"))
+            assertFalse(j.containsKey("thinking_budget"))
+            assertFalse(raw.contains("disabled"))
+            assertFalse(raw.contains("\"none\""))
+        }
+        for (effort in listOf("low", "medium", "high", "xhigh", "max")) {
+            server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
+            model(name = "MiniMax-M4", reasoningEffort = effort, reasoningEfforts = listOf("low", "medium", "high", "max"))
+                .complete("s", user, emptyList())
+            val j = sentBody()
+            assertEquals("adaptive", j["thinking"]!!.jsonObject.str("type"))
+            assertEquals(effort, j["output_config"]!!.jsonObject.str("effort"))
+        }
+        // 列表只写 disabled(异常元数据)时也不发 disabled;省略 thinking,按服务端默认
+        server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
+        model(name = "minimax/MiniMax-M4-Highspeed", reasoningEffort = "none", thinkingTypes = listOf("disabled"),
+            reasoningEfforts = listOf("low", "high")).complete("s", user, emptyList())
+        val abnormal = sentBody()
+        assertFalse(abnormal.containsKey("thinking"))
+        assertFalse(abnormal.containsKey("output_config"))
+    }
+
+    @Test fun catalogEffortsWithoutNoneAlsoGuardMessages() = runTest {
+        server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
+        model(name = "custom-strong", reasoningEffort = "none", reasoningEfforts = listOf("low", "high"))
+            .complete("s", user, emptyList())
+        assertFalse(sentBody().containsKey("thinking"))
+        assertFalse(sentBody().containsKey("output_config"))
+
+        server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
+        model(name = "custom-strong", reasoningEffort = "high", reasoningEfforts = listOf("low", "high"))
+            .complete("s", user, emptyList())
+        val j = sentBody()
+        assertEquals("adaptive", j["thinking"]!!.jsonObject.str("type"))
+        assertEquals("high", j["output_config"]!!.jsonObject.str("effort"))
+
+        // 普通模型(目录含 none)照旧能关掉思考
+        server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
+        model(name = "claude-x", reasoningEffort = "none", reasoningEfforts = listOf("none", "low", "high"))
+            .complete("s", user, emptyList())
+        assertEquals("disabled", sentBody()["thinking"]!!.jsonObject.str("type"))
+    }
+
+    @Test fun alwaysThinking2013RejectionIsMapped() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400).setBody(
+            """{"type":"error","error":{"type":"invalid_request_error","message":"model \"MiniMax-M4\" requires adaptive thinking; thinking.type=\"disabled\" (including reasoning.effort=none) is not allowed (2013)"}}""",
+        ))
+        val e = runCatching { model(name = "MiniMax-M4", reasoningEffort = "high").complete("s", user, emptyList()) }.exceptionOrNull()
+        assertTrue("$e", e is ModelError.AlwaysThinkingRequired)
+        assertEquals(1, server.requestCount)
     }
 
     private suspend fun errorOf(status: Int, body: String): ModelError {

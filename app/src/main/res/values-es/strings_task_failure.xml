@@ -56,4 +56,6 @@
     <string name="task_fail_group_exhausted_detail">Todos los modelos del grupo «%1$s» alcanzaron su límite (%2$s). Inténtalo más tarde o ajusta la configuración del grupo.</string>
     <string name="task_fail_cancelled">Cancelada</string>
     <string name="task_fail_aborted">La tarea se detuvo de forma inesperada</string>
+    <string name="task_fail_always_thinking">Este modelo siempre razona y no permite desactivar el razonamiento. En Ajustes › Modelo, pon el nivel de razonamiento en predeterminado o en un nivel compatible (low, medium, high, xhigh o max).</string>
+    <string name="task_fail_always_thinking_detail">Este modelo siempre razona y no permite desactivar el razonamiento. El servidor respondió: %1$s. En Ajustes › Modelo, pon el nivel de razonamiento en predeterminado o en un nivel compatible (low, medium, high, xhigh o max).</string>
 </resources>

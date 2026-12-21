@@ -197,4 +197,5 @@
     <string name="star_go_github">GitHub에서 Star 누르기</string>
     <string name="star_done">이미 Star를 눌렀어요</string>
     <string name="star_later">나중에</string>
+    <string name="model_reasoning_always_on">이 모델은 추론을 끄는 기능을 지원하지 않아요(대신 기본값이 사용돼요).</string>
 </resources>

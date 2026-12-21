@@ -7,6 +7,8 @@ import com.wangzan101.mika.core.model.GroupMember
 import com.wangzan101.mika.core.model.ListedModel
 import com.wangzan101.mika.core.model.ModelGroup
 import com.wangzan101.mika.core.model.ModelRole
+import com.wangzan101.mika.core.model.OpenKodo
+import com.wangzan101.mika.settings.ModelOptions
 import com.wangzan101.mika.settings.Provider
 import com.wangzan101.mika.settings.ProviderConfig
 import com.wangzan101.mika.settings.ProviderPresets
@@ -14,6 +16,7 @@ import com.wangzan101.mika.settings.RoleChoice
 import com.wangzan101.mika.settings.RoleChoices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -73,5 +76,29 @@ class ModelsCopyTest {
             "https://api.cloudflare.com/client/v4/accounts/abcd1234efgh5678/ai/v1")
         assertEquals("Cloudflare Workers AI（abcd…5678）", ModelsCopy.providerName(cf))
         assertEquals("Cloudflare Workers AI（个人）", ModelsCopy.providerName(cf.copy(nickname = "个人")))
+    }
+
+    /** 第三方中转的警示文案:只陈述中转事实与本地模型建议,不说零留存/违约;Anthropic 端点提示优先 OpenAI 预设。 */
+    @Test fun relayWarningsAreRestrainedAndOnlyForRelayPresets() {
+        val warning = ModelsCopy.relayWarning(OpenKodo.OPENAI_BASE)!!
+        assertTrue(warning, warning.contains("第三方中转"))
+        assertTrue(warning, warning.contains("OpenKodo"))
+        assertTrue(warning, warning.contains("隐私敏感内容建议使用本地模型"))
+        assertFalse(warning, warning.contains("零留存"))
+        assertFalse(warning, warning.contains("违约"))
+        assertTrue(ModelsCopy.relayWarning(OpenKodo.FALLBACK_ANTHROPIC_BASE)!!.contains("OpenKodo"))
+        assertNull(ModelsCopy.relayWarning("https://api.deepseek.com"))
+        assertTrue(ModelsCopy.relayPrefersOpenAi(OpenKodo.ANTHROPIC_BASE, ProviderConfig.Kind.Anthropic))
+        assertFalse(ModelsCopy.relayPrefersOpenAi(OpenKodo.OPENAI_BASE, ProviderConfig.Kind.OpenAiCompat))
+        assertTrue(ModelsCopy.OPENKODO_PREFER_OPENAI.contains("input_tokens"))
+        assertTrue(ModelsCopy.OPENKODO_PREFER_OPENAI.contains("OpenAI 兼容预设"))
+    }
+
+    /** OpenKodo 目录没匹配到的模型带「未匹配公开目录」标签;匹配到的不带。 */
+    @Test fun catalogUnmatchedModelGetsATag() {
+        val unmatched = ModelOptions.merge(listOf(ListedModel("m", catalogUnmatched = true)), caps).single()
+        assertTrue(ModelSetupCopy.tags(unmatched).any { it.first == "未匹配公开目录" })
+        val matched = ModelOptions.merge(listOf(ListedModel("m")), caps).single()
+        assertFalse(ModelSetupCopy.tags(matched).any { it.first == "未匹配公开目录" })
     }
 }

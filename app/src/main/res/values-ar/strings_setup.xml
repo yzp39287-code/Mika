@@ -142,4 +142,5 @@
         <item quantity="many">إضافة %1$d مفتاحًا</item>
         <item quantity="other">إضافة %1$d مفتاح</item>
     </plurals>
+    <string name="cap_catalog_unmatched">غير موجود في الفهرس العام</string>
 </resources>

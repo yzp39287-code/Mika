@@ -34,4 +34,6 @@
     <string name="vendor_group_other">Другое · %1$d</string>
     <string name="vendor_empty">Провайдеров пока нет</string>
     <string name="vendor_signin_note">Используйте подписку или баланс, за которые уже платите. API-ключ не нужен.</string>
+    <string name="model_relay_warning">Сторонний посредник: сообщения и ваш ключ API отправляются через %1$s моделям вышестоящих провайдеров. Для конфиденциальных данных используйте локальную модель.</string>
+    <string name="model_openkodo_prefer_openai">Недавно появились сообщения о том, что Anthropic-совместимый эндпоинт OpenKodo учитывает использование дважды (input_tokens и cache_read_input_tokens). Предпочитайте готовую настройку, совместимую с OpenAI.</string>
 </resources>

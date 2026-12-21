@@ -127,4 +127,5 @@
     <plurals name="model_key_add_count">
         <item quantity="other">키 %1$d개 추가</item>
     </plurals>
+    <string name="cap_catalog_unmatched">공개 카탈로그에 없음</string>
 </resources>

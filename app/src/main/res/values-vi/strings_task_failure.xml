@@ -56,4 +56,6 @@
     <string name="task_fail_group_exhausted_detail">Tất cả mô hình trong nhóm “%1$s” đã đạt giới hạn (%2$s). Hãy thử lại sau hoặc điều chỉnh cài đặt nhóm.</string>
     <string name="task_fail_cancelled">Đã hủy</string>
     <string name="task_fail_aborted">Tác vụ dừng bất thường</string>
+    <string name="task_fail_always_thinking">Mô hình này luôn suy nghĩ và không cho phép tắt suy nghĩ. Trong Cài đặt › Mô hình, hãy đặt mức suy luận về mặc định hoặc mức được hỗ trợ (low, medium, high, xhigh hoặc max).</string>
+    <string name="task_fail_always_thinking_detail">Mô hình này luôn suy nghĩ và không cho phép tắt suy nghĩ. Máy chủ trả lời: %1$s. Trong Cài đặt › Mô hình, hãy đặt mức suy luận về mặc định hoặc mức được hỗ trợ (low, medium, high, xhigh hoặc max).</string>
 </resources>

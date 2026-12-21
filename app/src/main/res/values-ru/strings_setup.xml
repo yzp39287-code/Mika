@@ -136,4 +136,5 @@
         <item quantity="many">Добавить %1$d ключей</item>
         <item quantity="other">Добавить %1$d ключа</item>
     </plurals>
+    <string name="cap_catalog_unmatched">Нет в публичном каталоге</string>
 </resources>

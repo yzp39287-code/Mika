@@ -740,6 +740,7 @@ object ModelSetupCopy {
         val caps = o.capabilities
         val visionKnown = o.visionKnown || o.visionByUser != null
         if (o.typed) add(tr(R.string.cap_typed) to false)
+        if (o.catalogUnmatched) add(tr(R.string.cap_catalog_unmatched) to false)
         if (forVision) {
             add((if (visionKnown) tr(R.string.cap_vision) else tr(R.string.cap_vision_unconfirmed)) to false)
         } else {

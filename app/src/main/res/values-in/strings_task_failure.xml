@@ -56,4 +56,6 @@
     <string name="task_fail_group_exhausted_detail">Semua model di grup “%1$s” sudah mencapai batas (%2$s). Coba lagi nanti atau ubah setelan grup.</string>
     <string name="task_fail_cancelled">Dibatalkan</string>
     <string name="task_fail_aborted">Tugas berhenti secara tidak terduga</string>
+    <string name="task_fail_always_thinking">Model ini selalu berpikir dan tidak mengizinkan fitur berpikir dimatikan. Di Pengaturan › Model, ubah tingkat berpikir ke bawaan atau tingkat yang didukung (low, medium, high, xhigh, atau max).</string>
+    <string name="task_fail_always_thinking_detail">Model ini selalu berpikir dan tidak mengizinkan fitur berpikir dimatikan. Server menjawab: %1$s. Di Pengaturan › Model, ubah tingkat berpikir ke bawaan atau tingkat yang didukung (low, medium, high, xhigh, atau max).</string>
 </resources>

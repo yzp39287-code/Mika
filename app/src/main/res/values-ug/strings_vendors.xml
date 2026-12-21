@@ -34,4 +34,6 @@
     <string name="vendor_group_other">باشقا ئىشلىتىش ئورۇنلىرى · %1$d</string>
     <string name="vendor_empty">تېخى مۇلازىمەت تەمىنلىگۈچى يوق</string>
     <string name="vendor_signin_note">سېتىۋالغان مۇشتەرىلىكىڭىز ياكى قالدۇقىڭىزنى ئىشلىتىدۇ، Key تولدۇرۇش ھاجەتسىز.</string>
+    <string name="model_relay_warning">ئۈچىنچى تەرەپ ئۆتكۈزگۈچى: ئۇچۇرلار ۋە API ئاچقۇچىڭىز %1$s ئارقىلىق يۇقىرى ئېقىم مودېللىرىگە ئەۋەتىلىدۇ. سەزگۈر مەزمۇنلار ئۈچۈن يەرلىك مودېل ئىشلىتىڭ.</string>
+    <string name="model_openkodo_prefer_openai">OpenKodo نىڭ Anthropic بىلەن ماسلىشىشچان ئۇلانما ئادرېسىدا يېقىندا ئىشلىتىش مىقدارىنىڭ ئىككى قېتىم ھېسابلانغانلىقى ھەققىدە مەلۇماتلار بار بولدى (input_tokens ۋە cache_read_input_tokens). OpenAI بىلەن ماسلىشىشچان ئالدىن تەييارلانغان تەڭشەكنى ئىشلىتىش تەۋسىيە قىلىنىدۇ.</string>
 </resources>

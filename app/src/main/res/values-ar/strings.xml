@@ -197,4 +197,5 @@
     <string name="star_go_github">اضغط Star على GitHub</string>
     <string name="star_done">سبق أن ضغطت Star</string>
     <string name="star_later">ربما لاحقًا</string>
+    <string name="model_reasoning_always_on">هذا النموذج لا يدعم إيقاف التفكير (يُستخدم الخيار الافتراضي بدلاً من ذلك).</string>
 </resources>

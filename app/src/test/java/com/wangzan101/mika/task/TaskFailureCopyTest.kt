@@ -45,6 +45,8 @@ class TaskFailureCopyTest {
         FailureCode.ContextTooLong to emptyList(),
         FailureCode.ContentRefused to emptyList(),
         FailureCode.ReasoningEffortRejected("saidW") to listOf("saidW"),
+        FailureCode.AlwaysThinkingRequired("") to emptyList(),
+        FailureCode.AlwaysThinkingRequired("saidW") to listOf("saidW"),
         FailureCode.ServiceTierRejected("") to emptyList(),
         FailureCode.ServiceTierRejected("saidW") to listOf("saidW"),
         FailureCode.ModelRateLimited to emptyList(),

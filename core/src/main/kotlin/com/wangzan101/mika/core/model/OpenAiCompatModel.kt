@@ -53,6 +53,11 @@ class OpenAiCompatModel(
     private val keyLedger: KeyLedger? = null,
     /** 发作 `prompt_cache_key` 的对话会话号;null 不发。 */
     private val promptCacheKey: String? = null,
+    /**
+     * 目录声明的思考档位(已按官方文档补齐写明的 `none`)；非空且不含关闭档位时按强制思考守卫（见 [ThinkingPolicy]），
+     * 即使旧存档/调用方传了 `none`/`minimal`/`disabled` 也绝不发出去。null 时只看静态白名单。
+     */
+    private val reasoningEfforts: List<String>? = null,
 ) : StreamingChatModel {
     override val name: String get() = model
     private val endpoint = baseUrl.trimEnd('/') + "/chat/completions"
@@ -173,7 +178,8 @@ class OpenAiCompatModel(
         val payload = buildJsonObject {
             put("model", model)
             if (MAX_TOKENS !in omit) maxTokens?.let { put(MAX_TOKENS, it) }
-            reasoningEffort?.let { put("reasoning_effort", it) }
+            // 强制思考守卫：任何入口带进来的 none/off/disabled/minimal 对命中模型都省略；DeepSeek 等仍原样发。
+            ThinkingPolicy.sanitizeEffort(model, reasoningEffort, reasoningEfforts)?.let { put("reasoning_effort", it) }
             // 思考只在带工具的请求里回传(工具调用一步接一步时要接着想);不带工具的旁路调用不需要
             val replayReasoning = tools.isNotEmpty()
             // 末尾每次都变的 uncached 消息不参与标记:移动的缓存标记落在它们前面

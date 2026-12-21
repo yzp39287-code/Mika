@@ -36,6 +36,8 @@ internal fun failureText(code: FailureCode): String = when (code) {
     FailureCode.ContextTooLong -> tr(R.string.task_fail_context_too_long)
     FailureCode.ContentRefused -> tr(R.string.task_fail_content_refused)
     is FailureCode.ReasoningEffortRejected -> tr(R.string.task_fail_effort_rejected, code.detail)
+    is FailureCode.AlwaysThinkingRequired ->
+        if (code.detail.isEmpty()) tr(R.string.task_fail_always_thinking) else tr(R.string.task_fail_always_thinking_detail, code.detail)
     is FailureCode.ServiceTierRejected ->
         if (code.detail.isEmpty()) tr(R.string.task_fail_tier_rejected) else tr(R.string.task_fail_tier_rejected_detail, code.detail)
     FailureCode.ModelRateLimited -> tr(R.string.task_model_rate_limited)

@@ -34,4 +34,6 @@
     <string name="vendor_group_other">Bashqa ishlitish orunliri · %1$d</string>
     <string name="vendor_empty">Tëxi mulazimet teminligüchi yoq</string>
     <string name="vendor_signin_note">Sëtiwalghan mushterilikingiz yaki qalduqingizni ishlitidu, Key toldurush hajetsiz.</string>
+    <string name="model_relay_warning">Üchinchi terep ötküzgüchi: uchurlar we API achquchingiz %1$s arqiliq yuqiri ëqim modëllirige ewetilidu. Sezgür mezmunlar üchün yerlik modël ishliting.</string>
+    <string name="model_openkodo_prefer_openai">OpenKodoning Anthropic bilen maslishishchan ulanma adrësida yëqinda ishlitish miqdarining ikki qëtim hësablanghanliqi heqqide melumatlar bar boldi (input_tokens we cache_read_input_tokens). OpenAI bilen maslishishchan aldin teyyarlan\'ghan tengshikni ishlitish tewsiye qilinidu.</string>
 </resources>

@@ -130,4 +130,5 @@
         <item quantity="one">Add %1$d Key</item>
         <item quantity="other">Add %1$d Keys</item>
     </plurals>
+    <string name="cap_catalog_unmatched">Not in public catalog</string>
 </resources>

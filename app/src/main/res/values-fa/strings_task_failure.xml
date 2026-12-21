@@ -56,4 +56,6 @@
     <string name="task_fail_group_exhausted_detail">همه مدل‌های گروه «%1$s» به سقف خود رسیده‌اند (%2$s). بعداً امتحان کنید یا تنظیمات گروه را تغییر دهید.</string>
     <string name="task_fail_cancelled">لغو شد</string>
     <string name="task_fail_aborted">کار به‌طور غیرمنتظره متوقف شد</string>
+    <string name="task_fail_always_thinking">این مدل همیشه فکر می‌کند و اجازهٔ خاموش‌کردن تفکر را نمی‌دهد. در تنظیمات › مدل، میزان تفکر را روی پیش‌فرض یا سطحی پشتیبانی‌شده (low، medium، high، xhigh یا max) بگذارید.</string>
+    <string name="task_fail_always_thinking_detail">این مدل همیشه فکر می‌کند و اجازهٔ خاموش‌کردن تفکر را نمی‌دهد. سرور پاسخ داد: %1$s. در تنظیمات › مدل، میزان تفکر را روی پیش‌فرض یا سطحی پشتیبانی‌شده (low، medium، high، xhigh یا max) بگذارید.</string>
 </resources>

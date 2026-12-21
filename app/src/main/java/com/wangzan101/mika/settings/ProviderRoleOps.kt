@@ -4,6 +4,7 @@ import com.wangzan101.mika.core.model.ModelGroup
 import com.wangzan101.mika.core.model.Capabilities
 import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.core.model.OpenAiServiceTier
+import com.wangzan101.mika.core.model.ThinkingPolicy
 import kotlinx.serialization.json.add
 import java.io.IOException
 
@@ -153,15 +154,17 @@ fun ProviderStore.groupUsable(group: ModelGroup, role: ModelRole): Boolean =
  */
 fun ProviderStore.saveGroup(group: ModelGroup): Boolean {
     return synchronized(this) {
-        if (group.members.any { m -> _configs.value.none { it.id == m.configId } }) return false
+        // 组成员手输/旧存档的档位也过一遍强制思考守卫:MiniMax-M4 的 none 等直接清掉,不随组保存。
+        val cleansed = sanitizeGroupEfforts(group)
+        if (cleansed.members.any { m -> _configs.value.none { it.id == m.configId } }) return false
         // 新加进来的成员要有可用的模型配置;旧设置里已经在组里的留着,由用户在服务商详情里解决
         val before = group(group.id)?.members?.mapTo(hashSetOf()) { it.configId }.orEmpty()
-        if (group.members.any { m -> m.configId !in before && configById(m.configId)?.canUseForChat() != true }) return false
+        if (cleansed.members.any { m -> m.configId !in before && configById(m.configId)?.canUseForChat() != true }) return false
         // 只看显式绑定的角色;Vision/Light 的「用主模型」不算自己在用这个组,不能拿它来拦保存
-        val usedRoles = ModelRole.entries.filter { role -> (_roles.value[role] as? RoleChoice.Group)?.groupId == group.id }
-        if (usedRoles.any { role -> !groupUsable(group, role) }) return false
-        val i = _groups.value.indexOfFirst { it.id == group.id }
-        _groups.value = if (i >= 0) _groups.value.toMutableList().also { it[i] = group } else _groups.value + group
+        val usedRoles = ModelRole.entries.filter { role -> (_roles.value[role] as? RoleChoice.Group)?.groupId == cleansed.id }
+        if (usedRoles.any { role -> !groupUsable(cleansed, role) }) return false
+        val i = _groups.value.indexOfFirst { it.id == cleansed.id }
+        _groups.value = if (i >= 0) _groups.value.toMutableList().also { it[i] = cleansed } else _groups.value + cleansed
         repairGroupRoles()
         _roles.value = _roles.value.keepOnly(_configs.value.map { it.id }.toSet(), usableGroupIds())
         prune()
@@ -211,19 +214,25 @@ internal fun ProviderStore.repairGroupRoles() {
     _roles.value = roles
 }
 
-/** 只改这个用途;不支持的协议、跟随主模型的用途或列表明确不支持的档位不接受。 */
+/** 只改这个用途;不支持的协议、跟随主模型的用途或列表明确不支持的档位不接受。强制思考模型的 none 一律拒绝。 */
 fun ProviderStore.setReasoningEffort(role: ModelRole, effort: String?): Boolean {
     return synchronized(this) {
         if (_roles.value[role] !is RoleChoice.Model && _roles.value[role] !is RoleChoice.Group) return false
         val cfgs = groupFor(role)?.enabledMembers?.mapNotNull { m -> _configs.value.firstOrNull { it.id == m.configId } }
             ?: listOfNotNull(configFor(role))
         if (cfgs.isEmpty()) return false
-        if (effort != null && cfgs.none { cfg ->
-                val options = ReasoningOptions.of(cfg, listedOf(cfg))
-                options != null && effort in options.levels
-            }) return false
+        val accepted = if (effort == null) {
+            null
+        } else {
+            cfgs.firstNotNullOfOrNull { cfg ->
+                val listed = listedOf(cfg)
+                val clean = ThinkingPolicy.sanitizeEffort(cfg.model, effort, ReasoningOptions.effectiveEfforts(cfg, listed))
+                val options = ReasoningOptions.of(cfg, listed)
+                clean?.takeIf { options != null && it in options.levels }
+            } ?: return false
+        }
         _roles.value = _roles.value.copy(reasoningEfforts =
-            if (effort == null) _roles.value.reasoningEfforts - role else _roles.value.reasoningEfforts + (role to effort))
+            if (accepted == null) _roles.value.reasoningEfforts - role else _roles.value.reasoningEfforts + (role to accepted))
         writeConfig()
         return true
     }

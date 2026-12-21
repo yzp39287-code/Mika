@@ -133,4 +133,5 @@
         <item quantity="many">Adicionar %1$d chaves</item>
         <item quantity="other">Adicionar %1$d chaves</item>
     </plurals>
+    <string name="cap_catalog_unmatched">Não está no catálogo público</string>
 </resources>

@@ -75,6 +75,26 @@ class ReasoningEffortTest {
         }
     }
 
+    /** 2013 / requires adaptive thinking 映射成专用错误;其它 400 和普通的档位拒绝不能被抢走。 */
+    @Test fun alwaysThinkingRejectionIsMappedDistinctly() {
+        val official = """{"error":{"code":2013,"message":"model \"MiniMax-M4\" requires adaptive thinking; thinking.type=\"disabled\" (including reasoning.effort=none) is not allowed (2013)"}}"""
+        val mapped = ModelHttp.openAiError(400, null, official, "MiniMax-M4")
+        assertTrue("$mapped", mapped is ModelError.AlwaysThinkingRequired)
+        assertTrue((mapped as ModelError.AlwaysThinkingRequired).detail.contains("requires adaptive thinking"))
+        assertTrue(ModelHttp.openAiError(400, null,
+            """{"type":"error","error":{"type":"invalid_request_error","message":"model \"MiniMax-M4\" requires adaptive thinking; thinking.type=\"disabled\" is not allowed (2013)"}}""",
+            "MiniMax-M4") is ModelError.AlwaysThinkingRequired)
+
+        // 只有 2013 数字、没有在说关闭思考的 400 不是这种错误
+        val unrelated = ModelHttp.openAiError(400, null, """{"error":{"code":2013,"message":"invalid request"}}""", "MiniMax-M4")
+        assertFalse("$unrelated", unrelated is ModelError.AlwaysThinkingRequired)
+        val generic = ModelHttp.openAiError(400, null, """{"error":{"message":"invalid temperature"}}""", "MiniMax-M4")
+        assertFalse("$generic", generic is ModelError.AlwaysThinkingRequired)
+        // 已有的思考强度参数拒绝照旧
+        val effort = ModelHttp.openAiError(400, null, """{"error":{"param":"reasoning.effort","message":"Unsupported effort: high"}}""", "m")
+        assertTrue("$effort", effort is ModelError.ReasoningEffortRejected)
+    }
+
     @Test fun catalogRetainsLevelsAndDistinguishesAbsentFromEmptyMetadata() = runTest {
         MockWebServer().use { server ->
             server.start()

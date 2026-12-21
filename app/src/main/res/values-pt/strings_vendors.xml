@@ -34,4 +34,6 @@
     <string name="vendor_group_other">Outros usos · %1$d</string>
     <string name="vendor_empty">Ainda não há provedores</string>
     <string name="vendor_signin_note">Use uma assinatura ou saldo que você já paga. Não precisa de chave de API.</string>
+    <string name="model_relay_warning">Intermediário de terceiros: as mensagens e a sua chave API são enviadas por meio de %1$s para os modelos de origem. Para conteúdo sensível, use um modelo local.</string>
+    <string name="model_openkodo_prefer_openai">Recentemente surgiram relatos de que o endpoint compatível com Anthropic do OpenKodo está contabilizando o uso em dobro (input_tokens e cache_read_input_tokens). Prefira a predefinição compatível com OpenAI.</string>
 </resources>

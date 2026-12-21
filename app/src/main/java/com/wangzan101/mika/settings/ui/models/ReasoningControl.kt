@@ -26,6 +26,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.core.model.ModelRole
+import com.wangzan101.mika.core.model.ThinkingPolicy
+import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.settings.ReasoningOptions
 import com.wangzan101.mika.settings.RoleChoice
 import com.wangzan101.mika.ui.components.ListRow
@@ -49,13 +51,17 @@ internal fun ReasoningRow(ui: ModelSetupUi, role: ModelRole, first: Boolean, onS
     val cfg = ui.configFor(role) ?: return
     val listed = ui.providerOf(cfg)?.models?.firstOrNull { it.id == cfg.model }
     val options = ReasoningOptions.of(cfg, listed) ?: return
+    val effective = ReasoningOptions.effectiveEfforts(cfg, listed)
+    val forced = ThinkingPolicy.alwaysThinks(cfg.model, effective)
     val selected = ui.roles.reasoningEffort(role)
+    // 旧存档里强制思考模型选了 none:实际会省略(按默认),界面按默认显示并说明,别让用户以为还在“不思考”。
+    val shownSelected = if (forced && selected != null && selected !in options.levels) null else selected
     var open by remember(role, cfg.providerId, cfg.model) { mutableStateOf(false) }
     ListRow(
         MikaIcons.Route, stringResource(R.string.models_advanced_reasoning), ModelsCopy.roleName(role), first = first,
         onClick = { open = true }, modifier = Modifier.testTag("reasoning-${role.name.lowercase()}"),
     ) {
-        RowValue(reasoningLabel(selected))
+        RowValue(reasoningLabel(shownSelected))
         RowChevron()
     }
     if (open) MikaDialog(
@@ -67,7 +73,7 @@ internal fun ReasoningRow(ui: ModelSetupUi, role: ModelRole, first: Boolean, onS
                 // 档位是一组单选,放在浅底块里;说明收成下面的小字
                 Column(Modifier.fillMaxWidth().clip(MikaShapes.Button).background(c.fill)) {
                     (listOf<String?>(null) + options.levels).forEachIndexed { i, effort ->
-                        RadioRow(reasoningLabel(effort), selected == effort, {
+                        RadioRow(reasoningLabel(effort), shownSelected == effort, {
                             onSelect(effort)
                             open = false
                         }, first = i == 0, modifier = Modifier.testTag("reasoning-option-${effort ?: "default"}"))
@@ -77,7 +83,12 @@ internal fun ReasoningRow(ui: ModelSetupUi, role: ModelRole, first: Boolean, onS
                     stringResource(R.string.model_reasoning_note),
                     if (!options.fromProvider) stringResource(R.string.model_reasoning_unknown) else null,
                 )
-                if (selected != null && selected !in options.levels) Text(stringResource(R.string.model_reasoning_unavailable), style = MikaType.Hint, color = c.warn)
+                if (selected != null && selected !in options.levels) {
+                    Text(
+                        if (forced) ModelsCopy.ALWAYS_THINKING_NOTE else tr(R.string.model_reasoning_unavailable),
+                        style = MikaType.Hint, color = c.warn,
+                    )
+                }
                 Text(notes.joinToString("\n"), style = MikaType.Hint, color = c.ink3)
             }
         },

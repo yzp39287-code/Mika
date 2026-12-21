@@ -191,6 +191,12 @@ data class AddForm(
     /** 这家自己的模型名里的词(见 [ProviderPreset.familyTokens]):选的预设给了的用它,否则按地址对得上的预设。 */
     val familyTokens: List<String> get() = presetFor(preset).familyTokens.ifEmpty { ModelOptions.familyOf(baseUrl) }
 
+    /** 当前预设/地址是第三方中转时的数据边界提示;不是中转时为 null。 */
+    val relayWarning: String? get() = ModelsCopy.relayWarning(baseUrl)
+
+    /** 中转的 Anthropic 兼容端点:提示优先使用 OpenAI 兼容预设。 */
+    val relayPrefersOpenAi: Boolean get() = ModelsCopy.relayPrefersOpenAi(baseUrl, kind)
+
     companion object {
         fun of(p: ProviderPreset) = AddForm(p.label, p.kind, p.baseUrl, "")
         fun presetFor(label: String): ProviderPreset = ProviderPresets.all.firstOrNull { it.label == label } ?: ProviderPresets.custom

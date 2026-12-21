@@ -127,4 +127,5 @@
     <plurals name="model_key_add_count">
         <item quantity="other">Thêm %1$d khóa</item>
     </plurals>
+    <string name="cap_catalog_unmatched">Không có trong danh mục công khai</string>
 </resources>

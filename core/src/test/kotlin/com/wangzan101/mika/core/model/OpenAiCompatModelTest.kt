@@ -604,6 +604,86 @@ class OpenAiCompatModelTest {
         assertEquals(InterruptedHistory.RUNTIME, msgs[4]["content"]!!.jsonPrimitive.content)
     }
 
+    /**
+     * MiniMax-M4 系列强制思考:请求体绝不能出现关闭思考的字段或取值;允许的档位照常保留。
+     * 这里直接看请求体字节,不只测 UI 选项。
+     */
+    @Test fun miniMaxAlwaysThinkingNeverSendsOffParameters() = runTest {
+        val reply = """{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""
+        for (name in listOf("MiniMax-M4", "minimax/MiniMax-M4-Highspeed", "MiniMax-M3.1-Flash", "MiniMax/MiniMax-M4")) {
+            for (effort in listOf("none", "off", "disabled", "minimal", "0", "false", "NONE")) {
+                server.enqueue(ok(reply))
+                OpenAiCompatModel(server.url("/v1").toString().trimEnd('/'), "sk-x", name, caps(), OkHttpClient(), reasoningEffort = effort)
+                    .complete("s", user, emptyList())
+                val raw = server.takeRequest().body.readUtf8()
+                val body = Json.parseToJsonElement(raw).jsonObject
+                assertFalse("$name/$effort 不应发 reasoning_effort: $raw", body.containsKey("reasoning_effort"))
+                assertFalse(body.containsKey("thinking"))
+                assertFalse(body.containsKey("enable_thinking"))
+                assertFalse(body.containsKey("thinking_budget"))
+                assertFalse(raw.contains("\"none\""))
+                assertFalse(raw.contains("disabled"))
+                assertFalse(raw.contains("enable_thinking"))
+            }
+            for (effort in listOf("low", "medium", "high", "xhigh", "max")) {
+                server.enqueue(ok(reply))
+                OpenAiCompatModel(server.url("/v1").toString().trimEnd('/'), "sk-x", name, caps(), OkHttpClient(), reasoningEffort = effort)
+                    .complete("s", user, emptyList())
+                val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+                assertEquals(effort, body["reasoning_effort"]!!.jsonPrimitive.content)
+                assertFalse(body.containsKey("thinking"))
+            }
+        }
+    }
+
+    /** 目录声明了非空档位且不含 none:同样禁止关思考;含 none 的目录(DeepSeek)照旧允许。 */
+    @Test fun catalogEffortsControlTheOffSwitch() = runTest {
+        val reply = """{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""
+        for (effort in listOf("none", "off", "disabled", "minimal", "medium")) {
+            server.enqueue(ok(reply))
+            OpenAiCompatModel(server.url("/v1").toString().trimEnd('/'), "sk-x", "custom-strong", caps(), OkHttpClient(),
+                reasoningEffort = effort, reasoningEfforts = listOf("low", "high")).complete("s", user, emptyList())
+            val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+            assertFalse("$effort 不在目录档位里", body.containsKey("reasoning_effort"))
+        }
+        server.enqueue(ok(reply))
+        OpenAiCompatModel(server.url("/v1").toString().trimEnd('/'), "sk-x", "custom-strong", caps(), OkHttpClient(),
+            reasoningEffort = "high", reasoningEfforts = listOf("low", "high")).complete("s", user, emptyList())
+        val allowed = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals("high", allowed["reasoning_effort"]!!.jsonPrimitive.content)
+
+        // DeepSeek 的目录通常写 none:不能因此被当成强制思考,none 照旧发
+        server.enqueue(ok(reply))
+        OpenAiCompatModel(server.url("/v1").toString().trimEnd('/'), "sk-x", "DeepSeek-V4", caps(), OkHttpClient(),
+            reasoningEffort = "none", reasoningEfforts = listOf("none", "low", "high", "max")).complete("s", user, emptyList())
+        val deepseek = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals("none", deepseek["reasoning_effort"]!!.jsonPrimitive.content)
+    }
+
+    /** 未登记的强制思考模型仍会被服务端拒绝:映射成专用错误保留原话,不静默换档重发。 */
+    @Test fun miniMax2013RejectionIsReportedWithoutRetryingAtAnotherLevel() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400).setBody(
+            """{"error":{"code":2013,"message":"model \"MiniMax-M4\" requires adaptive thinking; thinking.type=\"disabled\" (including reasoning.effort=none) is not allowed (2013)"}}""",
+        ))
+        val e = runCatching {
+            OpenAiCompatModel(server.url("/v1").toString().trimEnd('/'), "sk-x", "MiniMax-M4", caps(), OkHttpClient(),
+                reasoningEffort = "high").complete("s", user, emptyList())
+        }.exceptionOrNull()
+        assertTrue("$e", e is ModelError.AlwaysThinkingRequired)
+        assertTrue((e as ModelError.AlwaysThinkingRequired).detail.contains("requires adaptive thinking"))
+        assertEquals("不应去掉档位重发", 1, server.requestCount)
+
+        // 其它 400 不能被误判成强制思考错误
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"code":2013,"message":"invalid request"}}"""))
+        val other = runCatching {
+            OpenAiCompatModel(server.url("/v1").toString().trimEnd('/'), "sk-x", "MiniMax-M4", caps(), OkHttpClient(),
+                reasoningEffort = "high").complete("s", user, emptyList())
+        }.exceptionOrNull()
+        assertFalse("$other", other is ModelError.AlwaysThinkingRequired)
+        assertTrue("$other", other is ModelError.Server)
+        assertEquals(2, server.requestCount)
+    }
+
     private companion object {
         const val GOLDEN_OPENAI_EXPLICIT =
             """{"model":"m","messages":[{"role":"system","content":[{"type":"text","text":"SYS","cache_control":{"type":"ephemeral"}}]},{"role":"user","content":"goal"},{"role":"assistant","content":"ok","tool_calls":[{"id":"t1","type":"function","function":{"name":"a","arguments":"{}"}}]},{"role":"tool","tool_call_id":"t1","content":"r1"},{"role":"user","content":[{"type":"text","text":"state 1","cache_control":{"type":"ephemeral"}}]},{"role":"assistant","content":"done"}],"tools":[{"type":"function","function":{"name":"a","description":"d","parameters":{"type":"object"}}},{"type":"function","function":{"name":"b","description":"d","parameters":{"type":"object"}}}],"stream":false}"""

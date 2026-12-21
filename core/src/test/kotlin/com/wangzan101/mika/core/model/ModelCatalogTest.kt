@@ -175,7 +175,7 @@ class ModelCatalogTest {
         assertEquals(
             listOf(
                 ListedModel("deepseek-v4.1-flash", "DeepSeek V4.1 Flash", toolCalls = true, vision = true, contextTokens = 1_000_000,
-                    reasoning = true, endpoint = chat, chat = true, reasoningEfforts = listOf("low", "high")),
+                    reasoning = true, endpoint = chat, chat = true, reasoningEfforts = listOf("low", "high"), maxOutputTokens = 384_000),
                 ListedModel("glm-5.3", "GLM-5.3", toolCalls = true, vision = false, contextTokens = 1_000_000, reasoning = true,
                     endpoint = chat.copy(reasoningField = null)),
                 ListedModel("grok-4.7", "Grok 4.7", toolCalls = true, vision = true, contextTokens = 500_000,
@@ -351,6 +351,32 @@ class ModelCatalogTest {
         assertEquals("GET", req.method)
         assertEquals("/client/v4/accounts/test-acc-123/ai/models/search?task=Text%20Generation", req.path)
         assertEquals("Bearer cf-token", req.getHeader("Authorization"))
+    }
+
+    /** OpenKodo 式目录字段:数组型 capabilities、顶层 reasoning_efforts / reasoning.efforts、kind、max_output。 */
+    @Test fun openAiCompatReadsArrayCapabilitiesAndTopLevelReasoningEfforts() = runTest {
+        server.enqueue(ok("""{"data":[
+            {"id":"MiniMax-M4","name":"MiniMax-M4","context_window":1000000,"max_output":131072,
+             "architecture":{"input_modalities":["text","image"]},
+             "capabilities":["text","reasoning","vision","tools","json","streaming"],
+             "reasoning_efforts":["low","medium","high","max"],
+             "reasoning":{"supported":true,"efforts":["low","medium","high","max"]},
+             "kind":"chat","is_active":true,"coming_soon":false},
+            {"id":"plain","kind":"image","capabilities":[]}
+        ]}"""))
+        val list = models(catalog.openAiCompat(base, null))
+        assertEquals(
+            ListedModel(
+                "MiniMax-M4", "MiniMax-M4", toolCalls = true, vision = true, contextTokens = 1_000_000, reasoning = true,
+                reasoningEfforts = listOf("low", "medium", "high", "max"), chat = true, maxOutputTokens = 131_072,
+            ),
+            list[0],
+        )
+        // capabilities 为空数组时不默认支持工具/视觉/思考;kind=image 不是对话模型
+        assertEquals(
+            ListedModel("plain", toolCalls = false, vision = false, reasoning = false, chat = false),
+            list[1],
+        )
     }
 
     @Test fun mapsHttpFailuresToReasons() = runTest {

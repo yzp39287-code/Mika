@@ -56,4 +56,6 @@
     <string name="task_fail_group_exhausted_detail">모델 그룹 \"%1$s\"의 모델이 모두 한도에 도달했습니다(%2$s). 잠시 후 다시 시도하거나 그룹 설정을 조정하세요.</string>
     <string name="task_fail_cancelled">취소됨</string>
     <string name="task_fail_aborted">작업이 비정상적으로 중단되었습니다</string>
+    <string name="task_fail_always_thinking">이 모델은 항상 추론하며 추론을 끌 수 없습니다. 설정 › 모델에서 추론 강도를 기본값 또는 지원되는 단계(low, medium, high, xhigh, max)로 바꾸세요.</string>
+    <string name="task_fail_always_thinking_detail">이 모델은 항상 추론하며 추론을 끌 수 없습니다. 서버 응답: %1$s. 설정 › 모델에서 추론 강도를 기본값 또는 지원되는 단계(low, medium, high, xhigh, max)로 바꾸세요.</string>
 </resources>

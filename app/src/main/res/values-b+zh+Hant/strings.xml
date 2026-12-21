@@ -198,4 +198,5 @@
     <string name="star_go_github">去 GitHub 點 Star</string>
     <string name="star_done">已經點 Star 了</string>
     <string name="star_later">稍後再說</string>
+    <string name="model_reasoning_always_on">該模型不支援關閉思考（已按預設）。</string>
 </resources>

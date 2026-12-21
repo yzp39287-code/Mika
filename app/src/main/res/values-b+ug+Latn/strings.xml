@@ -197,4 +197,5 @@
     <string name="star_go_github">GitHub da Star bërish</string>
     <string name="star_done">Star bërip boldum</string>
     <string name="star_later">Këyinrek</string>
+    <string name="model_reasoning_always_on">Bu modël oylinishni taqashni qollimaydu (uning ornigha köngüldiki ishlitilidu).</string>
 </resources>

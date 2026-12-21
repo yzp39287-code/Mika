@@ -34,4 +34,6 @@
     <string name="vendor_group_other">کاربردهای دیگر · %1$d</string>
     <string name="vendor_empty">هنوز ارائه‌دهنده‌ای نیست</string>
     <string name="vendor_signin_note">از اشتراک یا اعتباری که از قبل پرداخت کرده‌اید استفاده کنید. کلید API لازم نیست.</string>
+    <string name="model_relay_warning">واسط شخص ثالث: پیام‌ها و کلید API شما از طریق %1$s به مدل‌های بالادستی ارسال می‌شوند. برای محتوای حساس از یک مدل محلی استفاده کنید.</string>
+    <string name="model_openkodo_prefer_openai">اخیراً گزارش شده است که در نقطهٔ پایانی سازگار با Anthropic در OpenKodo، مصرف دو بار محاسبه می‌شود (input_tokens و cache_read_input_tokens). تنظیم آمادهٔ سازگار با OpenAI را ترجیح دهید.</string>
 </resources>

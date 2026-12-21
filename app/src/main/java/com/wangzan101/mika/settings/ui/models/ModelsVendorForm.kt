@@ -134,6 +134,8 @@ internal fun VendorKeyForm(ui: ModelSetupUi, actions: ModelSetupActions, presets
     }
     f.urlProblem?.takeIf { f.urlEditable && f.baseUrl.isNotBlank() }?.let { FooterNote(it, color = c.bad) }
     f.suggestedPreset?.let { preset -> PresetSuggestion(f, preset.label) { actions.selectPreset(preset.label) } }
+    f.relayWarning?.let { FooterNote(it, Modifier.testTag("setup-relay-warning"), color = c.warn) }
+    if (f.relayPrefersOpenAi) FooterNote(ModelsCopy.OPENKODO_PREFER_OPENAI, Modifier.testTag("setup-openkodo-prefer-openai"))
     if (f.isSelfHosted) FooterNote(ModelSetupCopy.SELF_HOSTED_NOTE, Modifier.testTag("setup-self-hosted"))
     f.unencryptedWarning?.let { FooterNote(it, Modifier.testTag("setup-url-unencrypted"), color = c.warn) }
     if (f.noList) FooterNote(stringResource(R.string.model_no_catalog_note), Modifier.testTag("setup-no-list"))

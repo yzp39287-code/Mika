@@ -197,4 +197,5 @@
     <string name="star_go_github">Dar Star no GitHub</string>
     <string name="star_done">Já dei Star</string>
     <string name="star_later">Talvez depois</string>
+    <string name="model_reasoning_always_on">Este modelo não permite desativar o raciocínio (em vez disso, usa-se o padrão).</string>
 </resources>

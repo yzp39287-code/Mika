@@ -46,6 +46,13 @@ data class ListedModel(
      * `/messages`);null 表示没说。用不在其中的接口类型调用必然失败,见 [ModelProtocol.ofPath]。
      */
     val protocols: List<ModelProtocol>? = null,
+    /** 目录写明的回复上限(`max_output` / `limit.output`);null 表示没说,由 [ModelFacts] 或适配器默认决定。 */
+    val maxOutputTokens: Int? = null,
+    /**
+     * 公开目录里没找到这个模型(或公开目录拉取失败):请求按所选预设的接口类型和地址发,
+     * 界面上标「未匹配公开目录」。只有 OpenKodo 目录驱动路由会置位。
+     */
+    val catalogUnmatched: Boolean = false,
 ) {
     val usable: Boolean get() = endpoint != null || unsupportedApis.isEmpty()
 }
@@ -174,6 +181,13 @@ class ModelCatalog(private val http: OkHttpClient) {
         ModelListResult.Ok(data.mapNotNull { (it as? JsonObject)?.let(::openAiModel) }.distinctBy { it.id })
     }
 
+    /**
+     * OpenKodo 目录驱动列模型:账户目录 `{base}/models` + 公开目录,逐模型附上协议/地址。
+     * 等价于新建一个 [OpenKodoCatalog] 调 [OpenKodoCatalog.list];需要跨多次刷新共享公开目录缓存时用 [OpenKodoCatalog] 实例。
+     */
+    suspend fun openKodo(baseUrl: String, apiKey: String?, headers: Map<String, String> = emptyMap()): ModelListResult =
+        OpenKodoCatalog(http).list(baseUrl, apiKey, headers)
+
     suspend fun anthropic(baseUrl: String, apiKey: String, headers: Map<String, String> = emptyMap()): ModelListResult = run {
         val base = endpoint(baseUrl.trim().trimEnd('/').removeSuffix("/v1"), "/v1/models") ?: return@run badUrl()
         val all = mutableListOf<ListedModel>()
@@ -224,7 +238,8 @@ class ModelCatalog(private val http: OkHttpClient) {
     private fun openAiModel(o: JsonObject): ListedModel? {
         // 用 ChatGPT 账号列模型时(`models` 表)名字在 `slug`、显示名在 `display_name`,只留 `visibility` 为 list 的
         o.str("visibility")?.let { if (it != "list") return null }
-        val id = (o.str("id") ?: o.str("slug"))?.takeIf { it.isNotBlank() } ?: return null
+        // OpenKodo 等目录把请求模型 ID 写在 `code`;`id` 缺省时也认它(公开目录的 `id` 是 UUID,由 OpenKodoCatalog 单独解析)
+        val id = (o.str("id") ?: o.str("code") ?: o.str("slug"))?.takeIf { it.isNotBlank() } ?: return null
         val arch = o["architecture"] as? JsonObject
         val inputs = (arch?.get("input_modalities") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         val modality = arch?.str("modality")?.substringBefore("->")
@@ -234,10 +249,15 @@ class ModelCatalog(private val http: OkHttpClient) {
         val params = (o["supported_parameters"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             ?.takeIf { it.isNotEmpty() }
         val caps = o["capabilities"] as? JsonObject
+        // OpenKodo 等目录把能力写成字符串数组(如 ["text","reasoning","vision","tools","responses"]);对象写法照旧
+        val capList = (o["capabilities"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.contentOrNull }
+            ?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }
         val modalIn = ((o.obj("modalities")?.get("input") ?: o["input_modalities"]) as? JsonArray)
             ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        // DeepSeek 的列表写在 `effort.supported_levels`(另有 `default_level`,这里不用)
-        val reasoningLevels = (o["supported_reasoning_levels"] ?: caps?.obj("reasoning")?.get("effort")
+        val reasoningObj = o["reasoning"] as? JsonObject
+        // DeepSeek 的列表写在 `effort.supported_levels`;OpenKodo 写在顶层 `reasoning_efforts` 或 `reasoning.efforts`
+        val reasoningLevels = (o["supported_reasoning_levels"] ?: o["reasoning_efforts"] ?: reasoningObj?.get("efforts")
+            ?: caps?.obj("reasoning")?.get("effort")
             ?: o.obj("effort")?.get("supported_levels")) as? JsonArray
         val efforts = reasoningLevels?.mapNotNull { level ->
             (((level as? JsonObject)?.get("effort") ?: level) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
@@ -263,23 +283,27 @@ class ModelCatalog(private val http: OkHttpClient) {
             // 有的网关只列思考参数,这时没列 tools 不能说明不支持工具调用。
             toolCalls = caps?.obj("tools")?.bool("supported") ?: caps?.bool("tools")
                 ?: caps?.bool("function_calling") ?: caps?.bool("tool_calls")
+                ?: capList?.let { "tools" in it }
                 ?: params?.takeUnless { it.all(::isReasoningParam) }?.let { "tools" in it },
             vision = inputs?.let { "image" in it } ?: modalIn?.let { m -> m.any { it == "image" || it.startsWith("image/") } }
-                ?: modality?.let { "image" in it } ?: o.bool("supports_image_in") ?: caps?.bool("vision"),
+                ?: modality?.let { "image" in it } ?: o.bool("supports_image_in") ?: caps?.bool("vision")
+                ?: capList?.let { "vision" in it },
             contextTokens = o.int("context_length") ?: o.int("context_window") ?: o.int("max_context_length")
                 ?: o.obj("limit")?.int("context"),
             reasoning = params?.any(::isReasoningParam) ?: caps?.obj("reasoning")?.bool("supported")
-                ?: o.bool("supports_reasoning") ?: reasoningLevels?.let { it.isNotEmpty() },
+                ?: reasoningObj?.bool("supported") ?: o.bool("supports_reasoning")
+                ?: capList?.let { "reasoning" in it } ?: reasoningLevels?.let { it.isNotEmpty() },
             endpoint = endpoint,
             reasoningEfforts = efforts,
             unsupportedApis = if (endpoint == null) api?.keys?.toList().orEmpty() else emptyList(),
             protocols = protocols,
-            chat = when (o.str("type")?.lowercase()) {
+            chat = when ((o.str("type") ?: o.str("kind"))?.lowercase()) {
                 in CHAT_TYPES -> true
                 in NON_CHAT_TYPES -> false
                 // 只出图、出声音的不是对话模型;出文字的不另记
                 else -> outputs?.takeIf { "text" !in it }?.let { false }
             },
+            maxOutputTokens = o.int("max_output") ?: o.int("max_output_tokens") ?: o.obj("limit")?.int("output"),
         )
     }
 

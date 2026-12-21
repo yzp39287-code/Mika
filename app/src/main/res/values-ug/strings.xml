@@ -197,4 +197,5 @@
     <string name="star_go_github">GitHub دا Star بېرىش</string>
     <string name="star_done">Star بېرىپ بولدۇم</string>
     <string name="star_later">كېيىنرەك</string>
+    <string name="model_reasoning_always_on">بۇ مودېل ئويلىنىشنى تاقاشنى قوللىمايدۇ (ئۇنىڭ ئورنىغا كۆڭۈلدىكى ئىشلىتىلىدۇ).</string>
 </resources>

@@ -127,4 +127,5 @@
     <plurals name="model_key_add_count">
         <item quantity="other">%1$d件のキーを追加</item>
     </plurals>
+    <string name="cap_catalog_unmatched">公開カタログに該当なし</string>
 </resources>

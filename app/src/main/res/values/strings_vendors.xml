@@ -34,4 +34,6 @@
     <string name="vendor_group_other">Other uses · %1$d</string>
     <string name="vendor_empty">No providers yet</string>
     <string name="vendor_signin_note">Use a subscription or balance you already pay for. No API key needed.</string>
+    <string name="model_relay_warning">Third-party relay: messages and your API key are sent through %1$s to upstream models. Use a local model for sensitive content.</string>
+    <string name="model_openkodo_prefer_openai">OpenKodo\'s Anthropic-compatible endpoint recently had reports of double-counted usage (input_tokens and cache_read_input_tokens). Prefer the OpenAI-compatible preset.</string>
 </resources>

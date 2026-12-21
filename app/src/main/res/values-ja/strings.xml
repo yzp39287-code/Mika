@@ -197,4 +197,5 @@
     <string name="star_go_github">GitHub で Star を付ける</string>
     <string name="star_done">もう Star を付けた</string>
     <string name="star_later">あとで</string>
+    <string name="model_reasoning_always_on">このモデルは思考をオフにすることに対応していません（代わりにデフォルトが使われます）。</string>
 </resources>

@@ -23,9 +23,13 @@ class GeminiModelTest {
     @Before fun setUp() { server = MockWebServer().also { it.start() } }
     @After fun tearDown() { server.shutdown() }
 
-    private fun model(vision: Boolean = false, reasoningEffort: String? = null) = GeminiModel(
-        server.url("/").toString().trimEnd('/'), "gk", "gemini-x",
+    private fun model(
+        vision: Boolean = false, reasoningEffort: String? = null,
+        name: String = "gemini-x", reasoningEfforts: List<String>? = null,
+    ) = GeminiModel(
+        server.url("/").toString().trimEnd('/'), "gk", name,
         Capabilities(true, vision, 1000000, false), OkHttpClient(), reasoningEffort = reasoningEffort,
+        reasoningEfforts = reasoningEfforts,
     )
     private val user = listOf(Message(Role.User, listOf(Part.Text("hi")), Author.Mika))
     private fun ok(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
@@ -99,6 +103,35 @@ class GeminiModelTest {
         val off = sentBody().obj("generationConfig").obj("thinkingConfig")
         assertEquals("0", off["thinkingBudget"]!!.jsonPrimitive.content)
         assertFalse(off.containsKey("thinkingLevel"))
+    }
+
+    /** 强制思考守卫也覆盖 Gemini:绝不发 thinkingBudget=0 / thinkingLevel=NONE。普通模型 none 仍可关。 */
+    @Test fun miniMaxAndCatalogForcedModelsNeverSendDisabledThinkingConfig() = runTest {
+        for (effort in listOf("none", "off", "disabled", "minimal")) {
+            server.enqueue(ok(cand("""[]""")))
+            model(reasoningEffort = effort, name = "MiniMax-M4", reasoningEfforts = listOf("low", "medium", "high", "max"))
+                .complete("s", user, emptyList())
+            val raw = server.takeRequest().body.readUtf8()
+            assertFalse("$effort: $raw", raw.contains("thinkingConfig"))
+            assertFalse(raw.contains("thinkingBudget"))
+            assertFalse(raw.contains("NONE"))
+        }
+        server.enqueue(ok(cand("""[]""")))
+        model(reasoningEffort = "low", name = "MiniMax-M4", reasoningEfforts = listOf("low", "medium", "high", "max"))
+            .complete("s", user, emptyList())
+        val allowed = sentBody().obj("generationConfig").obj("thinkingConfig")
+        assertEquals("LOW", allowed.str("thinkingLevel"))
+        assertFalse(allowed.containsKey("thinkingBudget"))
+
+        server.enqueue(ok(cand("""[]""")))
+        model(reasoningEffort = "none", name = "custom-strong", reasoningEfforts = listOf("low", "high"))
+            .complete("s", user, emptyList())
+        assertFalse(server.takeRequest().body.readUtf8().contains("thinkingConfig"))
+
+        // 普通模型(未命中白名单、目录含 none 或没有目录)照旧能关掉思考
+        server.enqueue(ok(cand("""[]""")))
+        model(reasoningEffort = "none", reasoningEfforts = listOf("none", "low", "high")).complete("s", user, emptyList())
+        assertEquals("0", sentBody().obj("generationConfig").obj("thinkingConfig")["thinkingBudget"]!!.jsonPrimitive.content)
     }
 
     @Test fun parsesThoughtParts() = runTest {

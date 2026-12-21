@@ -266,6 +266,54 @@ class ResponsesModelTest {
         expect<ModelError.ContentRefused> { model().complete("s", user, emptyList()) }
     }
 
+    @Test fun miniMaxAlwaysThinkingNeverSendsOffReasoningOrServiceTier() = runTest {
+        for (effort in listOf("none", "off", "disabled", "minimal")) {
+            server.enqueue(stream(completed()))
+            ResponsesModel(server.url("/v1").toString().trimEnd('/'), BearerToken.fixed("k"), "MiniMax-M4", caps, OkHttpClient(),
+                reasoningEffort = effort).complete("", user, emptyList())
+            val body = sentBody()
+            assertFalse("$effort", body.containsKey("reasoning"))
+            assertFalse(body.containsKey("thinking"))
+            assertFalse(body.containsKey("enable_thinking"))
+        }
+        server.enqueue(stream(completed()))
+        ResponsesModel(server.url("/v1").toString().trimEnd('/'), BearerToken.fixed("k"), "MiniMax-M4", caps, OkHttpClient(),
+            reasoningEffort = "low", serviceTier = OpenAiServiceTier.Fast).complete("", user, emptyList())
+        val body = sentBody()
+        assertEquals("low", body["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
+        assertFalse("MiniMax 不支持 service_tier", body.containsKey("service_tier"))
+    }
+
+    @Test fun catalogEffortsWithoutNoneAlsoGuardResponses() = runTest {
+        server.enqueue(stream(completed()))
+        ResponsesModel(server.url("/v1").toString().trimEnd('/"), BearerToken.fixed("k"), "custom-strong", caps, OkHttpClient(),
+            reasoningEffort = "none", reasoningEfforts = listOf("low", "high")).complete("", user, emptyList())
+        assertFalse(sentBody().containsKey("reasoning"))
+
+        server.enqueue(stream(completed()))
+        ResponsesModel(server.url("/v1").toString().trimEnd('/"), BearerToken.fixed("k"), "custom-strong", caps, OkHttpClient(),
+            reasoningEffort = "high", reasoningEfforts = listOf("low", "high")).complete("", user, emptyList())
+        assertEquals("high", sentBody()["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
+
+        // 目录含 none(DeepSeek)时不误拦
+        server.enqueue(stream(completed()))
+        ResponsesModel(server.url("/v1").toString().trimEnd('/"), BearerToken.fixed("k"), "deepseek-v4", caps, OkHttpClient(),
+            reasoningEffort = "none", reasoningEfforts = listOf("none", "low", "high")).complete("", user, emptyList())
+        assertEquals("none", sentBody()["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun alwaysThinking2013RejectionIsMapped() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400).setBody(
+            """{"error":{"code":2013,"message":"model \"MiniMax-M4\" requires adaptive thinking; thinking.type=\"disabled\" is not allowed (2013)"}}""",
+        ))
+        val e = runCatching {
+            ResponsesModel(server.url("/v1").toString().trimEnd('/'), BearerToken.fixed("k"), "MiniMax-M4", caps, OkHttpClient(),
+                reasoningEffort = "high").complete("", user, emptyList())
+        }.exceptionOrNull()
+        assertTrue("$e", e is ModelError.AlwaysThinkingRequired)
+        assertEquals(1, server.requestCount)
+    }
+
     private suspend inline fun <reified T : ModelError> expect(block: () -> Unit): T {
         try {
             block()

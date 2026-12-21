@@ -34,4 +34,6 @@
     <string name="vendor_group_other">その他の用途 · %1$d</string>
     <string name="vendor_empty">まだプロバイダーがありません</string>
     <string name="vendor_signin_note">すでに支払っているサブスクリプションや残高を使います。API キーは不要です。</string>
+    <string name="model_relay_warning">サードパーティの中継：メッセージと API キーは %1$s を経由して上流のモデルへ送信されます。機密性の高い内容にはローカルモデルを使用してください。</string>
+    <string name="model_openkodo_prefer_openai">OpenKodo の Anthropic 互換エンドポイントでは、最近 input_tokens と cache_read_input_tokens の使用量が二重に計上されるとの報告が寄せられています。OpenAI 互換のプリセットを優先して使ってください。</string>
 </resources>

@@ -34,4 +34,6 @@
     <string name="vendor_group_other">Diğer kullanımlar · %1$d</string>
     <string name="vendor_empty">Henüz sağlayıcı yok</string>
     <string name="vendor_signin_note">Zaten ödediğiniz bir abonelik veya bakiyeyi kullanın. API anahtarı gerekmez.</string>
+    <string name="model_relay_warning">Üçüncü taraf aracı: mesajlar ve API anahtarınız %1$s üzerinden üst akıştaki modellere gönderilir. Hassas içerik için yerel bir model kullanın.</string>
+    <string name="model_openkodo_prefer_openai">OpenKodo\'nun Anthropic uyumlu uç noktasında yakın zamanda kullanımın iki kez sayıldığına dair bildirimler alındı (input_tokens ve cache_read_input_tokens). OpenAI uyumlu ön ayarı tercih edin.</string>
 </resources>

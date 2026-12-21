@@ -56,4 +56,6 @@
     <string name="task_fail_group_exhausted_detail">«%1$s» مودېل گۇرۇپپىسىدىكى مودېللارنىڭ ھەممىسى چەككە يەتتى (%2$s). سەل تۇرۇپ قايتا سىناڭ ياكى گۇرۇپپا تەڭشىكىنى تەڭشەڭ.</string>
     <string name="task_fail_cancelled">بىكار قىلىندى</string>
     <string name="task_fail_aborted">ۋەزىپە نورمالسىز ئۈزۈلۈپ قالدى</string>
+    <string name="task_fail_always_thinking">بۇ مودېل ھەمىشە ئويلىنىدۇ، ئويلىنىشنى تاقاشقا يول قويمايدۇ. تەڭشەك › مودېل گە بېرىپ، ئويلىنىش كۈچىنى كۆڭۈلدىكىگە ياكى مۇلازىمېتىر تەرەپ قوللايدىغان دەرىجىگە (low، medium، high، xhigh ياكى max) ئۆزگەرتىڭ.</string>
+    <string name="task_fail_always_thinking_detail">بۇ مودېل ھەمىشە ئويلىنىدۇ، ئويلىنىشنى تاقاشقا يول قويمايدۇ. مۇلازىمېتىر تەرەپنىڭ جاۋابى: %1$s. تەڭشەك › مودېل گە بېرىپ، ئويلىنىش كۈچىنى كۆڭۈلدىكىگە ياكى مۇلازىمېتىر تەرەپ قوللايدىغان دەرىجىگە (low، medium، high، xhigh ياكى max) ئۆزگەرتىڭ.</string>
 </resources>

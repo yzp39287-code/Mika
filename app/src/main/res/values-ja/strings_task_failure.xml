@@ -56,4 +56,6 @@
     <string name="task_fail_group_exhausted_detail">モデルグループ「%1$s」のモデルがすべて上限に達しました（%2$s）。しばらくしてから再試行するか、グループ設定を調整してください。</string>
     <string name="task_fail_cancelled">キャンセルしました</string>
     <string name="task_fail_aborted">タスクが異常終了しました</string>
+    <string name="task_fail_always_thinking">このモデルは常に思考するため、思考をオフにできません。設定 › モデルで、思考の強さをデフォルトまたは対応する段階（low、medium、high、xhigh、max）に変更してください。</string>
+    <string name="task_fail_always_thinking_detail">このモデルは常に思考するため、思考をオフにできません。サーバーの応答：%1$s。設定 › モデルで、思考の強さをデフォルトまたは対応する段階（low、medium、high、xhigh、max）に変更してください。</string>
 </resources>

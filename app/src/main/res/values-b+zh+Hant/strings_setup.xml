@@ -127,4 +127,5 @@
     <plurals name="model_key_add_count">
         <item quantity="other">添加 %1$d 個 Key</item>
     </plurals>
+    <string name="cap_catalog_unmatched">不在公開目錄中</string>
 </resources>

@@ -127,4 +127,5 @@
     <plurals name="model_key_add_count">
         <item quantity="other">Tambah %1$d kunci</item>
     </plurals>
+    <string name="cap_catalog_unmatched">Tidak ada di katalog publik</string>
 </resources>

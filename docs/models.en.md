@@ -40,6 +40,10 @@ The image and video model pages list only providers that can actually do that jo
 
 Images and video use the same key as chat and only official addresses: plan endpoints (Model Studio Token Plan, Ark Coding / Agent Plan, Zhipu Coding Plan) are chat-only and don't appear there. Relays and self-hosted image services are added with “Custom endpoint” at the top of the directory (OpenAI-compatible relays can make images too). Kling, which only makes video, has its own key page on the video page (tap it in the directory or under the video page's not-yet-added list); once saved its first model is selected. Services added separately on the image or video page before stay listed as their own group and can still be picked or deleted.
 
+### OpenKodo (third-party relay)
+
+OpenKodo is a third-party relay: messages and your API key are sent through OpenKodo to upstream models, so use a local model for sensitive content. There are two presets, **OpenKodo (OpenAI-compatible)** and **OpenKodo (Anthropic-compatible)**, sharing one key; prefer the OpenAI-compatible preset (the Anthropic-compatible endpoint recently had community reports of double-counted usage in `input_tokens` and `cache_read_input_tokens`). After you add it, Mika picks Chat Completions, Responses or Messages for each model from its `provider` and `capabilities` in OpenKodo's public catalog. Models missing from the catalog, or unmatched, use the selected preset's API type and are marked "Not in public catalog"; entries marked inactive, coming soon or not chat models are not listed. The protocol is never guessed from a model name: switch presets or type a model ID if a model is not matched.
+
 ## Check task cost
 
 When using the official DeepSeek API, open a finished task's details and look under "More details": the "Cost" row shows an estimate in Chinese yuan, with nothing to turn on. Other providers cannot be priced, so the row does not appear. Mika uses the official price table and the usage recorded for the task. It shows a range during possible weekday peak hours and marks estimates as partial when some requests cannot be priced. Check your DeepSeek bill for the final charge.
@@ -129,6 +133,8 @@ The token usage recorded on this device is under **Settings › Model › Token 
 Models on ChatGPT sign-in, xAI sign-in, and the Responses API can adjust **Reasoning effort** (the "Thinking effort" rows) per role under Settings › Model › Advanced settings; OpenAI-compatible, Anthropic Messages, and Gemini models can too when the provider's model list states the levels for that model. The default leaves the choice to the provider. "Use main model" inherits its effort; explicitly picking the same model lets each role use a different effort. Options come from the provider's model list when available (the Anthropic model list states each model's levels; models that only take a thinking budget get none). Without listed levels, only Responses models get generic manual options, subject to server support; OpenAI-compatible, Anthropic, and Gemini models are not guessed. Higher effort usually takes longer and uses more tokens.
 
 To change the effort for one conversation only, tap "＋" › "Thinking effort" in that chat (shown only when the current main model has levels). It applies to the next task in this chat; "Default" follows the main model's effort in Settings. "Change model" in the same panel picks a main model just for this chat.
+
+Models that always think (such as MiniMax-M4, MiniMax-M4-Highspeed and MiniMax-M3.1-Flash, or any model whose catalog lists non-empty effort levels without "none") do not offer a "None" level. A saved or per-conversation `none` is ignored and falls back to the default; Mika never sends a request that turns thinking off for them. If the server still rejects it with 2013 / requires adaptive thinking, Mika asks you to change the level instead of silently switching it and retrying.
 
 ## Response speed
 

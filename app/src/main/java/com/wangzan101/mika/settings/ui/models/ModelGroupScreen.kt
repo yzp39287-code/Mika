@@ -45,9 +45,11 @@ import com.wangzan101.mika.core.model.GroupMember
 import com.wangzan101.mika.core.model.GroupStrategy
 import com.wangzan101.mika.core.model.ModelGroup
 import com.wangzan101.mika.core.model.ModelRole
+import com.wangzan101.mika.core.model.ThinkingPolicy
 import com.wangzan101.mika.settings.ModelContextSettings
 import com.wangzan101.mika.settings.ModelOption
 import com.wangzan101.mika.settings.Provider
+import com.wangzan101.mika.settings.ReasoningOptions
 import com.wangzan101.mika.ui.components.BarIconButton
 import com.wangzan101.mika.ui.components.ButtonKind
 import com.wangzan101.mika.ui.components.ButtonSize
@@ -176,7 +178,16 @@ fun ModelGroupEditorScreen(
         id = existing?.id ?: "",
         name = name.trim(),
         strategy = GroupStrategy.of(strategy),
-        members = members.mapIndexed { i, m -> m.copy(priority = i) },
+        // 成员手输/旧存档的档位也过一遍强制思考守卫:MiniMax-M4 的 none 等清掉,不随组保存。
+        members = members.mapIndexed { i, m ->
+            val cfg = ui.configOf(m.configId)
+            val listed = cfg?.let { c -> ui.providerOf(c)?.models?.firstOrNull { it.id == c.model } }
+            val effort = m.reasoningEffort
+            val clean = if (cfg != null && effort != null) {
+                ThinkingPolicy.sanitizeEffort(cfg.model, effort, ReasoningOptions.effectiveEfforts(cfg, listed))
+            } else effort
+            m.copy(priority = i, reasoningEffort = clean)
+        },
         sticky = sticky,
         // 编辑页还没有这两项的控件;保存时保留已存的值,不要静默重置
         raceReadOnly = existing?.raceReadOnly ?: false,

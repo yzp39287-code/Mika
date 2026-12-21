@@ -1,6 +1,7 @@
 package com.wangzan101.mika.settings
 
 import com.wangzan101.mika.core.model.Capabilities
+import com.wangzan101.mika.core.model.OpenKodo
 import com.wangzan101.mika.core.model.PromptCaching
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -27,21 +28,33 @@ data class ProviderPreset(
     val reasoningLevels: List<String> = emptyList(),
     /** 地址中含有需要用户替换的参数(如 {account_id})或服务商要求填入个性化端点:界面上允许编辑地址。 */
     val urlEditable: Boolean = false,
+    /**
+     * 第三方中转服务(目前是 OpenKodo):消息与 Key 会经由它发给上游模型。界面上要显示数据边界提示；
+     * 这不是 [selfHosted](自己机器上跑的服务)，两者不混用。
+     */
+    val relay: Boolean = false,
 )
 
 object ProviderPresets {
     private fun caps(vision: Boolean = false, context: Int = 64_000, caching: PromptCaching = PromptCaching.Implicit) =
         Capabilities(toolCalls = true, vision = vision, contextTokens = context, reasoning = false, promptCaching = caching)
 
-    /** Base URL 对得上的模板(添加时选了别的模板、或测试里直接给地址时,按地址补上能力的初始值);没有为 null。 */
+    /**
+     * Base URL 对得上的模板(添加时选了别的模板、或测试里直接给地址时,按地址补上能力的初始值);没有为 null。
+     * OpenKodo 的备用域名 `api.openkodo.dev` 与主域名同路径时也算对上(返回主域名的预设),方便自定义地址识别。
+     */
     fun forBaseUrl(url: String): ProviderPreset? {
         val raw = url.trim().trimEnd('/')
-        val normalized = Provider.cleanBaseUrl(url) ?: raw
+        val cleaned = Provider.cleanBaseUrl(url)
+        val normalized = cleaned ?: raw
+        // 备用域名只在地址本身合法(无查询参数/片段)时按同路径别名匹配
+        val openKodoInput = cleaned != null && (OpenKodo.isOpenKodo(raw) || OpenKodo.isOpenKodo(normalized))
         return all.firstOrNull { preset ->
             preset.baseUrl.isNotEmpty() && (
                 raw == preset.baseUrl.trimEnd('/') ||
                 normalized == preset.baseUrl.trimEnd('/') ||
-                (preset.baseUrl.contains('{') && (matchesTemplate(preset.baseUrl, raw) || matchesTemplate(preset.baseUrl, normalized)))
+                (preset.baseUrl.contains('{') && (matchesTemplate(preset.baseUrl, raw) || matchesTemplate(preset.baseUrl, normalized))) ||
+                (openKodoInput && OpenKodo.isOpenKodo(preset.baseUrl) && pathSegments(preset.baseUrl) == pathSegments(normalized))
             )
         }
     }
@@ -63,9 +76,12 @@ object ProviderPresets {
      */
     fun forHost(url: String): ProviderPreset? {
         val host = url.trim().toHttpUrlOrNull()?.host ?: return null
+        val openKodoInput = OpenKodo.isOpenKodo(url)
         // 智谱的标准 API 和 Coding Plan 同主机不同路径；共同路径更多的是更具体的预设。
-        return all.filter { !it.selfHosted && it.baseUrl.isNotEmpty() && it.baseUrl.toHttpUrlOrNull()?.host == host }
-            .maxByOrNull { pathOverlap(it.baseUrl, url) }
+        // OpenKodo 的主/备用域名等价；同主机并列时取先出现者（列表里 Anthropic 兼容在前→根地址命中它，/v1 命中 OpenAI 兼容）。
+        return all.filter { !it.selfHosted && it.baseUrl.isNotEmpty() && (
+            it.baseUrl.toHttpUrlOrNull()?.host == host || (openKodoInput && OpenKodo.isOpenKodo(it.baseUrl))
+        ) }.maxByOrNull { pathOverlap(it.baseUrl, url) }
     }
 
     val all: List<ProviderPreset> = listOf(
@@ -104,6 +120,11 @@ object ProviderPresets {
         // 订阅制,一个 Key 用多家模型;各模型走哪种协议、哪个地址由模型列表逐个写明,这里的接口类型只是没写明时的退路。
         // 每个请求都要带对话的会话号,不带就拒绝(HTTP 400)
         ProviderPreset("OpenCode Go", ProviderConfig.Kind.OpenAiCompat, "https://opencode.ai/zen/go/v1", caps(), sessionHeader = "x-opencode-session"),
+        // 第三方中转:两个端点共用同一把 Key；具体模型走 Chat/Responses/Messages 由公开目录逐模型决定(见 OpenKodo)。
+        // Anthropic 兼容排在 OpenAI 兼容前面：同主机并列时 forHost 取先出现者，根地址命中 Anthropic、/v1 命中 OpenAI。
+        // 官方申请 Key 的页面尚未核实，ProviderKeySites 暂不提供链接(测试里显式豁免)。
+        ProviderPreset("OpenKodo（Anthropic 兼容）", ProviderConfig.Kind.Anthropic, OpenKodo.ANTHROPIC_BASE, caps(context = 200_000), relay = true),
+        ProviderPreset("OpenKodo（OpenAI 兼容）", ProviderConfig.Kind.OpenAiCompat, OpenKodo.OPENAI_BASE, caps(context = 128_000), relay = true),
         ProviderPreset("Anthropic", ProviderConfig.Kind.Anthropic, "https://api.anthropic.com", caps(vision = true, context = 200_000), familyTokens = listOf("claude")),
         ProviderPreset("Gemini", ProviderConfig.Kind.Gemini, "https://generativelanguage.googleapis.com", caps(vision = true, context = 128_000), familyTokens = listOf("gemini")),
         // 官方 API 走 Responses:新的主力模型调用工具必须用 Responses,Chat Completions 带工具会被拒。列模型同样是 GET /models
@@ -121,6 +142,10 @@ object ProviderPresets {
     )
 
     val custom: ProviderPreset get() = all.last()
+
+    /** 地址的路径段(去掉空段);用来判断 OpenKodo 备用域名与主域名是否指向同一路径。 */
+    private fun pathSegments(url: String): List<String> =
+        url.trim().toHttpUrlOrNull()?.pathSegments?.filter { it.isNotBlank() }.orEmpty()
 
     /** 同主机有多家预设时，按逐段路径相同的长度挑更贴近的一个；根地址并列时保持预设顺序。 */
     private fun pathOverlap(presetUrl: String, inputUrl: String): Int {

@@ -34,4 +34,6 @@
     <string name="vendor_group_other">Kegunaan lain · %1$d</string>
     <string name="vendor_empty">Belum ada penyedia</string>
     <string name="vendor_signin_note">Gunakan langganan atau saldo yang sudah kamu bayar. Tidak perlu API key.</string>
+    <string name="model_relay_warning">Perantara pihak ketiga: pesan dan kunci API Anda dikirim melalui %1$s ke model di sisi hulu. Untuk konten sensitif, gunakan model lokal.</string>
+    <string name="model_openkodo_prefer_openai">Baru-baru ini ada laporan bahwa endpoint kompatibel Anthropic milik OpenKodo menghitung penggunaan dua kali (input_tokens dan cache_read_input_tokens). Utamakan preset yang kompatibel dengan OpenAI.</string>
 </resources>

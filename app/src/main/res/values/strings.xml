@@ -216,4 +216,5 @@
     <string name="star_go_github">Star on GitHub</string>
     <string name="star_done">I already starred it</string>
     <string name="star_later">Maybe later</string>
+    <string name="model_reasoning_always_on">This model does not support turning thinking off (the default is used instead).</string>
 </resources>

@@ -197,4 +197,5 @@
     <string name="star_go_github">Beri Star di GitHub</string>
     <string name="star_done">Saya sudah memberi Star</string>
     <string name="star_later">Mungkin nanti</string>
+    <string name="model_reasoning_always_on">Model ini tidak mendukung penonaktifan fitur berpikir (sebagai gantinya dipakai bawaan).</string>
 </resources>

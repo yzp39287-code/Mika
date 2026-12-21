@@ -130,4 +130,5 @@
         <item quantity="one">%1$d ئاچقۇچ قوشۇش</item>
         <item quantity="other">%1$d ئاچقۇچ قوشۇش</item>
     </plurals>
+    <string name="cap_catalog_unmatched">ئاممىۋى مۇندەرىجىدە يوق</string>
 </resources>

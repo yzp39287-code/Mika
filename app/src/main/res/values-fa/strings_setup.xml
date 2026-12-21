@@ -130,4 +130,5 @@
         <item quantity="one">افزودن %1$d کلید</item>
         <item quantity="other">افزودن %1$d کلید</item>
     </plurals>
+    <string name="cap_catalog_unmatched">در فهرست عمومی نیست</string>
 </resources>

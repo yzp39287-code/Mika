@@ -34,4 +34,6 @@
     <string name="vendor_group_other">استخدامات أخرى · %1$d</string>
     <string name="vendor_empty">لا يوجد مزوّدون بعد</string>
     <string name="vendor_signin_note">استخدم اشتراكًا أو رصيدًا تدفع له بالفعل. لا حاجة إلى مفتاح API.</string>
+    <string name="model_relay_warning">وسيط من طرف ثالث: تُرسَل الرسائل ومفتاح API الخاص بك عبر %1$s إلى النماذج الأصلية. استخدم نموذجًا محليًا للمحتوى الحساس.</string>
+    <string name="model_openkodo_prefer_openai">وردت مؤخرًا تقارير بأن نقطة النهاية المتوافقة مع Anthropic في OpenKodo تحتسب الاستخدام مرتين (input_tokens و cache_read_input_tokens). فضّل الإعداد المسبق المتوافق مع OpenAI.</string>
 </resources>

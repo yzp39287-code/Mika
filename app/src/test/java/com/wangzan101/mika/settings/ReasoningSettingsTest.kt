@@ -1,6 +1,7 @@
 package com.wangzan101.mika.settings
 
 import com.wangzan101.mika.core.model.*
+import com.wangzan101.mika.core.proactive.ProactiveCall
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -294,5 +295,135 @@ class ReasoningSettingsTest {
                 assertEquals("high", sent!!.jsonPrimitive.content.lowercase())
             }
         }
+    }
+
+    // 白名单强制思考模型:不给 none,旧存档/手输的 none 在保存与读盘时都清掉。
+    @Test fun miniMaxNeverOffersNoneAndCleansOldArchive() {
+        val s = store()
+        val p = s.connect("MiniMax", ProviderConfig.Kind.OpenAiCompat, "https://api.minimax.cn/v1", "k",
+            listOf(ListedModel("MiniMax-M4")))
+        s.use(ModelRole.Main, p.id, "MiniMax-M4", caps)
+        val options = ReasoningOptions.of(s.configFor(ModelRole.Main)!!, p.models!!.first())!!
+        assertEquals(listOf("low", "medium", "high", "xhigh", "max"), options.levels)
+        assertFalse("none" in options.levels)
+        assertFalse(s.setReasoningEffort(ModelRole.Main, "none"))
+        assertFalse(s.setReasoningEffort(ModelRole.Main, "minimal"))
+        assertTrue(s.setReasoningEffort(ModelRole.Main, "high"))
+        s.modelFor(ModelRole.Main)
+        assertEquals("high", setups.last().reasoningEffort)
+
+        val file = tmp.root.resolve("providers.json")
+        file.writeText(file.readText().replace("\"reasoningEffort\":\"high\"", "\"reasoningEffort\":\"none\""))
+        val reloaded = store()
+        assertNull(reloaded.roles.value.reasoningEffort(ModelRole.Main))
+        reloaded.modelFor(ModelRole.Main)
+        assertNull(setups.last().reasoningEffort)
+        assertFalse(setups.last().reasoningEfforts?.contains("none") == true)
+    }
+
+    // 目录声明了非空档位且不含 none:同样当强制思考,拒绝 none/未声明档位;含 none 的目录不入此列。
+    @Test fun catalogEffortsWithoutNoneRejectOffLevelsAndCleanOldArchive() {
+        val s = store()
+        val p = s.connect("Agg", ProviderConfig.Kind.OpenAiCompat, "https://agg.example/v1", "k",
+            listOf(ListedModel("strong-model", reasoningEfforts = listOf("low", "high"))))
+        s.use(ModelRole.Main, p.id, "strong-model", caps)
+        val options = ReasoningOptions.of(s.configFor(ModelRole.Main)!!, p.models!!.first())!!
+        assertEquals(listOf("low", "high"), options.levels)
+        assertTrue(options.fromProvider)
+        assertFalse(s.setReasoningEffort(ModelRole.Main, "none"))
+        assertFalse(s.setReasoningEffort(ModelRole.Main, "medium"))
+        assertTrue(s.setReasoningEffort(ModelRole.Main, "low"))
+        s.modelFor(ModelRole.Main)
+        assertEquals("low", setups.last().reasoningEffort)
+        assertEquals(listOf("low", "high"), setups.last().reasoningEfforts)
+
+        val file = tmp.root.resolve("providers.json")
+        file.writeText(file.readText().replace("\"reasoningEffort\":\"low\"", "\"reasoningEffort\":\"none\""))
+        val reloaded = store()
+        assertNull(reloaded.roles.value.reasoningEffort(ModelRole.Main))
+        reloaded.modelFor(ModelRole.Main)
+        assertNull(setups.last().reasoningEffort)
+
+        // 目录里含 none(DeepSeek 式):不是强制思考,仍然可以关
+        val ds = store()
+        val dp = ds.connect("DS", ProviderConfig.Kind.OpenAiCompat, "https://ds.example/v1", "k",
+            listOf(ListedModel("ds-model", reasoningEfforts = listOf("none", "low", "high"))))
+        ds.use(ModelRole.Main, dp.id, "ds-model", caps)
+        assertTrue(ds.setReasoningEffort(ModelRole.Main, "none"))
+        ds.modelFor(ModelRole.Main)
+        assertEquals("none", setups.last().reasoningEffort)
+        assertEquals(listOf("none", "low", "high"), setups.last().reasoningEfforts)
+    }
+
+    // 端到端:DeepSeek 官方地址 + 目录只写 low/high/max,官方文档的 none 仍在实际请求体里照发。
+    @Test fun deepSeekNoneStillReachesTheAdapter() = runTest {
+        MockWebServer().use { server ->
+            server.start()
+            val s = ProviderStore(tmp.newFolder("deepseek-e2e"), AesGcmKeyCipher { key })
+            val base = server.url("/v1").toString().trimEnd('/')
+            val p = s.connect("DeepSeek", ProviderConfig.Kind.OpenAiCompat, "https://api.deepseek.com", "k",
+                listOf(ListedModel("deepseek-v4", endpoint = ModelEndpoint(ModelProtocol.ChatCompletions, base), reasoningEfforts = listOf("low", "high", "max"))))
+            s.use(ModelRole.Main, p.id, "deepseek-v4", caps)
+            assertTrue(s.setReasoningEffort(ModelRole.Main, "none"))
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+                .setBody("""{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""))
+            s.modelFor(ModelRole.Main)!!.complete("", emptyList(), emptyList())
+            val req = server.takeRequest()
+            assertEquals("/v1/chat/completions", req.path)
+            val body = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
+            assertEquals("none", body["reasoning_effort"]!!.jsonPrimitive.content)
+        }
+    }
+
+    // 端到端:MiniMax-M4 即使对话覆盖选了 none,请求体里也绝不出现关闭思考的字段/取值。
+    @Test fun miniMaxConversationOverrideNoneNeverReachesTheWire() = runTest {
+        MockWebServer().use { server ->
+            server.start()
+            val s = ProviderStore(tmp.newFolder("minimax-e2e"), AesGcmKeyCipher { key })
+            val base = server.url("/v1").toString().trimEnd('/')
+            val p = s.connect("OpenKodo", ProviderConfig.Kind.OpenAiCompat, "https://api.openkodo.ai/v1", "ok_live_test",
+                listOf(ListedModel("MiniMax-M4", endpoint = ModelEndpoint(ModelProtocol.ChatCompletions, base),
+                    toolCalls = true, reasoning = true, reasoningEfforts = listOf("low", "medium", "high", "max"))))
+            s.use(ModelRole.Main, p.id, "MiniMax-M4", caps)
+            assertFalse(s.setReasoningEffort(ModelRole.Main, "none"))
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+                .setBody("""{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""))
+            s.modelFor(ModelRole.Main, mainEffort = "none")!!.complete("", emptyList(), emptyList())
+            val raw = server.takeRequest().body.readUtf8()
+            assertFalse("$raw", raw.contains("reasoning_effort"))
+            assertFalse(raw.contains("none"))
+            assertFalse(raw.contains("disabled"))
+            assertFalse(raw.contains("thinking"))
+        }
+    }
+
+    // 组成员手输/旧存档的档位同样过守卫:保存组和运行时成员档位都不带 MiniMax 的 none。
+    @Test fun groupMemberEffortIsSanitizedForAlwaysThinkingModels() {
+        val s = store()
+        val p = s.connect("MiniMax", ProviderConfig.Kind.OpenAiCompat, "https://api.minimax.cn/v1", "k",
+            listOf(ListedModel("MiniMax-M4")))
+        val cfgId = s.ensureConfigId(p.id, "MiniMax-M4", caps)!!
+        val cfg = s.configById(cfgId)!!
+        assertNull(s.memberReasoningEffort(cfg, p, "none"))
+        assertEquals("high", s.memberReasoningEffort(cfg, p, "high"))
+        val g = ModelGroup("g", "组", members = listOf(GroupMember(cfgId, reasoningEffort = "none")))
+        assertTrue(s.saveGroup(g))
+        assertNull(s.group("g")!!.members.single().reasoningEffort)
+    }
+
+    // 主动能力:强制思考模型不取 none,省略档位时也按“在思考”给宽上限。
+    @Test fun miniMaxProactiveUsesTheThinkingCap() {
+        val short = ProactiveCall.Triage
+        assertEquals(
+            "low" to ProactiveModelSetup.CAP_THINKING,
+            ProactiveModelSetup.of(ProviderConfig.Kind.Anthropic, ReasoningOptions(listOf("none", "low", "high"), fromProvider = true), null, short,
+                model = "MiniMax-M4"),
+        )
+        assertEquals(
+            null to ProactiveModelSetup.CAP_THINKING,
+            ProactiveModelSetup.of(ProviderConfig.Kind.Anthropic, null, null, short, model = "MiniMax-M4"),
+        )
+        // 非强制模型保持原来的短上限规则
+        assertEquals(null to ProactiveModelSetup.CAP, ProactiveModelSetup.of(ProviderConfig.Kind.Anthropic, null, null, short))
     }
 }

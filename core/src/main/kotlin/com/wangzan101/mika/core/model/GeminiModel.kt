@@ -46,6 +46,8 @@ class GeminiModel(
     private val keySupplier: (() -> String?)? = null,
     /** 每把密钥的结果交给密钥池记账:被拒(429/401/403)带上 HTTP 状态码,用成功了报一声(见 [KeyLedger])。 */
     private val keyLedger: KeyLedger? = null,
+    /** 目录声明的思考档位(已补齐写明的 `none`)；强制思考模型不发 `thinkingBudget: 0`/`thinkingLevel: "NONE"`。 */
+    private val reasoningEfforts: List<String>? = null,
 ) : StreamingChatModel {
     override val name: String get() = model
     // 地址末尾带了 /v1beta 的去掉,免得拼成 /v1beta/v1beta/models/…
@@ -54,6 +56,8 @@ class GeminiModel(
     private val streamEndpoint = "$base/v1beta/models/$model:streamGenerateContent?alt=sse"
     private val json = Json { ignoreUnknownKeys = true }
     private val maxOutputTokens = maxOutputTokens ?: OutputLimit.known(capabilities)
+    /** 清洗后的档位：强制思考模型的 none/不认识的档位变成 null（省略）。 */
+    private val effectiveEffort: String? = ThinkingPolicy.sanitizeEffort(model, reasoningEffort, reasoningEfforts)
 
     private fun resolveKey(): String = keySupplier?.invoke()?.takeIf { it.isNotBlank() } ?: apiKey
 
@@ -94,9 +98,9 @@ class GeminiModel(
                 })
             })
             put("contents", buildContents(messages))
-            if (maxOutputTokens != null || reasoningEffort != null) putJsonObject("generationConfig") {
+            if (maxOutputTokens != null || effectiveEffort != null) putJsonObject("generationConfig") {
                 maxOutputTokens?.let { put("maxOutputTokens", it) }
-                reasoningEffort?.let { effort ->
+                effectiveEffort?.let { effort ->
                     putJsonObject("thinkingConfig") {
                         if (effort == "none") {
                             put("thinkingBudget", 0)

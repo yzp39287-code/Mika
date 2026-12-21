@@ -1,5 +1,6 @@
 package com.wangzan101.mika.settings
 
+import com.wangzan101.mika.core.model.OpenKodo
 import com.wangzan101.mika.core.model.VideoBackends
 import com.wangzan101.mika.voice.model.VoiceVendors
 import org.junit.Assert.assertEquals
@@ -29,6 +30,17 @@ class VendorsTest {
 
     @Test fun eachVoiceVendorBelongsToOneVendor() {
         VoiceVendors.all.forEach { vv -> assertEquals(vv.id, 1, Vendors.all.count { it.voice == vv.id }) }
+    }
+
+    @Test fun openKodoIsOneRelayVendorWithBothPresets() {
+        val vendor = Vendors.byId("openkodo")!!
+        assertEquals("OpenKodo", vendor.name)
+        // 默认顺序把 OpenAI 兼容放前面(UI 默认选它);ProviderPresets 里 Anthropic 在前只影响 forHost 并列
+        assertEquals(listOf("OpenKodo（OpenAI 兼容）", "OpenKodo（Anthropic 兼容）"), vendor.presets)
+        assertTrue(vendor.can(Ability.Chat))
+        assertEquals(2, ProviderPresets.all.count { it.relay })
+        assertEquals(vendor, Vendors.of(Provider("p", "OpenKodo", ProviderConfig.Kind.OpenAiCompat, OpenKodo.OPENAI_BASE)))
+        assertEquals(vendor, Vendors.of(Provider("q", "OpenKodo", ProviderConfig.Kind.Anthropic, OpenKodo.ANTHROPIC_BASE)))
     }
 
     @Test fun abilitiesComeFromTheTableNotTheProtocol() {

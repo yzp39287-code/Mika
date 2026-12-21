@@ -79,6 +79,8 @@ class ResponsesModel(
     private val keyLedger: KeyLedger? = null,
     /** 发作 `prompt_cache_key` 的对话会话号;null 不发。 */
     private val promptCacheKey: String? = null,
+    /** 目录声明的思考档位(已补齐写明的 `none`)；强制思考模型省略关闭档位，见 [ThinkingPolicy]。 */
+    private val reasoningEfforts: List<String>? = null,
 ) : StreamingChatModel {
     override val name: String get() = model
     private val endpoint = baseUrl.trim().trimEnd('/') + "/responses"
@@ -150,8 +152,12 @@ class ResponsesModel(
             put("stream", true)
             cacheKey?.let { put(PROMPT_CACHE_KEY, it) }
             maxOutputTokens?.let { put("max_output_tokens", it) }
-            reasoningEffort?.let { effort -> putJsonObject("reasoning") { put("effort", effort) } }
-            serviceTier?.let { put("service_tier", it.requestValue) }
+            // 强制思考守卫：none/off/disabled 等关闭档位对命中模型省略；允许的档位照常保留。
+            ThinkingPolicy.sanitizeEffort(model, reasoningEffort, reasoningEfforts)?.let { effort ->
+                putJsonObject("reasoning") { put("effort", effort) }
+            }
+            // MiniMax 强制思考型号不支持 service_tier 等采样覆盖；即使调用方误传也不发。
+            if (!ThinkingPolicy.forbidsSamplingOverrides(model)) serviceTier?.let { put("service_tier", it.requestValue) }
             if (includeReasoning) putJsonArray("include") { add(ENCRYPTED_REASONING) }
         }
 
@@ -259,6 +265,7 @@ class ResponsesModel(
         err?.let { errorOf(it.code, it.message, it.param) }
             // 账号登录已经核对过身份:没有认得出的错误代码的 403 是档位不够,不当成 Key 不对或某个模型没开通
             ?: (if (status == 403 && accountLogin != null) ModelError.AccountPlanNotAllowed(accountLogin, err?.message.orEmpty().take(200)) else null)
+            ?: ModelHttp.alwaysThinkingRejected(status, body)
             ?: ModelHttp.reasoningEffortRejected(status, body)
             ?: ModelAccessErrors.of(status, body, model) ?: when {
             status == 401 -> ModelError.Auth()
@@ -317,6 +324,10 @@ private class ResponsesStream(
     private fun failure(e: JsonObject?): ModelError {
         val code = e?.str("code")
         val message = e?.str("message").orEmpty()
+        val body = e?.toString().orEmpty()
+        if (ThinkingPolicy.isAlwaysThinkingRejection(body)) {
+            return ModelError.AlwaysThinkingRequired(ModelAccessErrors.clip(message.ifEmpty { body }))
+        }
         return errorOf(code, message, e?.str("param")) ?: ModelError.BadResponse(listOfNotNull(code, message.take(200)).joinToString(" "))
     }
 

@@ -60,6 +60,12 @@ sealed class ModelError(message: String, cause: Throwable? = null) : Exception(m
     class ContentRefused : ModelError("模型拒绝处理该内容")
     /** 服务端明确拒绝思考强度参数:保留服务端原话,引导改档位,不能误报成地址或接口错误。 */
     class ReasoningEffortRejected(val detail: String) : ModelError("模型不接受所选的思考强度")
+    /**
+     * 模型强制思考,服务端拒绝关闭思考的参数(MiniMax 2013 / requires adaptive thinking 等)。
+     * [detail] 是服务端原话(截短),没有为空。静态白名单与目录元数据守卫已经保证不会主动发关闭参数;
+     * 走到这里说明是未登记的别名或服务端额外限制,保留原话并引导改档位,不静默换档重试。
+     */
+    class AlwaysThinkingRequired(val detail: String = "") : ModelError("该模型强制思考,不能关闭思考")
     class ServiceTierRejected(val detail: String) : ModelError("OpenAI 不接受所选的响应速度")
     /** ChatGPT 套餐给其他 App 用的额度到了上限:不重试,等额度恢复或换模型。 */
     class ChatGptLimitReached : ModelError("ChatGPT 额度用完了")

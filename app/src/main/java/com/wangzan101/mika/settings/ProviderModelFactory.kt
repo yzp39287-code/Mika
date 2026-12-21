@@ -18,6 +18,7 @@ import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.core.model.ModelSession
 import com.wangzan101.mika.core.model.OpenAiCompatModel
 import com.wangzan101.mika.core.model.ResponsesModel
+import com.wangzan101.mika.core.model.ThinkingPolicy
 import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.model.usage.UsagePurpose
 import com.wangzan101.mika.core.model.usage.UsageSource
@@ -124,7 +125,11 @@ fun ProviderStore.primaryModelFor(
         return groupModelFor(role, group, session, choices)
     }
     val cfg = configFor(role, choices) ?: return null
-    val effort = choices.reasoningEffort(role)?.takeIf { ReasoningOptions.of(cfg, listedOf(cfg))?.levels?.contains(it) == true }
+    val listed = listedOf(cfg)
+    val effective = ReasoningOptions.effectiveEfforts(cfg, listed)
+    val effort = choices.reasoningEffort(role)
+        ?.takeIf { ReasoningOptions.of(cfg, listed)?.levels?.contains(it) == true }
+        ?.let { ThinkingPolicy.sanitizeEffort(cfg.model, it, effective) }
     return meteredWith(cfg, role, session, UsagePurpose.of(role), {},
         effortOverride = effort, useRoleEffort = false)
 }
@@ -173,11 +178,12 @@ internal fun ProviderStore.groupModelFor(
     )
 }
 
-/** 成员不支持角色选的档位时传 null,免得把一个服务商不认的值发出去。 */
+/** 成员不支持角色选的档位时传 null,免得把一个服务商不认的值发出去；强制思考模型的 none 也在这里清掉。 */
 internal fun ProviderStore.memberReasoningEffort(cfg: ProviderConfig, p: Provider, effort: String?): String? {
     if (effort == null) return null
-    val levels = ReasoningOptions.of(cfg, listedOf(cfg))?.levels ?: return null
-    return effort.takeIf { it in levels }
+    val listed = listedOf(cfg)
+    val levels = ReasoningOptions.of(cfg, listed)?.levels ?: return null
+    return effort.takeIf { it in levels }?.let { ThinkingPolicy.sanitizeEffort(cfg.model, it, ReasoningOptions.effectiveEfforts(cfg, listed)) }
 }
 
 /** [configId] 这条配置本身(不按用途推看图标记);不存在为 null。 */
@@ -216,12 +222,15 @@ fun ProviderStore.modelForRoleConfig(
         compactionTriggerTokens = settings.triggerTokens,
         compactionEveryRounds = TEMP_COMPACTION_EVERY_ROUNDS,
     ))
-    val effort = roleEffort?.takeIf { ReasoningOptions.of(configured, listed)?.levels?.contains(it) == true }
+    val effective = ReasoningOptions.effectiveEfforts(configured, listed)
+    val effort = roleEffort
+        ?.takeIf { ReasoningOptions.of(configured, listed)?.levels?.contains(it) == true }
+        ?.let { ThinkingPolicy.sanitizeEffort(configured.model, it, effective) }
     return modelFactory(configured, apiKey(raw.id), listed?.endpoint, ClientSetup(
         headers(p?.sessionHeader, session), reasoningEffort = effort, thinkingTypes = listed?.thinkingTypes,
         readTimeoutSeconds = settings?.readTimeoutSeconds,
         serviceTier = p?.requestedServiceTier(raw.model, listed?.endpoint),
-        promptCacheKey = session.id,
+        promptCacheKey = session.id, reasoningEfforts = effective,
     )).metered(source, usage)
 }
 
@@ -302,7 +311,8 @@ private fun ProviderStore.adapter(cfg: ProviderConfig, apiKey: String?, endpoint
     val pool = keyRotation(cfg.providerId)
     val caps = cfg.capabilities.let { c ->
         if (c.maxOutputTokens != null) c
-        else c.copy(maxOutputTokens = provider(cfg.providerId)?.baseUrl?.let { ModelFacts.outputTokens(it, cfg.model) })
+        else c.copy(maxOutputTokens = listedOf(cfg)?.maxOutputTokens
+            ?: provider(cfg.providerId)?.baseUrl?.let { ModelFacts.outputTokens(it, cfg.model) })
     }
     return when (kind) {
         ProviderConfig.Kind.OpenAiCompat ->
@@ -312,6 +322,7 @@ private fun ProviderStore.adapter(cfg: ProviderConfig, apiKey: String?, endpoint
                 keySupplier = pool?.nextKey,
                 keyLedger = pool?.keyLedger,
                 promptCacheKey = setup.promptCacheKey,
+                reasoningEfforts = setup.reasoningEfforts,
             )
         ProviderConfig.Kind.Anthropic -> AnthropicModel(
             baseUrl, apiKey.orEmpty(), cfg.model, caps, http,
@@ -319,6 +330,7 @@ private fun ProviderStore.adapter(cfg: ProviderConfig, apiKey: String?, endpoint
             headers = setup.headers, reasoningEffort = setup.reasoningEffort, thinkingTypes = setup.thinkingTypes,
             keySupplier = pool?.nextKey,
             keyLedger = pool?.keyLedger,
+            reasoningEfforts = setup.reasoningEfforts,
         )
         ProviderConfig.Kind.Gemini ->
             GeminiModel(
@@ -326,17 +338,21 @@ private fun ProviderStore.adapter(cfg: ProviderConfig, apiKey: String?, endpoint
                 reasoningEffort = setup.reasoningEffort,
                 keySupplier = pool?.nextKey,
                 keyLedger = pool?.keyLedger,
+                reasoningEfforts = setup.reasoningEfforts,
             )
         ProviderConfig.Kind.OpenAiResponses ->
             ResponsesModel(baseUrl, BearerToken.fixed(apiKey), cfg.model, caps, http, headers = setup.headers,
                 reasoningEffort = setup.reasoningEffort, serviceTier = setup.serviceTier,
                 keySupplier = pool?.nextKey,
-                keyLedger = pool?.keyLedger, promptCacheKey = setup.promptCacheKey)
+                keyLedger = pool?.keyLedger, promptCacheKey = setup.promptCacheKey,
+                reasoningEfforts = setup.reasoningEfforts)
         ProviderConfig.Kind.ChatGpt ->
             ResponsesModel(baseUrl, tokensFor(cfg.providerId), cfg.model, caps, http, chatGptPlan = true, headers = setup.headers,
-                reasoningEffort = setup.reasoningEffort, serviceTier = setup.serviceTier, promptCacheKey = setup.promptCacheKey)
+                reasoningEffort = setup.reasoningEffort, serviceTier = setup.serviceTier, promptCacheKey = setup.promptCacheKey,
+                reasoningEfforts = setup.reasoningEfforts)
         ProviderConfig.Kind.Xai ->
             ResponsesModel(baseUrl, accountTokensFor(cfg.providerId), cfg.model, caps, http, headers = setup.headers,
-                reasoningEffort = setup.reasoningEffort, accountLogin = XAI_ACCOUNT, promptCacheKey = setup.promptCacheKey)
+                reasoningEffort = setup.reasoningEffort, accountLogin = XAI_ACCOUNT, promptCacheKey = setup.promptCacheKey,
+                reasoningEfforts = setup.reasoningEfforts)
     }
 }

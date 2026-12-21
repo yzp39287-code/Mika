@@ -56,16 +56,22 @@ class AnthropicModel(
     private val keySupplier: (() -> String?)? = null,
     /** 每把密钥的结果交给密钥池记账:被拒(429/401/403)带上 HTTP 状态码,用成功了报一声(见 [KeyLedger])。 */
     private val keyLedger: KeyLedger? = null,
+    /** 目录声明的思考档位(已补齐写明的 `none`)；强制思考模型绝不产生 `thinking.type="disabled"`，见 [ThinkingPolicy]。 */
+    private val reasoningEfforts: List<String>? = null,
 ) : StreamingChatModel {
     override val name: String get() = model
     // 地址末尾带了 /v1 的(不少兼容服务的文档这样写)去掉,免得拼成 /v1/v1/messages
     private val endpoint = baseUrl.trim().trimEnd('/').removeSuffix("/v1") + "/v1/messages"
+    /** 清洗后的思考档位：强制思考模型的 `none`/不认识的档位变成 null（省略），不发关闭思考。 */
+    private val effectiveEffort: String? = ThinkingPolicy.sanitizeEffort(model, reasoningEffort, reasoningEfforts)
     /** 实际发出的 `thinking.type`:`adaptive`、`disabled`,或 null(不发)。 */
-    private val thinkingType: String? = when (reasoningEffort) {
+    private val thinkingType: String? = when (effectiveEffort) {
         null -> null
         "none" -> "disabled"
         else -> "adaptive"
     }?.takeIf { thinkingTypes == null || it in thinkingTypes }
+        // 防御:强制思考模型即使列表只写 disabled/缺 thinkingTypes，也绝不发 disabled。
+        ?.takeIf { !(it == "disabled" && ThinkingPolicy.alwaysThinks(model, reasoningEfforts)) }
     private val maxTokens = maxTokens ?: OutputLimit.of(capabilities)
     private val json = Json { ignoreUnknownKeys = true }
     private val ephemeral = buildJsonObject { put("type", "ephemeral") }
@@ -171,7 +177,7 @@ class AnthropicModel(
                         put("type", "adaptive")
                         put("display", "summarized")
                     }
-                    putJsonObject("output_config") { put("effort", reasoningEffort) }
+                    putJsonObject("output_config") { put("effort", effectiveEffort) }
                 }
             }
         }
@@ -183,7 +189,8 @@ class AnthropicModel(
             .build()
     }
 
-    private fun mapError(status: Int, retryAfter: String?, body: String): ModelError = ModelAccessErrors.of(status, body, model) ?: when {
+    private fun mapError(status: Int, retryAfter: String?, body: String): ModelError =
+        ModelAccessErrors.of(status, body, model) ?: ModelHttp.alwaysThinkingRejected(status, body) ?: when {
         status == 401 || status == 403 -> ModelError.Auth()
         status == 402 || body.contains("credit balance is too low") -> ModelError.QuotaExceeded()
         status == 429 -> ModelError.RateLimited(HttpSupport.retryAfterMs(retryAfter))

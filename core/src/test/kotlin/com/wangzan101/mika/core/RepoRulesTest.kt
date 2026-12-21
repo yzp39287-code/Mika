@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core
 
+import com.wangzan101.mika.core.model.OpenKodo
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -177,12 +178,25 @@ class RepoRulesTest {
 
     // ── 模型服务商 ──
 
-    /** 新增服务商要先审：主流可信、用户真有需求、不是借项目曝光引流；小众服务商和三方中转、聚合平台不收。 */
+    /** 新增服务商要先审：主流可信、用户真有需求、不是借项目曝光引流；小众服务商和三方中转、聚合平台默认不收（用户明确要求的 OpenKodo 已单独评审）。 */
     @Test fun providerPresetsAreReviewed() {
         val golden = resource("providers.txt")
         val src = File(app, "settings/ProviderPresets.kt").readText()
-        val now = Regex("""ProviderPreset\(\s*"([^"]+)"\s*,\s*ProviderConfig\.Kind\.\w+\s*,\s*"([^"]+)"""")
-            .findAll(src).map { "${it.groupValues[1]}\t${it.groupValues[2]}" }.toSet()
+        // 地址可以是字面量,也可以是 OpenKodo 的集中常量(与 ReadmeSections 的读法保持一致)。
+        fun urlOf(literal: String?, constant: String?): String = when {
+            constant == null -> literal.orEmpty()
+            constant == "OpenKodo.OPENAI_BASE" -> OpenKodo.OPENAI_BASE
+            constant == "OpenKodo.ANTHROPIC_BASE" -> OpenKodo.ANTHROPIC_BASE
+            constant == "OpenKodo.FALLBACK_OPENAI_BASE" -> OpenKodo.FALLBACK_OPENAI_BASE
+            constant == "OpenKodo.FALLBACK_ANTHROPIC_BASE" -> OpenKodo.FALLBACK_ANTHROPIC_BASE
+            else -> error("ProviderPresets.kt 的预设地址用了未登记的常量 $constant")
+        }
+        val now = Regex("""ProviderPreset\(\s*"([^"]+)"\s*,\s*ProviderConfig\.Kind\.\w+\s*,\s*(?:"([^"]+)"|(OpenKodo\.\w+))""")
+            .findAll(src).map { m ->
+                val literal = m.groups[2]?.value
+                val constant = m.groups[3]?.value
+                "${m.groupValues[1]}\t${urlOf(literal, constant)}"
+            }.toSet()
         assertTrue("找不到服务商预设，ProviderPresets.kt 的写法变了，同步改这条测试", now.size > 5)
         val added = now - golden
         val gone = golden - now

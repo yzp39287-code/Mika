@@ -75,6 +75,17 @@ class ModelErrorReasonTest {
         assertFalse(reason.contains("接口类型"))
     }
 
+    /** 强制思考模型拒绝关闭思考时保留原话,指向思考强度设置,不误报地址/接口类型,也不含 Base URL 提示。 */
+    @Test fun alwaysThinkingRequiredPointsToReasoningSetting() {
+        val reason = StopRules.modelFailed(ModelError.AlwaysThinkingRequired("saidX")).reason
+        assertTrue(reason.contains("强制思考"))
+        assertTrue(reason.contains("saidX"))
+        assertTrue(reason.contains("思考强度"))
+        assertFalse(reason.contains("Base URL"))
+        assertFalse(reason.contains("接口类型"))
+        assertEquals(FailureCode.AlwaysThinkingRequired("saidX"), StopRules.modelFailed(ModelError.AlwaysThinkingRequired("saidX")).code)
+    }
+
     /** 整条链失败:主消息是主模型的错误,后面附每个模型的状态码与一行摘要(MK-1 第 2 批)。 */
     @Test fun chainFailedLeadsWithPrimaryAndListsTrail() {
         val primary = ModelError.RateLimited(null)

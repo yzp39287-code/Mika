@@ -32,6 +32,7 @@ sealed interface FailureCode {
     data object ContextTooLong : FailureCode
     data object ContentRefused : FailureCode
     data class ReasoningEffortRejected(val detail: String) : FailureCode
+    data class AlwaysThinkingRequired(val detail: String) : FailureCode
     data class ServiceTierRejected(val detail: String) : FailureCode
     data object ModelRateLimited : FailureCode
     data object Network : FailureCode
@@ -68,6 +69,7 @@ sealed interface FailureCode {
             is ModelError.ContextTooLong -> ContextTooLong
             is ModelError.ContentRefused -> ContentRefused
             is ModelError.ReasoningEffortRejected -> ReasoningEffortRejected(quoted(e.detail))
+            is ModelError.AlwaysThinkingRequired -> AlwaysThinkingRequired(if (e.detail.isBlank()) "" else quoted(e.detail))
             is ModelError.ServiceTierRejected -> ServiceTierRejected(if (e.detail.isBlank()) "" else quoted(e.detail))
             is ModelError.RateLimited -> ModelRateLimited
             is ModelError.Network -> Network
@@ -139,6 +141,10 @@ object FailureTexts {
         FailureCode.ContentRefused -> "模型拒绝处理该内容,请调整任务描述或换一个模型。"
         is FailureCode.ReasoningEffortRejected ->
             "模型不接受所选的思考强度。服务端回复：${code.detail}。请到设置 › 模型,把思考强度改为默认或服务端支持的档位。"
+        is FailureCode.AlwaysThinkingRequired ->
+            "该模型强制思考，不能关闭思考。" +
+                (if (code.detail.isEmpty()) "" else "服务端回复：${code.detail}。") +
+                "请在设置 › 模型里把思考强度改为默认或受支持的档位（low、medium、high、xhigh、max）。"
         is FailureCode.ServiceTierRejected ->
             "OpenAI 不接受所选的响应速度。" +
                 (if (code.detail.isEmpty()) "" else "服务端回复：${code.detail}。") +

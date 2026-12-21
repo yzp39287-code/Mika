@@ -29,7 +29,7 @@ object ModelHttp {
      * 备援链接得住);只有 HTTP 200 的内容解析不了才是 [ModelError.BadResponse]。
      */
     fun openAiError(status: Int, retryAfter: String?, body: String, model: String): ModelError =
-        ModelAccessErrors.of(status, body, model) ?: reasoningEffortRejected(status, body) ?: when {
+        ModelAccessErrors.of(status, body, model) ?: alwaysThinkingRejected(status, body) ?: reasoningEffortRejected(status, body) ?: when {
             status == 400 && errorCode(body) in Refusal.ERROR_CODES -> ModelError.ContentRefused()
             status == 401 -> ModelError.Auth()
             status == 402 || body.contains("insufficient_quota") -> ModelError.QuotaExceeded()
@@ -62,6 +62,10 @@ object ModelHttp {
         val detail = (errorObject?.get("message") as? JsonPrimitive)?.contentOrNull
         val code = (errorObject?.get("code") as? JsonPrimitive)?.contentOrNull
         if (code in Refusal.ERROR_CODES || type in Refusal.ERROR_CODES) return ModelError.ContentRefused()
+        // 流式响应里收到 2013/强制 adaptive 的报错帧也按专用错误处理,不要当成普通 400/读不懂。
+        if (ThinkingPolicy.isAlwaysThinkingRejection(error.toString())) {
+            return ModelError.AlwaysThinkingRequired(ModelAccessErrors.clip(detail ?: error.toString()))
+        }
         return when (type) {
             "rate_limit_error", "rate_limit_exceeded" -> ModelError.RateLimited(null)
             "overloaded_error" -> ModelError.Server(529, detail)
@@ -86,6 +90,15 @@ object ModelHttp {
             (param == null && ("reasoning.effort" in lower || "reasoning_effort" in lower))
         val rejected = listOf("invalid", "unsupported", "not supported", "unknown").any { it in lower }
         return if (namesParameter && rejected) ModelError.ReasoningEffortRejected(ModelAccessErrors.detail(body)) else null
+    }
+
+    /**
+     * HTTP 400 明确表示模型强制思考、不能关闭思考(MiniMax 2013 / requires adaptive thinking / thinking.type="disabled")。
+     * 只认这些明确说法,不拿任意 400 或 `unsupported` 猜;返回专用错误保留服务端原话。
+     */
+    fun alwaysThinkingRejected(status: Int, body: String): ModelError.AlwaysThinkingRequired? {
+        if (status != 400 || !ThinkingPolicy.isAlwaysThinkingRejection(body)) return null
+        return ModelError.AlwaysThinkingRequired(ModelAccessErrors.detail(body))
     }
 
     /**
@@ -128,6 +141,7 @@ object ModelHttp {
         val msg = (err?.get("message") as? JsonPrimitive)?.contentOrNull ?: body
         val lower = msg.lowercase()
         ModelAccessErrors.of(status, body, model)?.let { return it }
+        alwaysThinkingRejected(status, body)?.let { return it }
         return when {
             status == 401 || status == 403 -> ModelError.Auth()
             // 失效的 Key 回的是 400 + API_KEY_INVALID,不是请求本身有问题:按鉴权失败处理,坏 Key 才会被耗尽并换下一把

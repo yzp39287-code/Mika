@@ -1,5 +1,6 @@
 package com.wangzan101.mika.settings
 
+import com.wangzan101.mika.core.model.OpenKodo
 import com.wangzan101.mika.i18n.ChineseTexts
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.settings.ui.models.AddForm
@@ -139,6 +140,43 @@ class ProviderPresetsTest {
 
         assertEquals(cf, ProviderPresets.forBaseUrl("https://api.cloudflare.com/client/v4/accounts/test_account_id_123/ai/v1"))
         assertEquals(cf, ProviderPresets.forHost("https://api.cloudflare.com/client/v4/accounts/test_account_id_123/ai/v1"))
+    }
+
+    /**
+     * OpenKodo 两个预设共用同一把 Key、都是第三方中转(relay),不做地址可编辑;主域名 api.openkodo.ai,
+     * 备用域名 api.openkodo.dev 也建议到对应预设。同主机根地址应命中 Anthropic、/v1 命中 OpenAI。
+     */
+    @Test fun openKodoPresetsUsePrimaryHostAndRouteByExactPath() {
+        val anthropic = preset("OpenKodo（Anthropic 兼容）")
+        val openai = preset("OpenKodo（OpenAI 兼容）")
+        assertEquals(ProviderConfig.Kind.Anthropic, anthropic.kind)
+        assertEquals(ProviderConfig.Kind.OpenAiCompat, openai.kind)
+        assertEquals(OpenKodo.ANTHROPIC_BASE, anthropic.baseUrl)
+        assertEquals(OpenKodo.OPENAI_BASE, openai.baseUrl)
+        assertEquals("https://api.openkodo.ai", anthropic.baseUrl)
+        assertEquals("https://api.openkodo.ai/v1", openai.baseUrl)
+        assertTrue(anthropic.relay)
+        assertTrue(openai.relay)
+        assertFalse(anthropic.urlEditable)
+        assertFalse(openai.urlEditable)
+        assertTrue(anthropic.familyTokens.isEmpty())
+        assertTrue(openai.familyTokens.isEmpty())
+        assertTrue(anthropic.reasoningLevels.isEmpty())
+        assertTrue(openai.reasoningLevels.isEmpty())
+
+        // 精确 URL 与主机名都各归各的;根地址并列时取预设顺序里靠前的 Anthropic
+        assertEquals(anthropic, ProviderPresets.forBaseUrl("https://api.openkodo.ai"))
+        assertEquals(openai, ProviderPresets.forBaseUrl("https://api.openkodo.ai/v1"))
+        assertEquals(anthropic, ProviderPresets.forHost("https://api.openkodo.ai"))
+        assertEquals(anthropic, ProviderPresets.forHost("https://api.openkodo.ai/"))
+        assertEquals(openai, ProviderPresets.forHost("https://api.openkodo.ai/v1"))
+        assertEquals(openai, ProviderPresets.forHost("https://api.openkodo.ai/v1/chat/completions"))
+
+        // 旧域名作为备用回退:按路径建议到对应预设(返回预设自身的主地址)
+        assertEquals(anthropic, ProviderPresets.forBaseUrl("https://api.openkodo.dev"))
+        assertEquals(openai, ProviderPresets.forBaseUrl("https://api.openkodo.dev/v1"))
+        assertEquals(anthropic, ProviderPresets.forHost("https://api.openkodo.dev"))
+        assertEquals(openai, ProviderPresets.forHost("https://api.openkodo.dev/v1"))
     }
 
     @Test fun forBaseUrlNormalizesHostCaseAndDefaultPortAndRejectsQueryOrFragment() {
