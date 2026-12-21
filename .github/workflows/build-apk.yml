@@ -1,0 +1,185 @@
+name: Build Personal-Lite APK
+
+# 与仓库真实工具链对齐：Gradle 8.11.1 / AGP 8.7.3 / Kotlin 2.1.20 / compileSdk 36 / JDK 17。
+# 默认精简后无 Tailscale；若保留 companions/tailscale，Go 步骤会自动安装（同时需保留 tailscaleBinary 任务）。
+# push 与手动触发默认都产出并行安装包（-PdevInstall，applicationId com.wangzan101.mika.dev）；
+# 手动触发仍可把 dev_install 设为 false，产出正式包名的 debug APK。
+on:
+  workflow_dispatch:
+    inputs:
+      dev_install:
+        description: "Build side-by-side dev package (-PdevInstall, applicationId com.wangzan101.mika.dev)"
+        type: boolean
+        default: true
+      run_tests:
+        description: "Run :app:testDebugUnitTest"
+        type: boolean
+        default: true
+      run_core_tests:
+        description: "Also run :core:test"
+        type: boolean
+        default: false
+      run_lint:
+        description: "Run :app:lintDebug"
+        type: boolean
+        default: false
+  push:
+    branches: [feat/personal-lite]
+    paths:
+      - "app/**"
+      - "core/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - "gradlew.bat"
+      - "companions/tailscale/**"
+      - "licenses/**"
+      - "tools/ci/**"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build and verify debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # push 与手动触发默认都 -PdevInstall（并行安装包）；手动触发可把 dev_install 设为 false。
+      DEV_INSTALL: ${{ github.event_name != 'workflow_dispatch' || inputs.dev_install }}
+      RUN_TESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
+      RUN_CORE_TESTS: ${{ github.event_name == 'workflow_dispatch' && inputs.run_core_tests || 'false' }}
+      RUN_LINT: ${{ github.event_name == 'workflow_dispatch' && inputs.run_lint || 'false' }}
+      # 可选：把固定 debug keystore 的 base64 放进 secret，解决“每次云端构建 debug 签名不同、无法覆盖安装”。
+      MIKA_DEBUG_KEYSTORE_B64: ${{ secrets.MIKA_DEBUG_KEYSTORE_B64 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          # compileSdk 36；AGP 8.7.x 默认 Build Tools 34.0.0，同时装 34/35 避免依赖自动下载。
+          packages: >-
+            platform-tools
+            platforms;android-36
+            build-tools;35.0.0
+            build-tools;34.0.0
+
+      - name: Set up Go for Tailscale (only if retained)
+        if: ${{ hashFiles('companions/tailscale/go.mod') != '' }}
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: companions/tailscale/go.mod
+          cache: true
+          cache-dependency-path: companions/tailscale/go.sum
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Use fixed debug keystore (optional)
+        if: ${{ env.MIKA_DEBUG_KEYSTORE_B64 != '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          printf '%s' "$MIKA_DEBUG_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+
+      - name: Run app unit tests
+        if: ${{ env.RUN_TESTS == 'true' }}
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Run core tests
+        if: ${{ env.RUN_CORE_TESTS == 'true' }}
+        run: ./gradlew :core:test --stacktrace
+
+      - name: Lint
+        if: ${{ env.RUN_LINT == 'true' }}
+        run: ./gradlew :app:lintDebug --stacktrace
+
+      - name: Build debug APK
+        run: |
+          set -euo pipefail
+          args=(:app:assembleDebug --stacktrace)
+          if [ "$DEV_INSTALL" = "true" ]; then args+=(-PdevInstall); fi
+          ./gradlew "${args[@]}"
+          test -f app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Verify 16 KB page alignment and ZIP alignment
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK"
+          test -x "$SDK/build-tools/35.0.0/zipalign"
+          # P7 移除 useLegacyPackaging 之前，zipalign -P 16 先只记录输出、不阻断构建
+          # （压缩 .so 阶段可能误拦基线）；权威硬检查是下面的 ELF 检查。
+          if "$SDK/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$APK" > zipalign-16kb.log 2>&1; then
+            echo "ZIPALIGN_16KB=passed" >> "$GITHUB_ENV"
+            echo "zipalign -c -P 16 -v 4: passed"
+          else
+            status=$?
+            echo "ZIPALIGN_16KB=warning-exit-$status" >> "$GITHUB_ENV"
+            echo "::warning title=zipalign -P 16::zipalign exited $status; non-blocking until useLegacyPackaging is removed (P7)."
+          fi
+          cat zipalign-16kb.log
+          # 权威检查：解包 APK，逐个 64 位 .so 检查 PT_LOAD p_align >= 0x4000 且 vaddr/offset 对齐。
+          python3 tools/ci/check_16kb.py "$APK"
+
+      - name: Prepare artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          suffix=""
+          if [ "$DEV_INSTALL" = "true" ]; then suffix="-dev"; fi
+          name="Mika-PersonalLite-${GITHUB_SHA::7}${suffix}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/${name}"
+          (cd dist && sha256sum "$name" > SHA256SUMS.txt)
+          {
+            printf '%s\n' '## Mika Personal-Lite APK'
+            printf 'APK: `%s`\n' "$name"
+            printf 'Package: `%s`\n' "$([ "$DEV_INSTALL" = "true" ] && echo com.wangzan101.mika.dev || echo com.wangzan101.mika)"
+            printf 'JDK 17 · Gradle 8.11.1 · AGP 8.7.3 · compileSdk 36 · build-tools 35.0.0/34.0.0\n'
+            printf '16 KB: `tools/ci/check_16kb.py` passed; zipalign -P 16: `%s`.\n' "${ZIPALIGN_16KB:-see job log}"
+            printf 'Install: unzip artifact, then `adb install -r <apk>` (debug-signed; uninstall old app if signature differs).\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Mika-PersonalLite-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Mika-PersonalLite-test-results-${{ github.sha }}
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.html
+            core/build/test-results/test/
+          if-no-files-found: ignore
+          retention-days: 7

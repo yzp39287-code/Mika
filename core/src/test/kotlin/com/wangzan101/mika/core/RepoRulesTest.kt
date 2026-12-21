@@ -34,6 +34,7 @@ class RepoRulesTest {
     @Test fun repoRootHoldsOnlyKnownEntries() {
         val allowed = setOf(
             ".gitattributes", ".github", ".gitignore", "LICENSE", "NOTICE", "README.en.md", "README.md",
+            "REFACTOR_PLAN.md", "REFACTOR_PLAN_FILES.csv",
             "app", "build.gradle.kts", "companions", "core", "docs", "eval", "gradle", "gradle.properties",
             "gradlew", "gradlew.bat", "licenses", "openspec", "plugins", "settings.gradle.kts", "tools",
         )
