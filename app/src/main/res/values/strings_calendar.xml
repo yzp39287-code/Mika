@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 干事「今天」卡片(只读日历)。 -->
+    <string name="cal_today_title">Today</string>
+    <plurals name="cal_today_count">
+        <item quantity="one">%1$d event</item>
+        <item quantity="other">%1$d events</item>
+    </plurals>
+    <string name="cal_today_all_day">All day</string>
+    <string name="cal_state_past">Past</string>
+    <string name="cal_state_now">Now</string>
+    <string name="cal_state_next">Next</string>
+    <string name="cal_today_empty">Nothing scheduled today</string>
+    <string name="cal_no_calendars">No calendar to read</string>
+    <string name="cal_allow_title">Show today’s schedule</string>
+    <string name="cal_allow_note">Read-only. Mika never changes or uploads your events.</string>
+    <string name="cal_allow_action">Allow reading calendar</string>
+    <string name="cal_denied_note">Calendar access is off. Turn it on in system settings to see your schedule.</string>
+    <string name="cal_open_settings">Open system settings</string>
+    <string name="cal_view_all">See all</string>
+    <string name="cal_refresh">Refresh</string>
+    <string name="cal_loading">Reading your calendar…</string>
+    <string name="cal_unavailable">Calendar can\'t be read right now</string>
+    <string name="cal_ask_mika">Ask Mika</string>
+    <string name="cal_set_reminder">Set a reminder</string>
+    <string name="cal_ask_today">Ask about today</string>
+    <string name="cal_new_reminder">New reminder</string>
+    <string name="cal_show_notes">Show notes</string>
+    <string name="cal_hide_notes">Hide notes</string>
+    <string name="cal_location">Location</string>
+    <string name="cal_no_title">(No title)</string>
+</resources>

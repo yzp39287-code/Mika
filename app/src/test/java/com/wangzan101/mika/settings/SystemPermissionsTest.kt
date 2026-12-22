@@ -23,4 +23,12 @@ class SystemPermissionsTest {
             SystemPermission.entries.filter { it.always },
         )
     }
+
+    /** 只读日历不是「一直要开」的那一类:没授过不算缺,授权只能由用户点出来。 */
+    @Test
+    fun calendarIsAnOnDemandPermission() {
+        assertFalse(SystemPermission.Calendar.always)
+        assertEquals("perm_calendar", SystemPermission.Calendar.focusKey)
+        assertEquals(listOf(android.Manifest.permission.READ_CALENDAR), SystemPermissions.CALENDAR)
+    }
 }

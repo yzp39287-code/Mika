@@ -77,6 +77,8 @@ internal fun PermissionsScreen(
             SystemPermission.NotificationAccess -> openFirst(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             SystemPermission.Phone -> request.launch(SystemPermissions.PHONE.toTypedArray())
             SystemPermission.Contacts -> request.launch(SystemPermissions.CONTACTS.toTypedArray())
+            // 日历只读:不经内置助手,只在用户点这一行时弹系统的请求框
+            SystemPermission.Calendar -> request.launch(SystemPermissions.CALENDAR.toTypedArray())
         }
     }
 
@@ -91,6 +93,8 @@ internal fun PermissionsScreen(
                     (context.applicationContext as MikaApp).proactive.grantViaHelper()
                     (context.applicationContext as MikaApp).proactive.authorized()
                 }
+                // 日历不经内置助手:直接弹系统请求框(用户点了这一行才弹)
+                SystemPermission.Calendar -> false
                 else -> SystemPermissions.grantViaHelper(context, p)
             }
             busy = null
@@ -153,6 +157,7 @@ private fun SystemPermission.icon(): ImageVector = when (this) {
     SystemPermission.NotificationAccess -> MikaIcons.Ripple
     SystemPermission.Phone -> MikaIcons.Handset
     SystemPermission.Contacts -> MikaIcons.Book
+    SystemPermission.Calendar -> MikaIcons.Calendar
 }
 
 private fun SystemPermission.title(): Int = when (this) {
@@ -163,6 +168,7 @@ private fun SystemPermission.title(): Int = when (this) {
     SystemPermission.NotificationAccess -> R.string.perm_listener
     SystemPermission.Phone -> R.string.perm_phone
     SystemPermission.Contacts -> R.string.perm_contacts
+    SystemPermission.Calendar -> R.string.perm_calendar
 }
 
 private fun SystemPermission.purpose(): Int = when (this) {
@@ -173,6 +179,7 @@ private fun SystemPermission.purpose(): Int = when (this) {
     SystemPermission.NotificationAccess -> R.string.perm_listener_sub
     SystemPermission.Phone -> R.string.perm_phone_sub
     SystemPermission.Contacts -> R.string.perm_contacts_sub
+    SystemPermission.Calendar -> R.string.perm_calendar_sub
 }
 
 private fun appDetails(context: Context) =

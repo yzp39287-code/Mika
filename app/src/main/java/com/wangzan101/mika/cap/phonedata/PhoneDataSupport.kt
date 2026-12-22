@@ -33,7 +33,8 @@ internal enum class Access(val permissions: List<String>, val appOps: List<Strin
     Sms(listOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS), listOf("WRITE_SMS")),
     CallLog(listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)),
     Contacts(listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)),
-    Calendar(listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)),
+    /** 只读日历:只要 READ_CALENDAR,且不经内置助手授予(见 [autoGrantable])。 */
+    Calendar(listOf(Manifest.permission.READ_CALENDAR)),
     Media(
         if (Build.VERSION.SDK_INT >= 33) listOf("android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_AUDIO")
         else listOf(Manifest.permission.READ_EXTERNAL_STORAGE),
@@ -55,6 +56,12 @@ private val APP_LIST_PERMISSIONS = listOf(GET_INSTALLED_APPS)
 
 /** 这一组在本机要的运行时权限:原版的都要,厂商另加的只算系统里定义了的。 */
 internal fun Access.applicablePermissions(defined: (String) -> Boolean): List<String> = permissions + vendorPermissions.filter(defined)
+
+/**
+ * 这一组能不能经内置助手(shell)补授。日历不行:只读日历权限只能由用户在权限页或「今天」卡片上点出来,
+ * 助手连着也不替用户决定;没授时读日历的工具如实报 permission_missing。
+ */
+internal val Access.autoGrantable: Boolean get() = this != Access.Calendar
 
 /**
  * 要跑的授权命令:缺的运行时权限各一条 `pm grant`;权限操作没设过,或 [recheck](调用方刚碰到 SecurityException,
@@ -120,9 +127,11 @@ internal class ShellBroker(
     /**
      * 缺哪项补哪项;都有了就不碰助手。返回此刻运行时权限是否都有了(权限操作不核对,只尽力设)。
      * 权限操作设过一次就记下,之后不再经助手;[recheck] 为真(刚碰到 SecurityException)时不信这个记录,再设一次。
+     * 不给自动授的组(日历)一个命令都不发,只回答此刻有没有。
      */
     suspend fun ensure(access: Access, recheck: Boolean = false): Boolean {
         val permissions = permissionsOf(access)
+        if (!access.autoGrantable) return permissions.all(::has)
         val missing = permissions.filterNot(::has)
         val commands = grantCommands(pkg, user, missing, access.appOps, access in opsApplied, recheck)
         if (commands.isEmpty()) return true
@@ -131,10 +140,10 @@ internal class ShellBroker(
         return permissions.all(::has)
     }
 
-    /** 内置助手连上时一次补齐([PhoneDataAutoGrant]):每一组都试一次,返回没授上的权限。 */
+    /** 内置助手连上时一次补齐([PhoneDataAutoGrant]):每一组都试一次(日历除外),返回没授上的权限。 */
     suspend fun ensureAll(): List<String> {
-        Access.entries.forEach { ensure(it, recheck = true) }
-        return Access.entries.flatMap(::permissionsOf).distinct().filterNot(::has)
+        Access.entries.filter { it.autoGrantable }.forEach { ensure(it, recheck = true) }
+        return Access.entries.filter { it.autoGrantable }.flatMap(::permissionsOf).distinct().filterNot(::has)
     }
 
     private companion object {

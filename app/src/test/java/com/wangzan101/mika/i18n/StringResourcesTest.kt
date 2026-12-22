@@ -9,7 +9,8 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * 英文(默认)、简体和繁体三份界面文字要一一对上:同样的条目、同样的占位符(繁体对照简体);英文里不该留着没翻的中文。
- * 其他语言([others])也要和英文一一对上,复数按各自语言的数量词写全。
+ * 其他语言([others])只保证「不多不少没有多余的条目、已有的条目占位符与英文一致、复数按各自语言的数量词写全」:
+ * 个人版只维护这三份,其余 12 个语言目录整体删除前不再补新条目,缺的那几条运行时退回英文。
  */
 class StringResourcesTest {
     /** 中英以外的一种界面语言:资源文件夹,和这种语言的复数要写哪几个数量词(按 CLDR 的复数规则)。 */
@@ -75,8 +76,9 @@ class StringResourcesTest {
     fun otherLanguagesMatchEnglish() {
         for (o in others) {
             val t = o.texts
-            assertEquals(o.folder, en.strings.keys - fixed, t.strings.keys)
-            assertEquals(o.folder, en.plurals.keys, t.plurals.keys)
+            // 新加的条目只写英文、简体、繁体三份;其余语言可以缺(运行时退回英文),但不许有英文里没有的条目
+            assertEquals("${o.folder} 多出来的条目", emptySet<String>(), t.strings.keys - fixed - en.strings.keys)
+            assertEquals("${o.folder} 多出来的复数条目", emptySet<String>(), t.plurals.keys - en.plurals.keys)
             for (name in t.strings.keys - setOf("date_month_day", "date_year_month_day")) {
                 assertEquals("${o.folder}/$name", args(en.strings.getValue(name)), args(t.strings.getValue(name)))
             }

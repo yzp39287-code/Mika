@@ -41,7 +41,11 @@ internal fun allCapabilitiesDispatcher() = toolDispatcher(FakeScreen(), web = Fa
             override suspend fun read(kind: String, args: JsonObject): JsonObject = error("read call reached phone data")
             override suspend fun write(kind: String, args: JsonObject): JsonObject = error("read call reached phone data")
             override suspend fun sendSms(to: String, text: String, sim: String?): JsonObject = error("read call reached phone data")
-        }, mediaImporter = com.wangzan101.mika.core.cap.phonedata.MediaImporter { _, _ -> error("read call reached media import") }, channelOwner = object : com.wangzan101.mika.core.cap.channel.ChannelOwnerPort {
+        }, mediaImporter = com.wangzan101.mika.core.cap.phonedata.MediaImporter { _, _ -> error("read call reached media import") }, calendar = object : com.wangzan101.mika.core.cap.calendar.CalendarReadPort {
+            override suspend fun query(
+                window: com.wangzan101.mika.core.cap.calendar.CalendarWindow, text: String?, limit: Int, includeDetails: Boolean,
+            ) = error("read call reached the calendar")
+        }, channelOwner = object : com.wangzan101.mika.core.cap.channel.ChannelOwnerPort {
             override fun channels() = emptyList<String>()
             override suspend fun send(text: String, channel: String?) = com.wangzan101.mika.core.cap.channel.ChannelOwnerResult(com.wangzan101.mika.core.cap.channel.ChannelOwnerResult.Status.Unavailable)
         }, miniapps = NoMiniApps, skydive = object : com.wangzan101.mika.core.cap.phone.skydive.SkydivePort {

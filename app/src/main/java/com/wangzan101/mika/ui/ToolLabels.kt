@@ -32,6 +32,8 @@ class ToolLabels(tools: () -> ToolIndex = ::knownTools, legacy: () -> LegacyName
         /** 同一动作在不同界面上说法不同的工具,按工具名取。 */
         val BY_NAME: Map<String, Int> = mapOf(
             "web_wait_for" to R.string.tool_wait_page,
+            // 只读日历:工具没声明 label,按名字给界面文字(写日历的两个工具已删)
+            "calendar_read" to R.string.tool_calendar_read,
         )
 
         /** 动作 → 界面文字;中文资源与工具声明的 label 一字不差(ToolLabelsTest 核对每个声明了 label 的工具)。 */
@@ -55,8 +57,6 @@ class ToolLabels(tools: () -> ToolIndex = ::knownTools, legacy: () -> LegacyName
             Verb.SetAlarm to R.string.tool_set_alarm,
             Verb.SetTimer to R.string.tool_set_timer,
             Verb.ShowAlarms to R.string.tool_show_alarms,
-            Verb.AddCalendarEvent to R.string.tool_add_calendar_event,
-            Verb.BulkAddCalendarEvents to R.string.tool_calendar_bulk_insert,
             Verb.SetWheel to R.string.tool_set_wheel,
             Verb.PhoneFind to R.string.tool_scroll_find,
             Verb.WaitFor to R.string.tool_wait_condition,

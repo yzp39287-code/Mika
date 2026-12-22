@@ -25,6 +25,7 @@ object SettingsFocusKey {
     const val PERM_NOTIFICATION_ACCESS = "perm_notification_access"
     const val PERM_PHONE = "perm_phone"
     const val PERM_CONTACTS = "perm_contacts"
+    const val PERM_CALENDAR = "perm_calendar"
 
     // 语言与外观
     const val APPEARANCE = "appearance"
@@ -60,6 +61,7 @@ object SettingsFocusKey {
         PERM_NOTIFICATION_ACCESS,
         PERM_PHONE,
         PERM_CONTACTS,
+        PERM_CALENDAR,
         AUTONOMOUS,
         OPERATING_PACE,
         ACCESSIBILITY,

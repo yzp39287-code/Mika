@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 干事「今天」卡片（只读日历）。 -->
+    <string name="cal_today_title">今天</string>
+    <plurals name="cal_today_count">
+        <item quantity="other">共 %1$d 件事</item>
+    </plurals>
+    <string name="cal_today_all_day">全天</string>
+    <string name="cal_state_past">已过</string>
+    <string name="cal_state_now">进行中</string>
+    <string name="cal_state_next">下一件</string>
+    <string name="cal_today_empty">今天没有日程</string>
+    <string name="cal_no_calendars">没有可读的日历</string>
+    <string name="cal_allow_title">看看今天的安排</string>
+    <string name="cal_allow_note">只读，不会修改或上传你的日程。</string>
+    <string name="cal_allow_action">允许读取日历</string>
+    <string name="cal_denied_note">日历权限没开。到系统设置里打开后，就能看到你的安排。</string>
+    <string name="cal_open_settings">去系统设置</string>
+    <string name="cal_view_all">查看全部</string>
+    <string name="cal_refresh">刷新</string>
+    <string name="cal_loading">正在读取日历…</string>
+    <string name="cal_unavailable">日历暂时读不到</string>
+    <string name="cal_ask_mika">问 Mika</string>
+    <string name="cal_set_reminder">设为提醒</string>
+    <string name="cal_ask_today">问问今天的安排</string>
+    <string name="cal_new_reminder">新建提醒</string>
+    <string name="cal_show_notes">查看备注</string>
+    <string name="cal_hide_notes">收起备注</string>
+    <string name="cal_location">地点</string>
+    <string name="cal_no_title">（无标题）</string>
+</resources>

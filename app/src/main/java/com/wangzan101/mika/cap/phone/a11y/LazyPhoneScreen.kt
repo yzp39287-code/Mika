@@ -36,7 +36,6 @@ class LazyPhoneScreen(
     override val canShareAudio: Boolean = false,
     override val canShareImage: Boolean = false,
     override val canShareVideo: Boolean = false,
-    private val calendarBulkWriter: (suspend (List<SystemAction.AddCalendarEvent>) -> SystemActionResult)? = null,
     /** 音量、媒体键(整机生效):不用接上手机就能按;null 时和别的键一样投给屏幕。 */
     private val deviceKey: ((Int) -> ActionResult)? = null,
     private val acquire: suspend () -> ScreenPort,
@@ -86,10 +85,6 @@ class LazyPhoneScreen(
     override suspend fun shareVideo(packageName: String, path: String, text: String?): ActionResult =
         built()?.shareVideo(packageName, path, text) ?: unavailable()
     override suspend fun systemAction(action: SystemAction): SystemActionResult = built()?.systemAction(action) ?: SystemActionResult(unavailable())
-    override suspend fun bulkCalendarInsert(events: List<SystemAction.AddCalendarEvent>): SystemActionResult =
-        calendarBulkWriter?.invoke(events)
-            ?: built()?.bulkCalendarInsert(events)
-            ?: SystemActionResult(unavailable())
     override suspend fun setWheel(ref: String, snapshotId: String, value: String): WheelOutcome =
         port?.setWheel(ref, snapshotId, value) ?: WheelOutcome(false, null, null, 0, "none", error = "no_app_open")
 

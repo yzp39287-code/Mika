@@ -129,45 +129,4 @@ class LazyPhoneScreenTest {
         assertEquals(1, builds)
         assertEquals(listOf("shareImage", "shareVideo"), calls)
     }
-
-    @Test fun bulkCalendarInsertUsesInjectedWriterWithoutBuildingThePhone() = runTest {
-        var builds = 0
-        var received: List<SystemAction.AddCalendarEvent>? = null
-        val expected = SystemActionResult(ActionResult.Ok(), eventUris = listOf("content://calendar/events/1"))
-        val lazy = LazyPhoneScreen(
-            1080,
-            2400,
-            listApps = { emptyList() },
-            calendarBulkWriter = { events ->
-                received = events
-                expected
-            },
-        ) {
-            builds++
-            error("calendar insertion must not build the phone")
-        }
-
-        val events = listOf(SystemAction.AddCalendarEvent("title", 1L))
-        assertEquals(expected, lazy.bulkCalendarInsert(events))
-        assertEquals(events, received)
-        assertEquals(0, builds)
-    }
-
-    @Test fun bulkCalendarInsertFallsBackToBuiltPort() = runTest {
-        val calls = mutableListOf<String>()
-        val expected = SystemActionResult(ActionResult.Ok(), eventUris = listOf("content://calendar/events/2"))
-        val inner = Proxy.newProxyInstance(ScreenPort::class.java.classLoader, arrayOf(ScreenPort::class.java)) { _, method, _ ->
-            calls += method.name
-            if (method.name == "bulkCalendarInsert") expected else null
-        } as ScreenPort
-        var builds = 0
-        val lazy = LazyPhoneScreen(1080, 2400, listApps = { emptyList() }) {
-            builds++
-            inner
-        }
-
-        assertEquals(expected, lazy.bulkCalendarInsert(listOf(SystemAction.AddCalendarEvent("title", 1L))))
-        assertEquals(1, builds)
-        assertEquals(listOf("bulkCalendarInsert"), calls)
-    }
 }

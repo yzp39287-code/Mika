@@ -129,6 +129,8 @@
     <string name="perm_phone_sub">AI 电话接打电话</string>
     <string name="perm_contacts">通讯录</string>
     <string name="perm_contacts_sub">AI 电话认出来电是谁</string>
+    <string name="perm_calendar">读取日历</string>
+    <string name="perm_calendar_sub">查看今天和之后的安排（只读）</string>
     <string name="perm_unused">没用到</string>
     <string name="perm_unused_foot">写「没用到」的是要它的功能没开，不算缺；打开那个功能时再开。</string>
     <string name="perm_all_on">全部已开启</string>

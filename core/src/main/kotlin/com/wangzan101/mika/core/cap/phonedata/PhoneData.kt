@@ -15,9 +15,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
 
 /**
- * 手机数据能力:直接读写短信、通话记录、联系人、日历、健康、媒体、剪贴板、系统设置、App 管理等,不经界面。
+ * 手机数据能力:直接读写短信、通话记录、联系人、健康、媒体、剪贴板、系统设置、App 管理等,不经界面。
  * 权限由内置助手(shell 身份)替 Mika 一次授好,之后走标准接口;只有 shell 才有的(后台剪贴板、部分开关)每次经助手做。
  * 某项拿不到权限时如实报 permission_missing,原来经界面操作的路照样能用。
+ * 日历只读:`calendar` 这个 kind 留着当兼容别名(App 侧委托 core.cap.calendar 的 reader),写日历的工具已删。
  */
 const val PHONE_DATA = "phonedata"
 
@@ -29,10 +30,10 @@ object PhoneDataKinds {
     )
     val write = listOf(
         "sms_insert", "sms_mark_read", "sms_delete", "call_log_delete", "contact_save", "contact_delete",
-        "calendar_save", "calendar_delete", "health_write", "clipboard", "system_setting", "toggle", "app", "screen",
+        "health_write", "clipboard", "system_setting", "toggle", "app", "screen",
     )
-    /** 删掉一条短信、通话记录、联系人、日程:收不回,但照做不问(审批记录里记下)。 */
-    val irreversible = setOf("sms_delete", "call_log_delete", "contact_delete", "calendar_delete")
+    /** 删掉一条短信、通话记录、联系人:收不回,但照做不问(审批记录里记下)。 */
+    val irreversible = setOf("sms_delete", "call_log_delete", "contact_delete")
     /** 卸载、清空一个 App 的全部数据:重置、清空一类,每次先问用户。 */
     val resetAppOps = setOf("uninstall", "clear_data")
 }
@@ -128,12 +129,12 @@ internal object PhoneDataWrite : PhoneDataTool {
     override val wideTarget = true
     override val def = ToolDef("phone_data_write", Prompts.tool("phone_data_write"), mapOf(
         "kind" to str("What to change.", PhoneDataKinds.write),
-        "id" to str("Item id to change or delete (message, thread, call, contact, event)."),
+        "id" to str("Item id to change or delete (message, thread, call, contact)."),
         "op" to str("For app: force_stop, disable, enable, uninstall, clear_data, grant, revoke. For toggle/screen: on, off, lock, brightness, or the value to set."),
         "type" to str("system_setting only: setting namespace (default system).", listOf("system", "secure", "global")),
         "target" to str("Package name (app), toggle name (wifi, bluetooth, mobile_data, airplane, location, nfc, dnd, auto_rotate), setting key, or permission for grant/revoke."),
         "value" to str("New value: setting value, clipboard text, brightness 0-255, sms body..."),
-        "fields" to anyObject("Fields for saving: contact {name, phones[], emails[], org, note}; calendar {title, start, end, all_day, location, description, reminder_minutes}; sms_insert {address, body, box: inbox|sent|draft, date}; health_write {type, value, start, end, unit}."),
+        "fields" to anyObject("Fields for saving: contact {name, phones[], emails[], org, note}; sms_insert {address, body, box: inbox|sent|draft, date}; health_write {type, value, start, end, unit}."),
     ), listOf("kind"))
 
     override fun approvalRisk(args: JsonObject): ApprovalRisk {

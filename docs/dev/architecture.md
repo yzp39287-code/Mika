@@ -100,7 +100,7 @@
 | `capsule/`、`assistant/` | 悬浮胶囊与扇形入口;Mika 当默认数字助理时叫出的面板 |
 | `pocket/` | 口袋模式:任务运行时手机被遮挡且环境暗,盖上一层防误触,停下后还遮挡着就锁屏(一直开着,不给开关;手机没有距离、光线传感器时不起作用) |
 | `browser/`、`web/` | 用户用的浏览器;网页接管与网页文件 |
-| `cap/` | 各能力的安卓实现(`phone`、`web`、`sandbox`、`phonedata`、`audio`、`image`、`root`) |
+| `cap/` | 各能力的安卓实现(`phone`、`web`、`sandbox`、`phonedata`、`calendar`、`audio`、`image`、`root`) |
 | `mcp/` | 让 AI 用 Mika(MCP 服务端)与 MCP 服务器(客户端)的运行时和页面 |
 | `miniapp/` | 小应用的安卓一侧(见下) |
 | `memory/`、`skills/`、`knowledge/` | 记忆与个人技能的存储和页面;App 知识、经验路线和屏图的文件存储 |
@@ -360,6 +360,8 @@ REST 和长连接都经 `NetProxy`。
 ## 6. 能力模块
 
 能力按 `RunSpec` 每个 Run 开局装配一次:通用工具一直都在,手机(phone)、网页(web)、Linux 沙箱(sandbox)各是一组,开局只给入口工具;另有看图、视频、子任务、之前几轮的记录,以及电脑连接(CLI 与 MCP;USB、局域网 / 私有网络、自托管远程网关三种连法)。详见 [capabilities.md](capabilities.md)。
+
+**只读日历**(`core/cap/calendar/` + `app/cap/calendar/`)是其中一组:清单只声明 `READ_CALENDAR`,没有任何写日历的路径。端口 `CalendarReadPort` 由 `AndroidCalendarReader` 实现(查 `CalendarContract.Instances`,只读用户可见的日历,窗口前后各扩一天再严格裁剪),裁剪、去重、排序、限量和输出格式化都在纯函数 `CalendarAgenda` 里,提醒文本在 `CalendarComposer` 里。对话工具 `calendar_read`、干事「今天」卡片(`WorkTodayCard`)、提醒上下文共用这一个端口和这一套规则;`phone_data_read kind=calendar` 作为只读兼容别名委托同一个 reader。权限只能由用户在设置 › 权限或「今天」卡片上点出来:不经内置助手授予,后台、模型、提醒到点都不弹框;查询结果只在内存里用,不落盘、不写记忆、不进日志。
 
 ## 7. 上下文与压缩
 

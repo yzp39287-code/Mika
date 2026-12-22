@@ -11,7 +11,7 @@ import org.junit.Test
 class OriginCapabilitiesTest {
 
     private val personal = listOf<(OriginCapabilities) -> Boolean>(
-        { it.deviceImports }, { it.notices }, { it.channelOwner }, { it.media }, { it.childAgents },
+        { it.deviceImports }, { it.notices }, { it.channelOwner }, { it.media }, { it.childAgents }, { it.calendar },
     )
 
     @Test fun ownerTasksGetThePhoneCapabilitiesGroupChatsDoNot() {
@@ -20,10 +20,20 @@ class OriginCapabilitiesTest {
         val others = listOf(RunProvenance(RunOrigin.Channel, Attendance.Reachable, groupChat = true),
             RunProvenance(RunOrigin.Trigger, Attendance.Unattended, groupChat = true), RunProvenance(RunOrigin.Child, Attendance.Unattended))
         owner.forEach { run -> personal.forEach { assertTrue("$run", it(OriginCapabilities.of(run))) } }
-        others.forEach { run -> listOf<(OriginCapabilities) -> Boolean>({ it.deviceImports }, { it.notices }, { it.channelOwner }, { it.media })
+        others.forEach { run -> listOf<(OriginCapabilities) -> Boolean>({ it.deviceImports }, { it.notices }, { it.channelOwner }, { it.media }, { it.calendar })
             .forEach { assertFalse("$run", it(OriginCapabilities.of(run))) } }
         // 看/操作 Mika 自己的界面只给手机上的任务
         RunOrigin.entries.forEach { assertEquals("$it", it == RunOrigin.Ui, OriginCapabilities.of(RunProvenance(it)).selfPort) }
+    }
+
+    /** 只读日历只给机主自己的任务:电脑(MCP)交来的、群聊、子任务一律不给。 */
+    @Test fun onlyOwnerTasksMayReadTheCalendar() {
+        assertTrue(OriginCapabilities.of(RunProvenance(RunOrigin.Ui)).calendar)
+        assertTrue(OriginCapabilities.of(RunProvenance(RunOrigin.Channel, Attendance.Reachable)).calendar)
+        assertTrue(OriginCapabilities.of(RunProvenance(RunOrigin.Trigger, Attendance.Unattended)).calendar)
+        assertFalse(OriginCapabilities.of(RunProvenance(RunOrigin.Mcp)).calendar)
+        assertFalse(OriginCapabilities.of(RunProvenance(RunOrigin.Channel, groupChat = true)).calendar)
+        assertFalse(OriginCapabilities.of(RunProvenance(RunOrigin.Child)).calendar)
     }
 
     @Test fun channelsScheduleAndMcpChildAgents() {

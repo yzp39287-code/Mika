@@ -12,16 +12,20 @@ import kotlinx.serialization.json.JsonObject
  * 手机数据工具的 App 侧实现。每类数据先经 [ShellBroker.ensure] 补上缺的权限(内置助手在时一次授好,之后不再经它),
  * 再走安卓的标准接口;标准接口写不进去的(非默认短信 App、系统设置、开关、App 管理)改由助手以 shell 身份做。
  * 授不上权限时照样调用,拿不到的抛 SecurityException,工具报 permission_missing:原来经界面的路不受影响。
+ *
+ * 日历是例外:只读、不补授([Access.autoGrantable]),`kind=calendar` 直接交给 [calendarRead] 注入的只读 reader。
  */
 class AndroidPhoneData(
     context: Context,
     runner: () -> com.wangzan101.mika.core.device.shell.ShellCommandRunner?,
     helper: () -> com.wangzan101.mika.shell.IMikaShell?,
+    /** `phone_data_read kind=calendar` 的只读入口(MikaApp 接 `cap/calendar` 的 reader);不写日历。 */
+    private val calendarRead: suspend (JsonObject) -> JsonObject,
 ) : PhoneDataPort {
     private val app = context.applicationContext
     private val shell = ShellBroker(app, runner, helper)
     private val comms = CommsData(app, shell)
-    private val calendar = CalendarData(app)
+    private val calendar = CalendarData(calendarRead)
     private val health = HealthData(app)
     private val device = DeviceData(app, shell)
     private val notices = NotificationData(app, shell)
@@ -58,29 +62,30 @@ class AndroidPhoneData(
         }
     }
 
-    override suspend fun read(kind: String, args: JsonObject): JsonObject = run(kind) {
-        when (kind) {
-            "sms" -> comms.sms(args)
-            "sms_code" -> comms.smsCode(args)
-            "sms_thread" -> comms.thread(args)
-            "call_log" -> comms.calls(args)
-            "contacts" -> comms.contacts(args)
-            "contact" -> comms.contact(args)
-            "calendar" -> calendar.search(args)
-            "health" -> health.read(args)
-            "media" -> device.media(args)
-            "clipboard" -> device.clipboard()
-            "device_status" -> device.status()
-            "location" -> device.location()
-            "app_usage" -> device.usage(args)
-            "app_storage" -> device.storage(args)
-            "apps" -> device.apps(args)
-            "system_setting" -> device.settingRead(args)
-            "notifications" -> notices.read(args)
-            "system_audio" -> audio.record(args)
-            else -> failResult("bad_kind", "Unknown kind $kind.")
+    override suspend fun read(kind: String, args: JsonObject): JsonObject =
+        // 日历只读:不经内置助手补权限(不自动授予),直接问注入的只读 reader
+        if (kind == "calendar") calendar.search(args) else run(kind) {
+            when (kind) {
+                "sms" -> comms.sms(args)
+                "sms_code" -> comms.smsCode(args)
+                "sms_thread" -> comms.thread(args)
+                "call_log" -> comms.calls(args)
+                "contacts" -> comms.contacts(args)
+                "contact" -> comms.contact(args)
+                "health" -> health.read(args)
+                "media" -> device.media(args)
+                "clipboard" -> device.clipboard()
+                "device_status" -> device.status()
+                "location" -> device.location()
+                "app_usage" -> device.usage(args)
+                "app_storage" -> device.storage(args)
+                "apps" -> device.apps(args)
+                "system_setting" -> device.settingRead(args)
+                "notifications" -> notices.read(args)
+                "system_audio" -> audio.record(args)
+                else -> failResult("bad_kind", "Unknown kind $kind.")
+            }
         }
-    }
 
     override suspend fun write(kind: String, args: JsonObject): JsonObject = run(kind) {
         when (kind) {
@@ -90,14 +95,13 @@ class AndroidPhoneData(
             "call_log_delete" -> comms.callDelete(args)
             "contact_save" -> comms.contactSave(args)
             "contact_delete" -> comms.contactDelete(args)
-            "calendar_save" -> calendar.save(args)
-            "calendar_delete" -> calendar.delete(args)
             "health_write" -> health.write(args)
             "clipboard" -> device.clipboardWrite(args)
             "system_setting" -> device.settingWrite(args)
             "toggle" -> device.toggle(args)
             "app" -> device.app(args)
             "screen" -> device.screen(args)
+            // 写日历(calendar_save / calendar_delete)已删:个人版只读日历
             else -> failResult("bad_kind", "Unknown kind $kind.")
         }
     }

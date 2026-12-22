@@ -131,6 +131,8 @@
     <string name="perm_phone_sub">AI calls answer and place calls</string>
     <string name="perm_contacts">Contacts</string>
     <string name="perm_contacts_sub">AI calls recognize who is calling</string>
+    <string name="perm_calendar">Read calendar</string>
+    <string name="perm_calendar_sub">See today’s and later events (read-only)</string>
     <string name="perm_unused">Not in use</string>
     <string name="perm_unused_foot">“Not in use” means the feature that needs it is off; it doesn\'t count as missing. Turn it on when you turn on that feature.</string>
     <string name="perm_all_on">All on</string>

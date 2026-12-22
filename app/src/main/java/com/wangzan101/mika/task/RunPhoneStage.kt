@@ -16,7 +16,6 @@ import android.os.RemoteException
 import android.util.Log
 import com.wangzan101.mika.cap.phone.a11y.AndroidScreen
 import com.wangzan101.mika.cap.phone.a11y.AppCopyReader
-import com.wangzan101.mika.cap.phone.a11y.CalendarBulkWriter
 import com.wangzan101.mika.cap.phone.a11y.LazyPhoneScreen
 import com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility
 import com.wangzan101.mika.cap.phone.a11y.PhoneUnavailable
@@ -83,9 +82,6 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
         canShareAudio = true,
         canShareImage = true,
         canShareVideo = true,
-        calendarBulkWriter = { events ->
-            withContext(Dispatchers.IO) { CalendarBulkWriter.insert(service, events) }
-        },
         // 音量、媒体键交给系统音频服务:整机生效,不用先打开 App
         deviceKey = com.wangzan101.mika.cap.phone.DeviceKeys(service)::press,
     ) { connectPhone(a, appAccess, metrics, pace, shellUp, states) }

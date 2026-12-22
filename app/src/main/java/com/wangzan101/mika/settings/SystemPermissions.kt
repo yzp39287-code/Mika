@@ -29,7 +29,9 @@ enum class SystemPermission(val focusKey: String) {
     ExactAlarm(SettingsFocusKey.SCREEN_OFF_ALARM),
     NotificationAccess(SettingsFocusKey.PERM_NOTIFICATION_ACCESS),
     Phone(SettingsFocusKey.PERM_PHONE),
-    Contacts(SettingsFocusKey.PERM_CONTACTS);
+    Contacts(SettingsFocusKey.PERM_CONTACTS),
+    /** 只读日历:只在用户打开「今天」卡片、问日程时才用;没授过就不算缺,授权只能由用户点出来。 */
+    Calendar(SettingsFocusKey.PERM_CALENDAR);
 
     /** Mika 干活一直要用的;其余是某个功能打开时才要。 */
     val always: Boolean get() = this in listOf(Accessibility, Notifications, Battery, ExactAlarm)
@@ -49,6 +51,8 @@ data class PermissionRow(val permission: SystemPermission, val level: Permission
 object SystemPermissions {
     val PHONE = listOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.CALL_PHONE)
     val CONTACTS = listOf(Manifest.permission.READ_CONTACTS)
+    /** 只读:没有写日历的权限,也不经内置助手授予,只在用户点「允许读取日历」时由系统问。 */
+    val CALENDAR = listOf(Manifest.permission.READ_CALENDAR)
 
     fun read(context: Context, status: SystemStatus): List<PermissionRow> {
         val app = context.applicationContext as MikaApp
@@ -63,11 +67,14 @@ object SystemPermissions {
                 SystemPermission.NotificationAccess -> on(app.proactive.authorized())
                 SystemPermission.Phone -> on(granted(context, PHONE))
                 SystemPermission.Contacts -> on(granted(context, CONTACTS))
+                SystemPermission.Calendar -> on(granted(context, CALENDAR))
             }
             val used = when (p) {
                 SystemPermission.Accessibility -> modern
                 SystemPermission.NotificationAccess -> app.proactive.enabled.value
                 SystemPermission.Phone, SystemPermission.Contacts -> callsOn
+                // 日历只有用户授过才算「在用」:没授过不提示缺,授权入口在「今天」卡片和这一行里
+                SystemPermission.Calendar -> level == PermissionLevel.On
                 else -> true
             }
             val lowered = if (p == SystemPermission.Notifications && level == PermissionLevel.On) {
@@ -105,6 +112,7 @@ object SystemPermissions {
     /**
      * 内置助手连着时,由它以 shell 身份替 Mika 开:通知(pm grant)、电池(后台不受限、白名单)、精确闹钟(appops)、电话、通讯录。
      * 无障碍、通知使用权各有自己的路子(设置首页的修复、读取通知的授权),不在这里。
+     * 日历不经助手授:只读权限只能由用户点「允许读取日历」时由系统问(见 [PermissionsScreen] 与「今天」卡片)。
      * 助手不在或命令没成返回 false,调用方退回系统的设置页或请求框。
      */
     suspend fun grantViaHelper(context: Context, p: SystemPermission): Boolean {
@@ -120,7 +128,7 @@ object SystemPermissions {
                 if (Build.VERSION.SDK_INT >= 31) listOf("appops set --user $user $pkg SCHEDULE_EXACT_ALARM allow") else return false
             SystemPermission.Phone -> PHONE.map { "pm grant --user $user $pkg $it" }
             SystemPermission.Contacts -> CONTACTS.map { "pm grant --user $user $pkg $it" }
-            SystemPermission.Accessibility, SystemPermission.NotificationAccess -> return false
+            SystemPermission.Accessibility, SystemPermission.NotificationAccess, SystemPermission.Calendar -> return false
         }
         return runCatching {
             commands.all { cmd ->

@@ -103,8 +103,6 @@ class LazyWebPort(private val create: suspend () -> WebPort) : WebPort {
         port?.shareAudio(packageName, path, text) ?: ActionResult.Failed("unsupported")
     override suspend fun systemAction(action: SystemAction): SystemActionResult =
         port?.systemAction(action) ?: SystemActionResult(ActionResult.Failed("unsupported"))
-    override suspend fun bulkCalendarInsert(events: List<SystemAction.AddCalendarEvent>): SystemActionResult =
-        port?.bulkCalendarInsert(events) ?: SystemActionResult(ActionResult.Failed(SystemActionResult.NOT_SUPPORTED))
     override suspend fun setWheel(ref: String, snapshotId: String, value: String): WheelOutcome =
         port?.setWheel(ref, snapshotId, value) ?: WheelOutcome(false, null, null, 0, "none", error = "unsupported")
     override suspend fun waitStable(timeoutMs: Long) = port?.waitStable(timeoutMs) ?: true

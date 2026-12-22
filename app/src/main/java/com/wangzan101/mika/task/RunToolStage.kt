@@ -260,7 +260,13 @@ internal suspend fun TaskRun.assembleTools(a: RunAssembly, m: RunModels, ph: Run
         pluginArgsDir = java.io.File(service.cacheDir, "plugin-args"),
         miniapps = miniApps,
         // 设置里登录了 ChatGPT Skydive、这台手机开得了 WebRTC 才给(条件检查、子任务不给)
-        skydive = skydivePort(conditionCheck || provenance.origin == RunOrigin.Child))
+        skydive = skydivePort(conditionCheck || provenance.origin == RunOrigin.Child),
+        // 只读日历:端口只交给机主自己的任务(群聊、电脑 MCP、子任务、客人轮次、条件检查都不给端口)。
+        // 登记与门禁在 core(只认 owner task、非子任务、非只读 Run、capabilities 允许);这里只决定端口给不给。
+        // 给了端口也不弹权限框:没授权时工具如实报 permission_missing,由用户自己去权限页或「今天」卡片上开。
+        calendar = (service.application as MikaApp).calendar.port().takeIf {
+            allowed.calendar && !conditionCheck && !guest && provenance.origin != RunOrigin.Child
+        })
     dispatcher = tools
     tools.manualControl = manualControl
     manualTargetNow = target@{

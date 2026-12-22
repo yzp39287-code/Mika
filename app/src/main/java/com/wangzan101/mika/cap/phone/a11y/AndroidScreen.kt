@@ -316,9 +316,6 @@ class AndroidScreen(
 
     override suspend fun systemAction(action: SystemAction): SystemActionResult = links.systemAction(action)
 
-    override suspend fun bulkCalendarInsert(events: List<SystemAction.AddCalendarEvent>): SystemActionResult =
-        withContext(Dispatchers.IO) { CalendarBulkWriter.insert(a11y, events) }
-
     // ---------- 滚轮 ----------
 
     override suspend fun setWheel(ref: String, snapshotId: String, value: String): WheelOutcome = withContext(Dispatchers.IO) {

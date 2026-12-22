@@ -6,6 +6,7 @@
     <string name="tool_set_alarm">設鬧鐘</string>
     <string name="tool_set_timer">設計時器</string>
     <string name="tool_show_alarms">檢視鬧鐘</string>
+    <string name="tool_calendar_read">讀取日曆</string>
     <string name="tool_add_calendar_event">新增日程</string>
     <string name="tool_calendar_bulk_insert">批量新增日程</string>
     <string name="tool_set_wheel">撥滾輪</string>

@@ -104,10 +104,17 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     internal val runningCalls get() = if (callRuntime.isInitialized()) calls else null
     val callPort by lazy { com.wangzan101.mika.calls.AndroidPhoneCallPort(calls) }
 
+    /** 只读日历:对话工具、干事「今天」卡片、提醒上下文共用同一个 reader 与同一套格式化;不写日历、不落盘。 */
+    val calendar: com.wangzan101.mika.cap.calendar.CalendarRepository by lazy {
+        com.wangzan101.mika.cap.calendar.CalendarRepository(this)
+    }
+
     /** 手机数据工具(短信、通话记录、联系人、日历、健康、设置……)的 App 侧实现。 */
     val phoneData by lazy {
         val phone = com.wangzan101.mika.cap.phone.PhoneServices.of(this)
-        com.wangzan101.mika.cap.phonedata.AndroidPhoneData(this, { phone.shellManager.commandRunner }, { phone.hub.shell.value })
+        com.wangzan101.mika.cap.phonedata.AndroidPhoneData(this, { phone.shellManager.commandRunner }, { phone.hub.shell.value },
+            // phone_data_read kind=calendar 的只读兼容层:委托只读日历 reader,不写日历、也不经助手补授
+            calendarRead = { args -> com.wangzan101.mika.cap.calendar.CalendarCompat.search(calendar.port(), args) })
     }
 
     /** Web 控制台读的对话与运行中任务;只读,不参与任务执行。 */

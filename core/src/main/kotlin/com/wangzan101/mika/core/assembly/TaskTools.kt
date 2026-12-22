@@ -178,6 +178,8 @@ fun toolDispatcher(
     phoneData: com.wangzan101.mika.core.cap.phonedata.PhoneDataPort? = null,
     /** 把相册里找到的文件复制进工作区;为空时不提供 copy_media_to_workspace。 */
     mediaImporter: com.wangzan101.mika.core.cap.phonedata.MediaImporter? = null,
+    /** 只读日历的端口;没接上时工具照样给,调用如实报 calendar_unavailable。不给这个任务用就别登记(见 capabilities)。 */
+    calendar: com.wangzan101.mika.core.cap.calendar.CalendarReadPort? = null,
     /** 跨会话任务摘要;给了才提供 task_memory_search / task_memory_timeline / task_memory_step。 */
     taskMemory: com.wangzan101.mika.core.learn.memory.TaskMemoryStore? = null,
     /** 这两天的通知原文和存着的各天、各周、各月的归纳(主动能力攒下的、够格带进任务的);给了才提供 notices_read。 */
@@ -209,6 +211,16 @@ fun toolDispatcher(
             !runSpec.readOnly && runSpec.provenance.origin != com.wangzan101.mika.core.run.RunOrigin.Child &&
             (runSpec.capabilities == null || "sandbox" in runSpec.capabilities)
     }?.let { com.wangzan101.mika.core.cap.sandbox.WorkspaceScreenshots(it, workspace) }
+    // 只读日历只给机主自己的任务:群聊、MCP、子任务、条件检查(只读 Run)一律不登记;
+    // 某个任务不给用日历,调用方把 capabilities 里的 "calendar" 去掉即可。端口没接上时工具照样给,调用如实报不可用。
+    val calendarProvider: CapabilityProvider? =
+        if (runSpec.provenance.ownerTask && runSpec.provenance.origin != RunOrigin.Child && !runSpec.readOnly &&
+            (runSpec.capabilities == null || com.wangzan101.mika.core.cap.calendar.CALENDAR in runSpec.capabilities)) {
+            object : CapabilityProvider {
+                override val id = com.wangzan101.mika.core.cap.calendar.CALENDAR
+                override fun open(spec: RunSpec) = com.wangzan101.mika.core.cap.calendar.CalendarCapability(calendar)
+            }
+        } else null
     val config = ToolConfig(visionEnabled, skills, recordFrames, vision, inlineScreen, adaptiveVision, memory, profile, utterances, conversationId,
         imageOps, scheduleTrigger, scheduleAdmin, runSpec, childHost, userScreens, personalSkills, selfConfig, runRecords, webSearch, self, selfOperate,
         screenshotStore?.let { store -> { path, png -> store.save(path, png) } }, taskMemory = taskMemory, notices = notices, skillFetch = skillFetch, webFetch = webFetch)
@@ -277,7 +289,7 @@ fun toolDispatcher(
             override val id = DEVICE_FILES
             override fun open(spec: RunSpec) = DeviceFilesCapability(port, workspace)
         }
-    }, miniapps?.let { port ->
+    }, calendarProvider, miniapps?.let { port ->
         object : CapabilityProvider {
             override val id = com.wangzan101.mika.core.miniapp.MINIAPP
             override fun open(spec: RunSpec) = com.wangzan101.mika.core.miniapp.MiniAppCapability(port, spec) { name -> name in spec.goal }
@@ -341,7 +353,7 @@ fun recordedTools(): ToolIndex = legacyNames().let { legacy -> ToolIndex(allTool
 
 /** Mika 所有可能提供的工具,按发给模型的顺序。 */
 internal fun allTools(): List<AgentTool> =
-    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + com.wangzan101.mika.core.cap.audio.AudioGroup.tools + com.wangzan101.mika.core.cap.transcribe.TranscribeGroup.tools + com.wangzan101.mika.core.cap.image.ImageGroup.tools + com.wangzan101.mika.core.cap.video.VideoGroup.tools + com.wangzan101.mika.core.miniapp.MiniAppGroup.tools + RootGroup.tools + com.wangzan101.mika.core.calls.callAgentTools + com.wangzan101.mika.core.cap.phonedata.PhoneDataGroup.tools + CopyMediaToWorkspace + DeviceFilesGroup.tools + com.wangzan101.mika.core.cap.channel.channelOwnerAgentTools + com.wangzan101.mika.core.cap.phone.skydive.SkydiveGroup.tools
+    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + com.wangzan101.mika.core.cap.audio.AudioGroup.tools + com.wangzan101.mika.core.cap.transcribe.TranscribeGroup.tools + com.wangzan101.mika.core.cap.image.ImageGroup.tools + com.wangzan101.mika.core.cap.video.VideoGroup.tools + com.wangzan101.mika.core.miniapp.MiniAppGroup.tools + RootGroup.tools + com.wangzan101.mika.core.calls.callAgentTools + com.wangzan101.mika.core.cap.phonedata.PhoneDataGroup.tools + CopyMediaToWorkspace + DeviceFilesGroup.tools + com.wangzan101.mika.core.cap.calendar.CalendarGroup.tools + com.wangzan101.mika.core.cap.channel.channelOwnerAgentTools + com.wangzan101.mika.core.cap.phone.skydive.SkydiveGroup.tools
 
 /** Mika 所有可能提供的工具的声明。 */
 fun knownTools(): ToolIndex = ToolIndex(allTools())
