@@ -33,6 +33,10 @@ fun textDeskBrain(app: MikaApp, conversationId: String, mainOverride: ModelChoic
     )
 }
 
+/** 纯聊天区入口:没有工具、不派单的聊天 brain(见 [ChatBrain]);聊天页从 ChatAssembly 注入它。 */
+fun chatDeskBrain(app: MikaApp, conversationId: String, mainOverride: ModelChoice?): DeskBrain? =
+    chatBrain(app, conversationId, mainOverride)
+
 /** 前台接的新对话不经任务那边起标题,按第一句话起一次;轻量模型在前,主模型兜底,用量记在这条对话上。 */
 suspend fun titleDeskConversation(app: MikaApp, conversationId: String, first: String) {
     val conversations = app.conversations

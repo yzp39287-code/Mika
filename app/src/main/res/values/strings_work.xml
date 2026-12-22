@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 双区壳:对话 / 干事。 -->
+    <string name="zone_tab_chat">Chat</string>
+    <string name="zone_tab_work">Work</string>
+
+    <!-- 干事区首页、侧栏和线程详情。 -->
+    <string name="work_today">Today</string>
+    <string name="work_tomorrow">Tomorrow</string>
+    <string name="work_active">In progress</string>
+    <string name="work_queued">Queued</string>
+    <string name="work_reminders">Upcoming reminders</string>
+    <string name="work_done">Recently finished</string>
+    <string name="work_threads">Work threads</string>
+    <string name="work_new_task_hint">Tell Mika what to do…</string>
+    <string name="work_reply_hint">Reply here…</string>
+    <string name="work_recent_rounds">Recent rounds</string>
+    <string name="work_thread_untitled">New work thread</string>
+    <string name="work_thread_empty">No messages yet. Say something below.</string>
+    <string name="work_thread_sending">Sending…</string>
+    <string name="work_send_failed">Couldn’t send: %1$s</string>
+    <string name="work_empty_active">Nothing in progress</string>
+    <string name="work_empty_queued">Nothing queued</string>
+    <string name="work_empty_reminders">No upcoming reminders</string>
+    <string name="work_empty_done">Nothing finished yet</string>
+    <string name="work_empty_threads">No work threads yet</string>
+    <string name="work_state_idle">No active task</string>
+    <string name="work_state_done">Done</string>
+    <string name="work_state_failed">Didn’t finish</string>
+    <string name="work_state_cancelled">Stopped</string>
+    <string name="work_state_waiting">Needs you</string>
+    <string name="work_state_paused">Paused</string>
+
+    <!-- 干事区入口。 -->
+    <string name="work_open_plans">Reminders &amp; plans</string>
+    <string name="work_open_calendar">Calendar</string>
+    <string name="work_ask_mika">Ask Mika</string>
+    <string name="work_ask_generic">I have a question:</string>
+    <string name="work_ask_about">About “%1$s”</string>
+    <string name="work_ask_today">What’s on today?</string>
+    <string name="work_ask_month">What’s on this month?</string>
+
+    <!-- 交给干事确认面板。 -->
+    <string name="work_handover_title">Hand over to Work</string>
+    <string name="work_handover_intro">Mika will do this in Work. Nothing is written into Chat.</string>
+    <string name="work_handover_original">Your message</string>
+    <string name="work_handover_only_attachments">Attachments only</string>
+    <plurals name="work_handover_attachments">
+        <item quantity="one">%1$d attachment</item>
+        <item quantity="other">%1$d attachments</item>
+    </plurals>
+    <string name="work_handover_note">Add a note (optional)</string>
+    <string name="work_handover_target">Send to</string>
+    <string name="work_handover_target_new">New work thread</string>
+    <string name="work_handover_reminder_note">Schedule a reminder instead of starting now</string>
+    <string name="work_handover_confirm">Hand over</string>
+    <string name="work_handover_busy">Handing over…</string>
+    <string name="work_handover_error">Couldn’t hand over: %1$s</string>
+    <string name="work_handover_duplicate">Already handed over</string>
+    <string name="work_reminder_scheduled">Reminder set</string>
+
+    <!-- 只读日历页。 -->
+    <string name="work_calendar_prev">Previous month</string>
+    <string name="work_calendar_next">Next month</string>
+    <string name="work_calendar_empty">Nothing scheduled this month</string>
+    <string name="work_calendar_truncated">Showing the first %1$d events</string>
+    <string name="work_privacy_soon">Private chat is coming soon</string>
+</resources>

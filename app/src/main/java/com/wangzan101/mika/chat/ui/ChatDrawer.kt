@@ -136,6 +136,8 @@ fun ChatDrawer(
     permanent: Boolean = false,
     open: Boolean = true,
     onShowScreen: (() -> Unit)? = null,
+    /** 宽屏侧栏顶部的区切换(对话 / 干事);null 时没有。 */
+    zoneBar: (@Composable () -> Unit)? = null,
 ) {
     val c = MikaTheme.colors
     val searchActive = canSearch && !archivedView && query.isNotBlank()
@@ -157,6 +159,7 @@ fun ChatDrawer(
             .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars))
             .testTag("drawer"),
     ) {
+        zoneBar?.invoke()
         // 刊头:logo 和「Mika」是要看的,不加底,下面留空和功能列表分开;设置是要按的,做成玻璃圆,在底部「新对话」正上方
         Row(
             Modifier.fillMaxWidth().height(68.dp).padding(start = DrawerEdge, end = DrawerRowOuter),

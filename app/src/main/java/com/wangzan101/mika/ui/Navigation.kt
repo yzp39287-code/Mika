@@ -26,8 +26,8 @@ import androidx.compose.ui.unit.IntOffset
 import com.wangzan101.mika.ui.theme.MikaMotion
 import com.wangzan101.mika.ui.theme.MikaTheme
 
-/** App 里的页面。对话是根页面,其余都从它(或从设置)进去,返回时回到进来的那一页。 */
-enum class Route { Chat, Settings, Memory, Skills, Plans, Browser, Files, Run, Source, PhoneSetup, Models, Usage, SpeechModel, VoiceModel, ImageModel, Welcome, ModelSetup, About, License, UpdateMirrors, Teach, Calls, Report, Playback, Persona, VoiceCatalog, RealtimeVoice, VoiceServices, CallMode, CallThink, VoiceCall, VideoModel, VoicePacks, MiniApps, Skydive }
+/** App 里的页面。对话是对话区的根、干事是干事区的根,其余从它们(或从设置)进去,返回时回到进来的那一页。 */
+enum class Route { Chat, Work, Settings, Memory, Skills, Plans, Browser, Files, Run, Source, PhoneSetup, Models, Usage, SpeechModel, VoiceModel, ImageModel, Welcome, ModelSetup, About, License, UpdateMirrors, Teach, Calls, Report, Playback, Persona, VoiceCatalog, RealtimeVoice, VoiceServices, CallMode, CallThink, VoiceCall, VideoModel, VoicePacks, MiniApps, Skydive }
 
 /** 页面的整体样式。 */
 enum class PageStyle {
@@ -48,7 +48,7 @@ val Route.style: PageStyle
         Route.Persona, Route.About, Route.License, Route.UpdateMirrors, Route.Browser, Route.Files, Route.Memory, Route.Skills,
         Route.Plans, Route.MiniApps, Route.PhoneSetup, Route.Teach, Route.Calls,
         -> PageStyle.PlainList
-        Route.Chat, Route.Welcome, Route.ModelSetup, Route.VoiceCall, Route.Run, Route.Source,
+        Route.Chat, Route.Work, Route.Welcome, Route.ModelSetup, Route.VoiceCall, Route.Run, Route.Source,
         Route.Report, Route.Playback, Route.Skydive,
         -> PageStyle.Own
     }
@@ -63,12 +63,17 @@ fun RouteStyle(style: PageStyle, content: @Composable () -> Unit) {
 }
 
 /**
- * 页面栈:最底下永远是对话页。[push] 进一页,[back] 回上一页(已在对话页时返回 false,交给系统退出)。
+ * 页面栈:最底下永远是所在区的根页面(对话区 [Route.Chat]、干事区 [Route.Work])。[push] 进一页,
+ * [back] 回上一页(已在区根时返回 false,交给系统退出或抽屉/区切换处理)。
  * 返回键和页面上的返回按钮走同一个 [back],所以两者总是一致。
  */
 @Stable
-class NavStack(initial: List<Route> = listOf(Route.Chat), fromDrawer: Boolean = false) {
-    var stack: List<Route> by mutableStateOf(normalize(initial))
+class NavStack(
+    initial: List<Route> = listOf(Route.Chat),
+    fromDrawer: Boolean = false,
+    val root: Route = initial.firstOrNull() ?: Route.Chat,
+) {
+    var stack: List<Route> by mutableStateOf(normalize(initial, root))
         private set
 
     /** 这一串页面是从侧栏进去的:退回对话页时要回到打开的侧栏。 */
@@ -85,13 +90,13 @@ class NavStack(initial: List<Route> = listOf(Route.Chat), fromDrawer: Boolean = 
     val current: Route get() = stack.last()
     val canGoBack: Boolean get() = stack.size > 1
 
-    /** 进一页;已经在这一页时不重复压栈。 */
+    /** 进一页;已经在这一页时不重复压栈。回到区根等同 [reset]。 */
     fun push(route: Route) {
-        if (route == Route.Chat) return reset()
+        if (route == root) return reset()
         if (current != route) stack = stack + route
     }
 
-    /** 从侧栏进一页:之后一路退回对话页时,侧栏是打开的。 */
+    /** 从侧栏进一页:之后一路退回区根时,侧栏是打开的。 */
     fun pushFromDrawer(route: Route) {
         fromDrawer = true
         push(route)
@@ -107,16 +112,16 @@ class NavStack(initial: List<Route> = listOf(Route.Chat), fromDrawer: Boolean = 
         return true
     }
 
-    /** 把 [route] 摆到最上面:它已在栈里就退回到它(上面的页面关掉),不在就压进去。 */
+    /** 把 [route] 摆到最上面:它已在栈里就退回到它(上面的页面关掉),不在就压进去。区根等同 [reset]。 */
     fun bringToTop(route: Route) {
-        if (route == Route.Chat) return reset()
+        if (route == root) return reset()
         val at = stack.indexOf(route)
         stack = if (at < 0) stack + route else stack.take(at + 1)
     }
 
-    /** [route] 离开页面栈:在最上面时就是退一页,压在下面时把它抽掉;不在栈里不动。 */
+    /** [route] 离开页面栈:在最上面时就是退一页,压在下面时把它抽掉;不在栈里或区根不动。 */
     fun leave(route: Route) {
-        if (route == Route.Chat || route !in stack) return
+        if (route == root || route !in stack) return
         if (current == route) back() else stack = stack - route
     }
 
@@ -124,30 +129,33 @@ class NavStack(initial: List<Route> = listOf(Route.Chat), fromDrawer: Boolean = 
         reopenDrawer = false
     }
 
-    /** 只留对话页和 [route] 两层(首次上手的每一步用)。 */
+    /** 只留区根和 [route] 两层(首次上手的每一步用)。 */
     fun show(route: Route) {
         fromDrawer = false
-        stack = normalize(listOf(route))
+        stack = normalize(listOf(route), root)
     }
 
-    /** 回到对话页(打开某个对话时)。 */
+    /** 回到区根(打开某个对话时)。 */
     fun reset() {
         fromDrawer = false
         reopenDrawer = false
-        stack = listOf(Route.Chat)
+        stack = listOf(root)
         resetSerial++
     }
 
     companion object {
         private const val DRAWER_MARK = "fromDrawer"
 
-        private fun normalize(list: List<Route>): List<Route> =
-            listOf(Route.Chat) + list.filter { it != Route.Chat }
+        /** 区根永远垫在最底下;别的页按传入顺序排在后面,重复的根只留一个。 */
+        private fun normalize(list: List<Route>, root: Route): List<Route> =
+            listOf(root) + list.filter { it != root }
 
         val Saver: Saver<NavStack, ArrayList<String>> = Saver(
             save = { ArrayList(it.stack.map(Route::name) + listOfNotNull(DRAWER_MARK.takeIf { _ -> it.fromDrawer })) },
             restore = { names ->
-                NavStack(names.mapNotNull { n -> Route.entries.firstOrNull { it.name == n } }, fromDrawer = DRAWER_MARK in names)
+                // 栈底就是区根;从保存的栈底恢复,干事区的栈重启后仍以 Work 为根。
+                val routes = names.mapNotNull { n -> Route.entries.firstOrNull { it.name == n } }
+                NavStack(routes, fromDrawer = DRAWER_MARK in names, root = routes.firstOrNull() ?: Route.Chat)
             },
         )
     }

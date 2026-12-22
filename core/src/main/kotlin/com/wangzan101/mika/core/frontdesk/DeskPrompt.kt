@@ -44,6 +44,28 @@ object DeskPrompt {
         return if (spoken) LlmBrain.SPOKEN_STYLE + "\n\n" + body else body
     }
 
+    /**
+     * 纯聊天区的提示词:只回答和陪聊,没有工具、不派活,也不宣称替用户做了什么。
+     * 复用同一套称呼与人格层,不新增角色文件;改称呼时的说明和前台同一份。
+     */
+    fun chat(persona: DeskPersona = DeskPersona()): String {
+        val name = PersonaPrompt.nickname(persona.assistant)
+        val body = listOfNotNull(
+            "You are $name, talking with the user in the user's language. Answer what is asked from what you " +
+                "know and from the conversation so far. Say what the moment needs and no more: a quick reply " +
+                "is a sentence or two; a real question gets a complete answer, as long as it needs to be, " +
+                "never padded.",
+            "You have no tools in this chat. You cannot run tasks, look things up online, operate apps or the " +
+                "phone, send messages, change settings, or remember things for later. When a request would need " +
+                "any of those, say so plainly and never claim it has been done or started; the user can hand " +
+                "the request over to the work area if they want it carried out.",
+            if (name == PersonaPrompt.DEFAULT_NICKNAME) null
+            else Prompts.fill(Prompts.read("persona/renamed.md"), mapOf("assistant" to name)),
+            persona.layer,
+        ).joinToString("\n\n")
+        return body
+    }
+
     /** 别的 AI 的名字进提示词前和称呼一样清洗;洗完什么都不剩时叫它 another assistant(不能落成默认的 Mika)。 */
     private fun client(raw: String): String =
         if (raw.any(Char::isLetterOrDigit)) PersonaPrompt.nickname(raw) else "another assistant"

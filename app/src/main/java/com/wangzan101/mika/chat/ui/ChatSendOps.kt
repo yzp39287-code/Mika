@@ -4,7 +4,13 @@ import com.wangzan101.mika.chat.RetryAttachmentStatus
 import com.wangzan101.mika.chat.CurrentChat
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.cap.sandbox.ImportResult
+import com.wangzan101.mika.core.agent.DeskTurn
+import com.wangzan101.mika.core.agent.FailureCode
+import com.wangzan101.mika.core.agent.FailureTexts
 import com.wangzan101.mika.core.agent.QuoteMessage
+import com.wangzan101.mika.core.agent.Turn
+import com.wangzan101.mika.core.frontdesk.ReplyContext
+import com.wangzan101.mika.core.model.ModelError
 import com.wangzan101.mika.settings.Prerequisites
 import com.wangzan101.mika.settings.Problem
 import com.wangzan101.mika.task.SteerNote
@@ -12,9 +18,19 @@ import com.wangzan101.mika.task.SteerState
 import com.wangzan101.mika.task.unconsumed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import com.wangzan101.mika.chat.ui.ChatReduce.state
 import com.wangzan101.mika.chat.ui.ChatReduce.withAttachments
 
@@ -40,6 +56,10 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
     private val onTeachingBlocked = vm.onTeachingBlocked
     private val projectStore = vm.projectStore
     private val workspaceResolver = vm.workspaceResolver
+    /** 纯聊天正在回话的任务(停止键只停它们)和每条对话的轮次锁(同一对话的话按发送顺序对齐历史)。 */
+    private val chatReplies: MutableSet<Job> = ConcurrentHashMap.newKeySet()
+    private val chatLocks = ConcurrentHashMap<String, Mutex>()
+    private val chatTitles = ConcurrentHashMap.newKeySet<String>()
 
     /** 滑动消息或长按选「引用」:引的内容追加进输入框上方的待发列表,随下一句话发出去。空的不引。 */
     fun quote(from: QuoteMessage.From, text: String) = addAnnotated(from, text)
@@ -91,12 +111,31 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
         }
         if (ui.importing) return false
         // 输入框里的字(打的、说的、粘贴的):去掉小应用页面值的标记,见 PageValues
-        val routed = route(PageValues.plain(text).trim(), ui, check)
+        val words = PageValues.plain(text).trim()
+        val routed = if (vm.pureChat) routeChat(words, ui) else route(words, ui, check)
         if (routed == Routed.Sent) {
             _ui.value.conversationId?.let(vm::flushPendingMainModel)
             clearSent(ui, text)
         }
         return routed != Routed.NotSent
+    }
+
+    /**
+     * 纯聊天区:有字就交给对话模型([deliverChat]);附件不随这条消息派单,留在草稿里等显式「交给干事」。
+     * 只有附件没写字时不发(让「交给干事」成为动作)。
+     */
+    private fun routeChat(words: String, ui: ChatUi): Routed {
+        if (ui.attachments.isNotEmpty() && words.isEmpty()) return Routed.NotSent
+        if (words.isEmpty()) return Routed.NotSent
+        val goal = composeGoal(ui.quote, words)
+        val id = ui.conversationId ?: store.newConversation()
+        if (ui.conversationId == null) vm.bindPendingMainModel(id)
+        val accepted = deliverChat(id, goal)
+        if (!accepted && ui.conversationId == null) {
+            vm.unbindPendingMainModel(id)
+            vm.refreshMainModel()
+        }
+        return if (accepted) Routed.Sent else Routed.NotSent
     }
 
     private enum class Routed { NotSent, Sent, Importing }
@@ -158,6 +197,8 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
         editHistory: List<String> = emptyList(),
         beforeSend: (() -> Boolean)? = null,
     ): Boolean {
+        // 纯聊天区:永远只回到对话模型;不落到 begin、不碰 TaskService、不因为附件派单。
+        if (vm.pureChat) return deliverChat(id, goal, editHistory, beforeSend)
         val desk = vm.deskFor(id)
         if (desk != null) {
             claim(id)
@@ -167,6 +208,124 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
         if (composer != ComposerMode.Idle || beforeSend?.invoke() == false) return false
         begin(goal, id, editHistory = editHistory)
         return true
+    }
+
+    /**
+     * 纯聊天:把 [goal] 交给这条会话的纯聊天 brain(没有工具、不派单),回复流进界面并按普通对话落盘。
+     * 不创建任务、不调 TaskService、不碰任务账本;模型没配时拦下并引导去模型设置。
+     */
+    private fun deliverChat(
+        id: String,
+        goal: String,
+        editHistory: List<String> = emptyList(),
+        beforeSend: (() -> Boolean)? = null,
+    ): Boolean {
+        val brain = vm.chatBrain(id, vm.effectiveMainModelChoice(id))
+        if (brain == null) {
+            _ui.update { it.copy(blocked = listOf(Problem.NoModel)) }
+            return false
+        }
+        if (beforeSend?.invoke() == false) return false
+        claim(id)
+        vm.flushPendingMainModel(id)
+        val runId = DeskTurn.RUN_PREFIX + UUID.randomUUID()
+        val startedAt = clock()
+        val row = Exchange(goal, emptyList(), ExchangeStatus.Working, live = true, runId = runId, startedAt = startedAt, deskReply = "",
+            editHistory = editHistory)
+        _ui.update {
+            if (it.conversationId != null && it.conversationId != id) it
+            else it.copy(conversationId = id, exchanges = it.exchanges + row, blocked = null)
+        }
+        val epoch = store.epoch(id)
+        val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val lock = chatLocks.computeIfAbsent(id) { Mutex() }
+            lock.withLock {
+                val prior = withContext(io) { runCatching { store.turns(id) }.getOrDefault(emptyList()) }
+                if (prior.isEmpty() && store.title(id) == null && chatTitles.add(id)) {
+                    // 标题仍按现有聊天入口起一次;用的是这条对话自己的模型,不会触发任何任务。
+                    scope.launch(io) { runCatching { vm.chatTitle(id, goal) } }
+                }
+                brain.seed(prior)
+                val reply = StringBuilder()
+                val ctx = object : ReplyContext {
+                    private var fresh = false
+                    override suspend fun nextRound() { fresh = reply.isNotEmpty() }
+                    override suspend fun say(delta: String) {
+                        if (fresh && delta.isNotBlank()) {
+                            reply.setLength(0)
+                            fresh = false
+                        }
+                        if (fresh) return
+                        reply.append(delta)
+                        updateChat(id, runId) { it.copy(deskReply = reply.toString()) }
+                    }
+                    // 纯聊天 brain 的工具列表永远为空;万一模型硬要调,也只回不支持,不执行任何动作。
+                    override suspend fun callTool(name: String, arguments: JsonObject): JsonObject =
+                        buildJsonObject { put("status", "unsupported") }
+                }
+                var failure: String? = null
+                try {
+                    withContext(store.meter(id)) { brain.reply(goal, ctx) }
+                } catch (e: CancellationException) {
+                    val spoken = reply.toString()
+                    withContext(NonCancellable) {
+                        updateChat(id, runId) { it.copy(deskReply = spoken, status = ExchangeStatus.Done(spoken, null)) }
+                        persistChat(id, epoch, Turn(goal, spoken, DeskTurn.STATUS, runId = runId, atMs = startedAt))
+                    }
+                    throw e
+                } catch (e: Exception) {
+                    failure = (e as? ModelError)?.let { FailureTexts.text(FailureCode.of(it)) }
+                        ?: e.message ?: e::class.simpleName ?: "error"
+                }
+                val spoken = reply.toString()
+                withContext(NonCancellable) {
+                    updateChat(id, runId) {
+                        it.copy(deskReply = spoken, status = failure?.let(ExchangeStatus::Failed) ?: ExchangeStatus.Done(spoken, null))
+                    }
+                    persistChat(id, epoch, Turn(goal, spoken, DeskTurn.STATUS, note = failure, runId = runId, atMs = startedAt))
+                    if (failure == null) {
+                        _ui.value.exchanges.firstOrNull { it.runId == runId }?.let(vm.live::maybeAutoRead)
+                    }
+                }
+            }
+        }
+        chatReplies += job
+        job.invokeOnCompletion { cause ->
+            chatReplies -= job
+            if (cause != null) {
+                // 停在排队等锁时这一轮还没收尾:别让气泡一直转圈;已说出的部分留着。
+                updateChat(id, runId) {
+                    if (it.status == ExchangeStatus.Working) it.copy(status = ExchangeStatus.Done(it.deskReply.orEmpty(), null)) else it
+                }
+            }
+        }
+        return true
+    }
+
+    /** 纯聊天区的停止键:停下正在回的话(保留已经说出的部分)。 */
+    fun stopChat() {
+        chatReplies.toList().forEach { it.cancel() }
+    }
+
+    /**
+     * 对话区「交给干事」的当前载荷:输入框原话和附件路径/内容地址(工作区里的用沙箱路径,未导入的用内容地址)。
+     * 没有可交内容时为 null;是否弹出确认面板、是否发送都由界面决定,这里只准备数据,不派单。
+     */
+    fun handoverPayload(): Pair<String, List<String>>? {
+        val ui = _ui.value
+        if (ui.input.isBlank() && ui.attachments.isEmpty()) return null
+        return ui.input to ui.attachments.map { it.workspacePath ?: it.uri }
+    }
+
+    private fun updateChat(id: String, runId: String, change: (Exchange) -> Exchange) {
+        _ui.update { ui ->
+            if (ui.conversationId != id) ui
+            else ui.copy(exchanges = ui.exchanges.map { if (it.runId == runId) change(it) else it })
+        }
+    }
+
+    private suspend fun persistChat(id: String, epoch: Long, turn: Turn) {
+        withContext(io) { runCatching { store.append(id, turn, runEpoch = epoch) } }
     }
 
     /**
@@ -547,7 +706,13 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
         val id = ui.conversationId ?: return false
         if (!canRetryAt(ui.exchanges, turnIndex, false)) return false
         val effectiveCheck = withConversationMainModel(check)
-        if (!effectiveCheck.canStartTask) {
+        if (vm.pureChat) {
+            // 纯聊天只需要有模型,不因手机操作/通知等任务前置条件拦下聊天。
+            if (Problem.NoModel in effectiveCheck.blockers) {
+                _ui.update { it.copy(blocked = listOf(Problem.NoModel)) }
+                return false
+            }
+        } else if (!effectiveCheck.canStartTask) {
             _ui.update { it.copy(blocked = effectiveCheck.blockers) }
             return false
         }
@@ -570,6 +735,8 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
      * 这一轮和后面的轮次都留着,不发,停在编辑状态并列出没收下的文件。
      */
     private fun dispatchResend(id: String, goal: String, history: List<String>, check: Prerequisites.Check, commit: () -> Boolean): Boolean {
+        // 纯聊天没有「附件随任务重发」:编辑重发也只重新问对话模型。
+        if (vm.pureChat) return deliver(id, goal, _ui.value.composer, history, beforeSend = commit)
         val parts = EditableMessageParts.parse(goal)
         if (parts.files.isEmpty()) return deliver(id, goal, _ui.value.composer, history, beforeSend = commit)
         val items = parts.files.map { (path, _) ->

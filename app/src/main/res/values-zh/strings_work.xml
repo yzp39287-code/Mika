@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 双区壳：对话 / 干事。 -->
+    <string name="zone_tab_chat">对话</string>
+    <string name="zone_tab_work">干事</string>
+
+    <!-- 干事区首页、侧栏和线程详情。 -->
+    <string name="work_today">今天</string>
+    <string name="work_tomorrow">明天</string>
+    <string name="work_active">在办</string>
+    <string name="work_queued">排队中</string>
+    <string name="work_reminders">即将到来的提醒</string>
+    <string name="work_done">最近完成</string>
+    <string name="work_threads">干事对话</string>
+    <string name="work_new_task_hint">交给干事做点什么…</string>
+    <string name="work_reply_hint">接着说…</string>
+    <string name="work_recent_rounds">最近几轮</string>
+    <string name="work_thread_untitled">新的干事对话</string>
+    <string name="work_thread_empty">还没有消息，在下面说一句。</string>
+    <string name="work_thread_sending">正在发送…</string>
+    <string name="work_send_failed">没能发出去：%1$s</string>
+    <string name="work_empty_active">没有在办的事</string>
+    <string name="work_empty_queued">没有排队中的事</string>
+    <string name="work_empty_reminders">没有即将到来的提醒</string>
+    <string name="work_empty_done">还没有完成的事</string>
+    <string name="work_empty_threads">还没有干事对话</string>
+    <string name="work_state_idle">没有在办的任务</string>
+    <string name="work_state_done">已完成</string>
+    <string name="work_state_failed">没办成</string>
+    <string name="work_state_cancelled">已停止</string>
+    <string name="work_state_waiting">等你处理</string>
+    <string name="work_state_paused">已暂停</string>
+
+    <!-- 干事区入口。 -->
+    <string name="work_open_plans">提醒与计划</string>
+    <string name="work_open_calendar">日历</string>
+    <string name="work_ask_mika">问 Mika</string>
+    <string name="work_ask_generic">我想问一下：</string>
+    <string name="work_ask_about">关于「%1$s」</string>
+    <string name="work_ask_today">今天有什么安排？</string>
+    <string name="work_ask_month">这个月有什么安排？</string>
+
+    <!-- 交给干事确认面板。 -->
+    <string name="work_handover_title">交给干事</string>
+    <string name="work_handover_intro">干事会在「干事」区处理，对话里不写进度。</string>
+    <string name="work_handover_original">原话</string>
+    <string name="work_handover_only_attachments">只有附件，没有文字</string>
+    <plurals name="work_handover_attachments">
+        <item quantity="other">共 %1$d 个附件</item>
+    </plurals>
+    <string name="work_handover_note">补一句说明（可选）</string>
+    <string name="work_handover_target">交给哪个干事对话</string>
+    <string name="work_handover_target_new">新建干事对话</string>
+    <string name="work_handover_reminder_note">只排提醒，现在不开工</string>
+    <string name="work_handover_confirm">交给干事</string>
+    <string name="work_handover_busy">正在交给干事…</string>
+    <string name="work_handover_error">没能交给干事：%1$s</string>
+    <string name="work_handover_duplicate">这件事已经交给干事了</string>
+    <string name="work_reminder_scheduled">已设为提醒</string>
+
+    <!-- 只读日历页。 -->
+    <string name="work_calendar_prev">上个月</string>
+    <string name="work_calendar_next">下个月</string>
+    <string name="work_calendar_empty">这个月没有日程</string>
+    <string name="work_calendar_truncated">只显示前 %1$d 件事</string>
+    <string name="work_privacy_soon">隐私对话即将开放</string>
+</resources>

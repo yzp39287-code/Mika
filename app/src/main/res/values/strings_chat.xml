@@ -332,4 +332,13 @@
     <string name="chat_source_via">via %1$s</string>
     <string name="chat_source_channel">From a channel</string>
     <string name="chat_source_trigger">Scheduled task</string>
+    <string name="chat_handover_action">Hand to Work</string>
+    <string name="chat_privacy_chat">Private chat</string>
+    <!-- 对话 → 干事显式交接 / 干事区错误。各键只出现在 values、values-zh、values-b+zh+Hant。 -->
+    <string name="work_handover_empty">Nothing to hand over</string>
+    <string name="work_handover_no_thread">Work thread not found</string>
+    <string name="work_handover_wrong_zone">This chat can\'t be used as a work thread</string>
+    <string name="work_handover_failed">unknown error</string>
+    <string name="work_handover_reminder_needs_text">Add some text to set a reminder</string>
+    <string name="work_attachments_not_ready">Attachments couldn\'t be prepared</string>
 </resources>

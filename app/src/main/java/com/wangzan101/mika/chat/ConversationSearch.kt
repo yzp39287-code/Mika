@@ -11,6 +11,8 @@ import com.wangzan101.mika.core.screen.user.UserScreenMessage
 import com.wangzan101.mika.chat.ui.AttachmentMessage
 import com.wangzan101.mika.chat.ui.ChatCopy
 import com.wangzan101.mika.chat.ui.ChatTarget
+import com.wangzan101.mika.ui.zone.CONVERSATION_ZONE_CHAT
+import com.wangzan101.mika.ui.zone.CONVERSATION_ZONE_WORK
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -39,6 +41,16 @@ data class SearchResult(val hits: List<ConversationHit>, val truncated: Boolean 
 class ConversationSearch(
     private val fileOf: (String) -> File,
     private val turnsOf: (File) -> List<Turn>?,
+    /** 候选所属的区;全局搜索只搜对话区,Work 线程默认不进搜索。默认读对话文件旁边的 `.zone`(缺省 chat)。 */
+    private val zoneOf: (String) -> String = { id ->
+        val f = fileOf(id)
+        val parent = f.parentFile
+        if (parent == null) CONVERSATION_ZONE_CHAT else {
+            val zone = File(parent, "${f.name.removeSuffix(".json")}.zone")
+            runCatching { zone.takeIf { it.isFile }?.readText()?.trim() }.getOrNull()
+                ?.takeIf { it == CONVERSATION_ZONE_WORK } ?: CONVERSATION_ZONE_CHAT
+        }
+    },
 ) {
     /** 缓存的一条正文。[updatedAt] 是 [ConversationSummary.updatedAt],变了就重读。 */
     private data class Entry(val updatedAt: Long, val body: Body)
@@ -59,7 +71,8 @@ class ConversationSearch(
     fun titleMatches(query: String, candidates: List<ConversationSummary>): List<ConversationHit> {
         val terms = termsOf(query)
         if (terms.isEmpty()) return emptyList()
-        val hits = candidates.mapNotNull { c ->
+        val chats = candidates.filter { zoneOf(it.id) == CONVERSATION_ZONE_CHAT }
+        val hits = chats.mapNotNull { c ->
             val inTitle = terms.map { c.title.contains(it, ignoreCase = true) }
             if (inTitle.any { !it }) return@mapNotNull null
             ConversationHit(
@@ -67,15 +80,16 @@ class ConversationSearch(
                 score = score(titleAll = true, bodyAll = false, titleCount = terms.size, titlePrefix = prefix(c.title, terms.first())),
             )
         }
-        return ranked(hits, candidates).take(MAX_HITS)
+        return ranked(hits, chats).take(MAX_HITS)
     }
 
     /** 查标题和正文。在 IO 线程调用;读完每个对话检查一次取消,输入变了就早点停。 */
     suspend fun search(query: String, candidates: List<ConversationSummary>): SearchResult {
         val terms = termsOf(query)
         if (terms.isEmpty()) return SearchResult(emptyList())
-        val hits = ArrayList<ConversationHit>(candidates.size)
-        val alive = HashSet<String>(candidates.size)
+        val chats = candidates.filter { zoneOf(it.id) == CONVERSATION_ZONE_CHAT }
+        val hits = ArrayList<ConversationHit>(chats.size)
+        val alive = HashSet<String>(chats.size)
         for (c in candidates) {
             currentCoroutineContext().ensureActive()
             alive += c.id
@@ -97,7 +111,7 @@ class ConversationSearch(
             )
         }
         synchronized(lock) { cache.keys.retainAll(alive) }
-        val sorted = ranked(hits, candidates)
+        val sorted = ranked(hits, chats)
         return SearchResult(sorted.take(MAX_HITS), truncated = sorted.size > MAX_HITS)
     }
 

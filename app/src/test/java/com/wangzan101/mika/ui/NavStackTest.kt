@@ -31,7 +31,7 @@ class NavStackTest {
     }
 
     @Test fun resetAndChatGoBackToTheRoot() {
-        val nav = NavStack(listOf(Route.Settings, Route.Memory))
+        val nav = NavStack(listOf(Route.Settings, Route.Memory), root = Route.Chat)
         assertEquals(listOf(Route.Chat, Route.Settings, Route.Memory), nav.stack)
         nav.push(Route.Chat)
         assertEquals(listOf(Route.Chat), nav.stack)
@@ -74,6 +74,40 @@ class NavStackTest {
         nav.push(Route.Settings)
         nav.back()
         assertFalse(nav.reopenDrawer)
+    }
+
+    // 干事区栈以 Work 为根;区内页面退回 Work 根,reset/show/push(root) 都回到/保持 Work 根。
+    @Test fun workRootIsPreserved() {
+        val nav = NavStack(listOf(Route.Work))
+        assertEquals(Route.Work, nav.root)
+        assertEquals(listOf(Route.Work), nav.stack)
+        assertFalse(nav.canGoBack)
+        assertFalse(nav.back())
+        nav.push(Route.Settings)
+        nav.push(Route.Plans)
+        assertEquals(listOf(Route.Work, Route.Settings, Route.Plans), nav.stack)
+        assertTrue(nav.back())
+        assertEquals(Route.Settings, nav.current)
+        nav.reset()
+        assertEquals(listOf(Route.Work), nav.stack)
+        nav.show(Route.Memory)
+        assertEquals(listOf(Route.Work, Route.Memory), nav.stack)
+        nav.push(Route.Work)
+        assertEquals(listOf(Route.Work), nav.stack)
+    }
+
+    @Test fun explicitRootKeepsStackGroundedInThatZone() {
+        val nav = NavStack(listOf(Route.Memory), root = Route.Work)
+        assertEquals(Route.Work, nav.root)
+        assertEquals(listOf(Route.Work, Route.Memory), nav.stack)
+        nav.bringToTop(Route.Chat)
+        assertEquals(listOf(Route.Work, Route.Memory, Route.Chat), nav.stack)
+        nav.pushFromDrawer(Route.Settings)
+        nav.back()
+        nav.back()
+        nav.back()
+        assertEquals(Route.Work, nav.current)
+        assertTrue(nav.reopenDrawer)
     }
 
     // 通话页:正在通话时再点通话回到它(上面压着的页退掉);挂断时它从栈里抽走,压在下面也一样

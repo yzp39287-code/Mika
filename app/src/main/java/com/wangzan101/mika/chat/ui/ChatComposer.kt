@@ -146,6 +146,10 @@ internal fun Composer(
     deskHidden: List<com.wangzan101.mika.core.frontdesk.DeskTaskView> = emptyList(),
     /** 点那行提示:滚回那件事的卡片。 */
     onTaskOpen: (String) -> Unit = {},
+    /** 显式「交给干事」:有字或有附件时显示在动作区;null 时不显示。 */
+    onHandover: (() -> Unit)? = null,
+    /** 纯聊天区:只有附件、没字时不把发送当主操作(交给干事才是);默认 false 保持旧行为。 */
+    sendNeedsText: Boolean = false,
 ) {
     val c = MikaTheme.colors
     var fieldFocused by remember { mutableStateOf(false) }
@@ -239,7 +243,9 @@ internal fun Composer(
             // 实底卡片:半透明玻璃在两行身后衬的底不一致会显出两个色,输入栏不走高斯模糊
             GlassBar(Modifier.fillMaxWidth().keepsKeyboard()) {
                 val canSend = if (editing != null) EditableMessageParts.canSave(editing.originalGoal, text)
+                else if (sendNeedsText) text.isNotBlank() && !importing
                 else AttachTray.canSend(text, attachments, importing)
+                val handoverShown = onHandover != null && (text.isNotBlank() || attachments.isNotEmpty())
                 // 空着(没点进去、没字、也没附件引用这些)时一行:＋ / 提示 / 话筒 / 发送;点进去或有字变两行:
                 // 第一行纯输入,第二行按钮,字再多按钮排布也不动。同一个输入框只挪位置,切换时不丢焦点
                 val chipShown = mainModel.available && mainModel.label != null && (mainModel.override != null || mainModel.fallback)
@@ -263,6 +269,7 @@ internal fun Composer(
                             keyboardOptions = if (sendFromIme) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
                             keyboardActions = if (sendFromIme) KeyboardActions(onSend = {
                                 val ready = if (editing != null) EditableMessageParts.canSave(editing.originalGoal, text)
+                                else if (sendNeedsText) text.isNotBlank() && !importing
                                 else AttachTray.canSend(text, attachments, importing)
                                 if (ready) onSend()
                             }) else KeyboardActions.Default,
@@ -292,6 +299,10 @@ internal fun Composer(
                         MainModelChip(mainModel, onClick = onMainModel, onReset = onResetMainModel, Modifier.padding(start = 2.dp))
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        // 显式跨区动作:只在这里出现,点了交给确认面板;不会因为发送自动跨区。
+                        if (handoverShown && onHandover != null) {
+                            HandoverButton(enabled = !importing, onClick = onHandover, modifier = Modifier.padding(end = 8.dp))
+                        }
                         // 话筒常驻:按住才听,点一下提示按住(引擎不可用则直接弹说明页);键盘出来以后长按输入框留给系统选字
                         if (vh != null) {
                             val hint = stringResource(R.string.voice_hold_to_talk)

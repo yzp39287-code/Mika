@@ -18,19 +18,26 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +46,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -88,6 +98,21 @@ import com.wangzan101.mika.ui.components.SubPage
 import com.wangzan101.mika.ui.components.glassSource
 import com.wangzan101.mika.ui.components.rememberGlassBackdrop
 import com.wangzan101.mika.ui.theme.MikaTheme
+import com.wangzan101.mika.ui.zone.DualZoneShell
+import com.wangzan101.mika.ui.zone.Zone
+import com.wangzan101.mika.ui.zone.ZonePolicy
+import com.wangzan101.mika.ui.zone.ZoneSwitch
+import com.wangzan101.mika.ui.zone.zonePageKey
+import com.wangzan101.mika.work.HandoverRequest
+import com.wangzan101.mika.work.HandoverResult
+import com.wangzan101.mika.work.WorkCenter
+import com.wangzan101.mika.work.ui.HandoverDraft
+import com.wangzan101.mika.work.ui.HandoverSheet
+import com.wangzan101.mika.work.ui.WorkScreen
+import com.wangzan101.mika.work.ui.WorkSendOutcome
+import com.wangzan101.mika.work.ui.WorkSidebar
+import com.wangzan101.mika.work.ui.rememberWorkUiState
+import com.wangzan101.mika.work.ui.workSendOutcome
 import com.wangzan101.mika.ui.theme.animationsOff
 import com.wangzan101.mika.ui.theme.appearanceDark
 import com.wangzan101.mika.ui.theme.systemBarsFor
@@ -675,8 +700,25 @@ private fun MikaRoot(
     onReminderOpened: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var focusedCallHistoryId by remember { mutableStateOf<String?>(null) }
-    val nav = rememberNavStack(Route.Chat)
+    // 双区:当前区;对话区和干事区各有一个页面栈、各一套页面状态(键带区前缀),切区不互相清状态
+    var zone by rememberSaveable { mutableStateOf(Zone.Chat) }
+    val chatNav = rememberNavStack(Route.Chat)
+    val workNav = rememberNavStack(Route.Work)
+    val chatStates = rememberPageStates(keep = { it == zonePageKey(Zone.Chat, Route.Chat.name) })
+    val workStates = rememberPageStates(keep = { it == zonePageKey(Zone.Work, Route.Work.name) })
+    // 切区前先收起键盘、清焦点:避免输入法卡在另一个区的输入栏上,也让两区各自保留草稿
+    fun clearInput() {
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
+    fun switchZone(target: Zone) {
+        if (target == zone) return
+        clearInput()
+        zone = target
+    }
     var filesFromDrawer by rememberSaveable { mutableStateOf(false) }
     var filesConversation by rememberSaveable { mutableStateOf<String?>(null) }
     // 从设置页「重新配对」进来时先回到配对一步
@@ -688,15 +730,15 @@ private fun MikaRoot(
     // 点「去 GitHub」后先收起弹窗,等用户回到对话页再弹最后一次
     var starAwaitingReturn by remember { mutableStateOf(false) }
     // 走内置浏览器:从浏览器返回对话页(导航变回 Chat)就重弹一次
-    LaunchedEffect(nav.current) {
-        if (starAwaitingReturn && nav.current == Route.Chat) {
+    LaunchedEffect(chatNav.current) {
+        if (starAwaitingReturn && chatNav.current == Route.Chat) {
             starPrompt = true
             starAwaitingReturn = false
         }
     }
     // 跳外部 GitHub App:切回 Mika、且已在对话页就重弹一次
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (starAwaitingReturn && nav.current == Route.Chat) {
+        if (starAwaitingReturn && chatNav.current == Route.Chat) {
             starPrompt = true
             starAwaitingReturn = false
         }
@@ -706,16 +748,18 @@ private fun MikaRoot(
     // 打开时要亮出的那一行(SettingsFocusKey);随 settingsOpen 一起交给设置页
     var settingsFocus by rememberSaveable { mutableStateOf<String?>(null) }
     val onFix: (Fix) -> Unit = { fix ->
+        // 设置/手机操作从哪个区进去就压进哪个区的栈,返回回到进来的那页
+        val push: (Route) -> Unit = { route -> if (zone == Zone.Work) workNav.push(route) else chatNav.push(route) }
         when (fix) {
-            Fix.AddModel -> nav.push(Route.Models)
+            Fix.AddModel -> push(Route.Models)
             Fix.OpenPhoneSetup, Fix.RepairPhoneHelper -> {
                 setupRepair = fix == Fix.RepairPhoneHelper
-                nav.push(Route.PhoneSetup)
+                push(Route.PhoneSetup)
             }
             // Shizuku 没装、没授权:去手机操作页,Shizuku 那一行就在连接方式里
             Fix.OpenPhoneHelper -> {
                 settingsOpen = SettingsPage.PhoneOps
-                nav.push(Route.Settings)
+                push(Route.Settings)
             }
             else -> activityFix(fix)
         }
@@ -731,6 +775,57 @@ private fun MikaRoot(
     val hasMain = roles.hasMain
     val check = Prerequisites.check(status, hasMain)
     val app = context.applicationContext as MikaApp
+    // 干事区的聚合入口(线程/交接/只读日历)和界面状态(看哪个线程、是否在看日历);由这里持有,切区/换页不丢
+    val workCenter = remember(app) { WorkCenter.of(app) }
+    val workUi = rememberWorkUiState()
+    val uiScope = rememberCoroutineScope()
+    // 「交给干事」面板:从对话页 onHandover 打开;确认后经 HandoverOps 派给干事,成功就切到干事区对应线程
+    var handoverDraft by remember { mutableStateOf<HandoverDraft?>(null) }
+    var handoverBusy by remember { mutableStateOf(false) }
+    var handoverError by remember { mutableStateOf<String?>(null) }
+    // 对话区 / 干事区之间只由显式动作切:先收键盘、清焦点,再把目标区的栈回到根
+    fun openChatConversation(id: String) {
+        clearInput()
+        app.chat.openConversation(id)
+        // 从干事区里跳去对话(计划/通知/设置):干事栈收回根、详情/日历合上,下次切回干事区是首页而不是停在半路
+        if (zone == Zone.Work) {
+            workNav.reset()
+            workUi.openToday()
+        }
+        zone = Zone.Chat
+        chatNav.reset()
+    }
+    fun openWorkThread(id: String) {
+        clearInput()
+        runCatching { workCenter.threads.ensure(id) }
+        workUi.openThread(id)
+        zone = Zone.Work
+        workNav.reset()
+    }
+    /** 通知/深链/计划带到某个对话:查 ConversationStore 的区标记——work 落干事区对应线程,chat 或缺省落对话区;隐私编号忽略。 */
+    fun openConversationByZone(id: String) {
+        // 隐私对话(pv_)不进对话区也不进干事区;空编号/未知一律忽略,不打开任何线程
+        if (!com.wangzan101.mika.ui.zone.conversationOpenable(id)) return
+        val tag = runCatching { ConversationStore.shared(context).zone(id) }.getOrNull()
+        if (com.wangzan101.mika.ui.zone.zoneForConversation(tag) == Zone.Work) openWorkThread(id) else openChatConversation(id)
+    }
+    /** 干事区「问 Mika」:切到对话区,在新对话输入框预填一句;不自动发送,不把干事内容写进对话历史。 */
+    fun askMika(text: String) {
+        val question = text.trim()
+        if (question.isEmpty()) return
+        clearInput()
+        if (app.chat.openSharedDraft(SharedDraft("", question), inCurrentConversation = false)) {
+            if (zone == Zone.Work) workNav.reset()
+            zone = Zone.Chat
+            chatNav.reset()
+        }
+    }
+    /** 隐私对话入口(P4 才接独立的 PrivacyChatActivity):本阶段只给一句「即将开放」,不打开任何页面。 */
+    val privacySoon: () -> Unit = { Toast.makeText(context, R.string.work_privacy_soon, Toast.LENGTH_SHORT).show() }
+    /** 从任务/结果卡/内部请求来的页压进当前区的栈(设置、技能、教 Mika、浏览器等在两区都能到)。 */
+    fun pushActive(route: Route) {
+        if (zone == Zone.Work) workNav.push(route) else chatNav.push(route)
+    }
     val personasOn = FeatureFlags.get(context).persona()
     // 通话入口:输入栏常驻听筒按钮;信号一涨就亮出通话页(直开 extra 或按钮都行)
     var localVoiceCall by remember { mutableIntStateOf(0) }
@@ -758,18 +853,23 @@ private fun MikaRoot(
             persona = { com.wangzan101.mika.frontdesk.deskPersona(app) },
             openConversation = { id ->
                 app.chat.openConversation(id)
-                nav.reset()
+                if (zone == Zone.Work) workNav.reset()
+                zone = Zone.Chat
+                chatNav.reset()
             },
             // 运行过程压在通话页上面,返回就回到通话页
             openRun = { id ->
                 runId = id
-                nav.push(Route.Run)
+                zone = Zone.Chat
+                chatNav.push(Route.Run)
             },
             calls = { ConversationStore.shared(context).observeCalls(it) },
             // 通话记录里点一条:到聊天里那一通开头(通话接着通,顶上有「通话中」那条)
             openCallRecord = { id, callId ->
                 app.chat.openConversationAt(id, com.wangzan101.mika.chat.ui.ChatTarget.Call(callId))
-                nav.reset()
+                if (zone == Zone.Work) workNav.reset()
+                zone = Zone.Chat
+                chatNav.reset()
             },
             liveRun = { id -> app.taskState.run(id)?.runId?.value },
             screens = app.taskState.screenConversations(app.appScope),
@@ -784,17 +884,19 @@ private fun MikaRoot(
     val readyUpdate by app.automaticUpdates.ready.collectAsState()
     val mirrorEnabled by app.updateMirrors.enabled.collectAsState()
     val mirrors by app.updateMirrors.mirrors.collectAsState()
+    // 通知/深链/分享带来的对话编号:查区标记,work 线程落干事区对应线程,其余(含 chat 和未知)落对话区
     LaunchedEffect(requestedConversation) {
-        if (requestedConversation != null) {
-            app.chat.openConversation(requestedConversation)
-            nav.reset()
+        val id = requestedConversation
+        if (id != null) {
+            openConversationByZone(id)
             onConversationOpened()
         }
     }
     LaunchedEffect(requestedCalls, requestedCallHistoryId) {
         if (requestedCalls) {
             focusedCallHistoryId = requestedCallHistoryId
-            nav.push(Route.Calls)
+            switchZone(Zone.Chat)
+            chatNav.push(Route.Calls)
             onCallsOpened()
         }
     }
@@ -802,7 +904,8 @@ private fun MikaRoot(
     LaunchedEffect(requestedCallStandby) {
         if (requestedCallStandby) {
             focusedCallHistoryId = null
-            nav.bringToTop(Route.Calls)
+            switchZone(Zone.Chat)
+            chatNav.bringToTop(Route.Calls)
         }
     }
     // 求 Star:升级(版本号变大)才弹;第一次全新安装不弹,只记下当前版本
@@ -826,7 +929,12 @@ private fun MikaRoot(
                 rejected = sharedDraft.rejected,
                 overLimit = sharedDraft.overLimit,
             )
-            if (accepted) nav.reset()
+            if (accepted) {
+                clearInput()
+                if (zone == Zone.Work) workNav.reset()
+                zone = Zone.Chat
+                chatNav.reset()
+            }
             onSharedDraftOpened(accepted, draft)
         }
     }
@@ -837,13 +945,13 @@ private fun MikaRoot(
         }
     }
     fun openSelfUrl(url: String, newTab: Boolean = false, show: Boolean = true) {
-        nav.push(Route.Browser)
+        pushActive(Route.Browser)
         val browser = UserBrowser.of(context)
         val error = if (newTab) browser.openInNewTab(url, select = show) else browser.open(url)
         error?.let { Toast.makeText(context, R.string.self_browser_failed, Toast.LENGTH_SHORT).show() }
     }
     fun openSelfLogin(host: String) {
-        nav.push(Route.Browser)
+        pushActive(Route.Browser)
         UserBrowser.of(context).openFavorite(com.wangzan101.mika.browser.FavoriteSite(host, loggedIn = false))
             ?.let { Toast.makeText(context, R.string.self_browser_failed, Toast.LENGTH_SHORT).show() }
     }
@@ -861,7 +969,7 @@ private fun MikaRoot(
             r.url != null -> openSelfUrl(r.url, r.newTab, r.show)
             r.loginHost != null -> openSelfLogin(r.loginHost)
             r.file != null -> openSelfFile(r.file)
-            r.screen != null -> nav.push(r.screen.route())
+            r.screen != null -> pushActive(r.screen.route())
         }
         app.selfUi.consumed(r.id)
     }
@@ -870,14 +978,14 @@ private fun MikaRoot(
     val memoryRuntime = remember { MemoryRuntime.of(context) }
     val phoneSetup = remember { PhoneServices.of(context).setupPrompt }
     val openMemory by memoryRuntime.openRequest.collectAsState()
-    LaunchedEffect(openMemory) { if (openMemory != null) nav.push(Route.Skills) }
+    LaunchedEffect(openMemory) { if (openMemory != null) pushActive(Route.Skills) }
     LaunchedEffect(openTeach) {
         if (openTeach) {
-            nav.push(Route.Teach)
+            pushActive(Route.Teach)
             onTeachOpened()
         }
     }
-    // 提醒「去做」/任务计划提示:等界面真的可见(ON_RESUME)再消费;当前没有 Work 区,先打开计划页(P3 改成 Work 路由)。
+    // 提醒「去做」/任务计划提示:等界面真的可见(ON_RESUME)再消费;P3 起落到干事区的计划页(Work 栈里压入 Plans)。
     // 只有可见 Activity 才能启动关联任务,闹钟广播/接收器绝不直接调 TaskService。
     var resumed by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumed = true }
@@ -888,7 +996,10 @@ private fun MikaRoot(
         // 消费过程不可取消:旋转/切后台打断到一半时,账本的「去做」回执与关联任务启动不会只做一半;
         // 真被打断就由 saved state 恢复请求,账本幂等(同一 occurrence 同一代次只启动一次)兜底。
         withContext(NonCancellable) {
-            nav.bringToTop(Route.Plans)
+            // 提醒属于干事区:切到干事区并把计划页压到干事栈顶(不清掉其它页面,回来仍是 Work 根)
+            clearInput()
+            zone = Zone.Work
+            workNav.bringToTop(Route.Plans)
             val start = openReminder(context, reminder)
             if (start != null) {
                 runCatching { TaskService.start(context.applicationContext, start.goal, start.threadId) }
@@ -913,10 +1024,10 @@ private fun MikaRoot(
         onboarding = step
         when (step) {
             // 上手的每一步都直接放在对话页上面一层,做完回到对话页
-            OnboardingStep.Welcome -> nav.show(Route.Welcome)
-            OnboardingStep.Model -> nav.show(Route.ModelSetup)
-            OnboardingStep.Phone -> { setupRepair = false; nav.show(Route.PhoneSetup) }
-            null -> nav.reset()
+            OnboardingStep.Welcome -> { zone = Zone.Chat; chatNav.show(Route.Welcome) }
+            OnboardingStep.Model -> { zone = Zone.Chat; chatNav.show(Route.ModelSetup) }
+            OnboardingStep.Phone -> { setupRepair = false; zone = Zone.Chat; chatNav.show(Route.PhoneSetup) }
+            null -> { zone = Zone.Chat; chatNav.reset() }
         }
     }
     LaunchedEffect(Unit) {
@@ -925,31 +1036,58 @@ private fun MikaRoot(
         }
     }
     val phoneSetupNeed by phoneSetup.needed.collectAsState()
-    // 页面有自己的返回处理时(设置页里的子页、侧栏)由它们先接;这里只管退回上一页
-    BackHandler(enabled = nav.canGoBack) { nav.back() }
-    val back: () -> Unit = { nav.back() }
-    // 各页离开组合树时保留列表位置和输入内容:还在返回栈里的页按返回原样恢复,出栈的页丢掉、下次进来从头开始;
-    // 对话页是根页面,一直留着
-    val screenStates = rememberPageStates(keep = { it == Route.Chat.name })
-    val sidebarPage = nav.current in setOf(Route.Chat, Route.Plans, Route.Browser)
+    // 当前区的栈和侧栏条件(AdaptiveWindow 按它决定这两区有没有常驻侧栏)
+    val activeNav = if (zone == Zone.Work) workNav else chatNav
+    val sidebarPage = if (zone == Zone.Work) workNav.current in setOf(Route.Work, Route.Plans, Route.Browser)
+        else chatNav.current in setOf(Route.Chat, Route.Plans, Route.Browser)
+    // 返回语义:区内有子页先回上一页;在干事区根页面按返回切回对话区(不退出);对话区根交回系统/抽屉。
+    // 各页自己的返回处理(设置子页、通话页、WorkScreen 的详情/日历、ChatWithDrawer 的侧栏)注册在内层,先于这里。
+    BackHandler(enabled = activeNav.canGoBack || ZonePolicy.rootBack(zone) != null) {
+        if (activeNav.canGoBack) activeNav.back()
+        else ZonePolicy.rootBack(zone)?.let { switchZone(it) }
+    }
     // 通话页不在最上面时,顶上一条「通话中 · 回到通话」;下面的页面从它下面开始
     val liveCall = voiceCall.liveCall()
-    val callBar = liveCall != null && nav.current != Route.VoiceCall
+    val callBar = liveCall != null && chatNav.current != Route.VoiceCall
     Column(Modifier.fillMaxSize()) {
-    if (callBar && liveCall != null) VoiceCallBar(liveCall) { nav.bringToTop(Route.VoiceCall) }
+    if (callBar && liveCall != null) VoiceCallBar(liveCall) { clearInput(); zone = Zone.Chat; chatNav.bringToTop(Route.VoiceCall) }
     Box(Modifier.weight(1f).fillMaxWidth().then(if (callBar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
     AdaptiveWindow(navigation = sidebarPage) {
         // 只在点击时读,放普通容器里:组合中改它不触发重组
         val openDrawerAction = remember { arrayOf<() -> Unit>({}) }
         val movablePage = remember { movableContentOf<@Composable () -> Unit> { body -> body() } }
+        // 当前区的内容:自己的 NavStack、自己的 PageStates、页键带区前缀;两区同名页(如 Plans)不串滚动/输入状态
         val page: @Composable () -> Unit = {
+            val inWork = zone == Zone.Work
+            val nav: NavStack = if (inWork) workNav else chatNav
+            val states: PageStates = if (inWork) workStates else chatStates
+            val back: () -> Unit = { nav.back() }
             val openDrawer: () -> Unit = { openDrawerAction[0]() }
+            // 换区换一棵换页树,不让 AnimatedContent 把对话栈动画成干事栈;两区的状态留在各自的 PageStates 里
+            key(inWork) {
     // 全局换页套滑动推入过渡;页内一律用 route 不用 nav.current:过渡动画期间旧页还在渲染,读实时状态会瞬间变脸
-    NavSlide(nav.stack, depth = { it.size }, states = screenStates, pageKey = { it.last().name }) { stack ->
+    NavSlide(nav.stack, depth = { it.size }, states = states,
+        pageKey = { (if (inWork) "work:" else "chat:") + it.last().name }) { stack ->
     val route = stack.last()
     // 页面样式按 Route.style 统一套,各分支只画页面本身
     RouteStyle(route.style) {
     when (route) {
+        // 干事区首页:今天 / 在办 / 提醒 / 最近完成;手机单栏、平板右侧详情(MainActivity 配 WorkSidebar)
+        Route.Work -> {
+            // 回到干事区(前台、从 Plans/设置回来)刷新只读日历缓存;任务中心本身跟进程流实时更新
+            LifecycleStartEffect(Unit) {
+                workCenter.refresh()
+                onStopOrDispose { }
+            }
+            WorkScreen(
+                center = workCenter,
+                onOpenPlans = { nav.push(Route.Plans) },
+                onOpenRun = { id -> runId = id; nav.push(Route.Run) },
+                onAskMika = { text -> askMika(text) },
+                onOpenPrivacy = privacySoon, // P4: startActivity(PrivacyChatActivity)
+                state = workUi,
+            )
+        }
         Route.PhoneSetup -> PhoneSetupScreen(status, setupRepair, onFix, onboarding = onboarding == OnboardingStep.Phone) {
             phoneSetup.markGuideSeen()
             if (onboarding == OnboardingStep.Phone) goOnboarding(null) else nav.back()
@@ -1019,6 +1157,13 @@ private fun MikaRoot(
                                 }
                             },
                             openCallSettings = { nav.push(Route.CallMode) },
+                            // 跨区唯一通道:对话里用户显式点「交给干事」→ 打开确认面板,确认后经 HandoverOps 派给干事
+                            onHandover = { text, paths ->
+                                clearInput()
+                                handoverError = null
+                                handoverDraft = HandoverDraft(text, paths)
+                            },
+                            onOpenPrivacy = privacySoon, // P4: startActivity(PrivacyChatActivity)
                         )
                     }
                     var installUpdate by remember { mutableStateOf<ReleaseInfo?>(null) }
@@ -1044,8 +1189,8 @@ private fun MikaRoot(
         Route.Settings -> {
             // 设置用简约列表:浅灰页面、纯白分组、图标不垫底块
             SettingsScreen(store, status, release, onFix, onBack = back, onOpenMemory = { nav.push(Route.Memory) }, onOpenSkills = { nav.push(Route.Skills) },
-                onUseSavedTask = { prompt -> if (app.chat.openSharedDraft(SharedDraft("", prompt), inCurrentConversation = false)) nav.reset() },
-                onOpenConversation = { app.chat.openConversation(it); nav.reset() },
+                onUseSavedTask = { prompt -> if (app.chat.openSharedDraft(SharedDraft("", prompt), inCurrentConversation = false)) { if (zone == Zone.Work) workNav.reset(); zone = Zone.Chat; chatNav.reset() } },
+                onOpenConversation = { openChatConversation(it) },
                 onOpenModels = { nav.push(Route.Models) },
                 onOpenFiles = { filesFromDrawer = false; filesConversation = app.chat.ui.value.conversationId; nav.push(Route.Files) },
                 onOpenPlans = { nav.push(Route.Plans) },
@@ -1108,7 +1253,7 @@ private fun MikaRoot(
             // 「新建」:开一个新对话,输入框预填「帮我做一个小应用：」,和别处预填文字走同一条路
             // 列表页加上「导入」「目录」（Task 25）
             com.wangzan101.mika.miniapp.ui.MiniAppsPage(onBack = back, onNew = {
-                if (app.chat.openSharedDraft(SharedDraft("", draft), inCurrentConversation = false)) nav.reset()
+                if (app.chat.openSharedDraft(SharedDraft("", draft), inCurrentConversation = false)) { if (zone == Zone.Work) workNav.reset(); zone = Zone.Chat; chatNav.reset() }
             })
         }
         Route.About -> AboutScreen(
@@ -1141,12 +1286,17 @@ private fun MikaRoot(
         Route.Files -> FileLibraryScreen(app.chat, filesConversation, filesFromDrawer, onBack = back, onAdded = { id ->
             app.chat.openConversation(id)
             val opened = app.chat.ui.value.conversationId == id
-            if (opened) nav.reset()
+            // 文件库可能在干事区的设置里打开:打开的是对话区对话,就切回对话区并收回干事栈
+            if (opened) {
+                if (zone == Zone.Work) { workNav.reset(); zone = Zone.Chat; chatNav.reset() } else nav.reset()
+            }
             opened
         }, onOpenSource = { id, target ->
             app.chat.openConversationAt(id, target)
             val opened = app.chat.ui.value.conversationId == id
-            if (opened) nav.reset()
+            if (opened) {
+                if (zone == Zone.Work) { workNav.reset(); zone = Zone.Chat; chatNav.reset() } else nav.reset()
+            }
             opened
         })
         Route.Memory, Route.Skills -> {
@@ -1194,9 +1344,9 @@ private fun MikaRoot(
             }
             SourceScreen(vm, back)
         }
-        Route.Plans -> PlansScreen(context, onBack = back, onOpenConversation = {
-            app.chat.openConversation(it)
-            nav.reset()
+        Route.Plans -> PlansScreen(context, onBack = back, onOpenConversation = { id ->
+            // 计划关联的线程:work 线程 → 干事区对应线程;旧计划关联的对话区线程 → 对话区打开
+            openConversationByZone(id)
         }, onOpenScreenOff = {
             settingsOpen = SettingsPage.PhoneOps
             settingsFocus = com.wangzan101.mika.settings.ui.SettingsFocusKey.LOCK_SCREEN_TASKS
@@ -1213,53 +1363,102 @@ private fun MikaRoot(
     }
     }
     }
+            } // key(inWork)
         }
         val permanent = LocalAdaptiveLayout.current.hasNavigation
         // 侧栏「更新」按钮打开的新版说明:弹在侧栏上面,关掉还回到侧栏
         var updateSheet by remember { mutableStateOf(false) }
-        if (nav.current == Route.Chat || (permanent && sidebarPage)) {
-            fun openFromSidebar(route: Route) {
-                if (permanent && nav.current != Route.Chat) nav.reset()
-                nav.pushFromDrawer(route)
+        // 对话区:复用现有 ChatWithDrawer(手机是会话抽屉 + 内容;平板是常驻会话侧栏 + 内容)
+        val chatZone: @Composable () -> Unit = {
+            if (chatNav.current == Route.Chat || (permanent && sidebarPage)) {
+                fun openFromSidebar(route: Route) {
+                    if (permanent && chatNav.current != Route.Chat) chatNav.reset()
+                    chatNav.pushFromDrawer(route)
+                }
+                ChatWithDrawer(
+                    vm = app.chat,
+                    check = check,
+                    reduceMotion = MikaTheme.reduceMotion,
+                    conversations = { ConversationStore.shared(context).list(includeArchived = true) },
+                    conversationChanges = ConversationStore.shared(context).changes,
+                    conversationTitle = { ConversationStore.shared(context).title(it) },
+                    search = ConversationStore.shared(context).search,
+                    onSettings = { openFromSidebar(Route.Settings) },
+                    onAbout = { openFromSidebar(Route.About) },
+                    onUpdate = updateState.update?.let { { updateSheet = true } },
+                    reopen = chatNav.reopenDrawer,
+                    onReopened = chatNav::drawerReopened,
+                    onRegularChat = chatNav::reset,
+                    resetKey = chatNav.resetSerial,
+                    // 个人助手开着才在侧栏露出入口(开关在设置「偏好」)
+                    onPlans = { openFromSidebar(Route.Plans) },
+                    onMiniApps = { openFromSidebar(Route.MiniApps) },
+                    onFiles = { filesFromDrawer = true; filesConversation = app.chat.ui.value.conversationId; openFromSidebar(Route.Files) },
+                    onSavedTasks = { settingsOpen = SettingsPage.Recommendations; openFromSidebar(Route.Settings) },
+                    onBrowser = { openFromSidebar(Route.Browser) },
+                    onTeach = { app.teach.prefill(""); openFromSidebar(Route.Teach) },
+                    onCalls = { openFromSidebar(Route.Calls) },
+                    // 和设置里那两行进的是同一页,在它上面返回就回到侧栏
+                    onConnectAi = { settingsOpen = SettingsPage.ComputerAccess; openFromSidebar(Route.Settings) },
+                    onChannels = { settingsOpen = SettingsPage.MessagingChannels; openFromSidebar(Route.Settings) },
+                    frames = if (chatNav.current == Route.Chat) app.taskState.frames else null,
+                    operationRun = app.taskState::run,
+                    chatActive = chatNav.current == Route.Chat,
+                    // 平板:侧栏顶部「对话 / 干事」区切换(手机在底部 ZoneTabBar,抽屉里不再放一份)
+                    zoneBar = if (permanent) ({ ZoneSwitch(zone) { target -> switchZone(target) } }) else null,
+                    content = { openDrawer ->
+                        openDrawerAction[0] = openDrawer
+                        movablePage(page)
+                    },
+                )
+            } else {
+                openDrawerAction[0] = {}
+                movablePage(page)
             }
-            ChatWithDrawer(
-                vm = app.chat,
-                check = check,
-                reduceMotion = MikaTheme.reduceMotion,
-                conversations = { ConversationStore.shared(context).list(includeArchived = true) },
-                conversationChanges = ConversationStore.shared(context).changes,
-                conversationTitle = { ConversationStore.shared(context).title(it) },
-                search = ConversationStore.shared(context).search,
-                onSettings = { openFromSidebar(Route.Settings) },
-                onAbout = { openFromSidebar(Route.About) },
-                onUpdate = updateState.update?.let { { updateSheet = true } },
-                reopen = nav.reopenDrawer,
-                onReopened = nav::drawerReopened,
-                onRegularChat = nav::reset,
-                resetKey = nav.resetSerial,
-                // 个人助手开着才在侧栏露出入口(开关在设置「偏好」)
-                onPlans = { openFromSidebar(Route.Plans) },
-                onMiniApps = { openFromSidebar(Route.MiniApps) },
-                onFiles = { filesFromDrawer = true; filesConversation = app.chat.ui.value.conversationId; openFromSidebar(Route.Files) },
-                onSavedTasks = { settingsOpen = SettingsPage.Recommendations; openFromSidebar(Route.Settings) },
-                onBrowser = { openFromSidebar(Route.Browser) },
-                onTeach = { app.teach.prefill(""); openFromSidebar(Route.Teach) },
-                onCalls = { openFromSidebar(Route.Calls) },
-                // 和设置里那两行进的是同一页,在它上面返回就回到侧栏
-                onConnectAi = { settingsOpen = SettingsPage.ComputerAccess; openFromSidebar(Route.Settings) },
-                onChannels = { settingsOpen = SettingsPage.MessagingChannels; openFromSidebar(Route.Settings) },
-                frames = if (nav.current == Route.Chat) app.taskState.frames else null,
-                operationRun = app.taskState::run,
-                chatActive = nav.current == Route.Chat,
-                content = { openDrawer ->
-                    openDrawerAction[0] = openDrawer
-                    movablePage(page)
-                },
-            )
-        } else {
-            openDrawerAction[0] = {}
-            movablePage(page)
         }
+        // 干事区:平板左侧 WorkSidebar(顶部区切换)+ 右侧当前页(WorkScreen 首页/线程详情/日历、Plans、设置…);
+        // 手机由 DualZoneShell 给底部双 Tab,这里直接画当前页(WorkScreen 单栏,线程详情和日历在它内部切)
+        val workZone: @Composable () -> Unit = {
+            val adaptive = LocalAdaptiveLayout.current
+            if (permanent && sidebarPage) {
+                Row(Modifier.fillMaxSize()) {
+                    WorkSidebar(
+                        center = workCenter,
+                        selectedThreadId = workUi.threadId,
+                        onSelectThread = { id -> workUi.openThread(id); workNav.reset() },
+                        onOpenPlans = { workNav.push(Route.Plans) },
+                        onOpenCalendar = { workUi.openCalendar(); workNav.reset() },
+                        onAskMika = { text -> askMika(text) },
+                        modifier = Modifier.width(adaptive.navigationWidth.dp),
+                        zoneBar = { ZoneSwitch(zone) { target -> switchZone(target) } },
+                        selectedToday = workNav.current == Route.Work && !workUi.showingDetail,
+                        calendarSelected = workUi.calendar,
+                        onOpenToday = { workUi.openToday(); workNav.reset() },
+                    )
+                    if (adaptive.fixedNavigation) Spacer(Modifier.width(adaptive.hingeGap.dp))
+                    else Box(Modifier.width(1.dp).fillMaxHeight().background(MikaTheme.colors.hair))
+                    Box(Modifier.weight(1f).fillMaxHeight().clipToBounds(), contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) { movablePage(page) }
+                    }
+                }
+            } else {
+                openDrawerAction[0] = {}
+                movablePage(page)
+            }
+        }
+        // 手机:底部双 Tab,只在当前区根页面且键盘收起时显示(键盘弹出由壳按输入法高度隐藏);
+        // 平板:侧栏里的区切换(ZoneSwitch)由两区侧栏各自带,壳只画当前区内容
+        DualZoneShell(
+            zone = zone,
+            onZoneChange = { target -> switchZone(target) },
+            showTabs = when (zone) {
+                Zone.Chat -> chatNav.current == Route.Chat
+                Zone.Work -> workNav.current == Route.Work && !workUi.showingDetail
+            },
+            modifier = Modifier.fillMaxSize(),
+            chat = chatZone,
+            work = workZone,
+        )
         if (updateSheet) updateState.update?.let { release ->
             UpdateSheet(release, BuildConfig.VERSION_NAME, BuildConfig.BETA,
                 onOpenUrl = { openInBrowser(context, it) }, onDismiss = { updateSheet = false })
@@ -1269,10 +1468,78 @@ private fun MikaRoot(
     }
 
     // 通话的宿主在导航外面:通话页是页面栈里的一页,离开它通话接着通(服务保活),随时能回去
-    VoiceCallHost(voiceCall, voiceCallSignal + localVoiceCall, showPage = { nav.bringToTop(Route.VoiceCall) }, hidePage = { nav.leave(Route.VoiceCall) }, onGoConfigure = { gate ->
-        // 标准通话缺的是听和说的模型,去「通话方式」;实时通话缺凭据,去电话页的语音设置
-        nav.push(if (gate == com.wangzan101.mika.voicecall.ui.VoiceCallGateStage.NeedListenSpeak) Route.CallMode else Route.Calls)
-    })
+    VoiceCallHost(
+        voiceCall, voiceCallSignal + localVoiceCall,
+        // 通话/通话设置都在对话区:从干事区点进来时先切回对话区
+        showPage = { switchZone(Zone.Chat); chatNav.bringToTop(Route.VoiceCall) },
+        hidePage = { chatNav.leave(Route.VoiceCall) },
+        onGoConfigure = { gate ->
+            // 标准通话缺的是听和说的模型,去「通话方式」;实时通话缺凭据,去电话页的语音设置
+            switchZone(Zone.Chat)
+            chatNav.push(if (gate == com.wangzan101.mika.voicecall.ui.VoiceCallGateStage.NeedListenSpeak) Route.CallMode else Route.Calls)
+        },
+    )
+
+    // 「交给干事」确认面板(对话区唯一跨区入口):确认后走 HandoverOps 派给干事;成功切到干事区对应线程,失败留在面板里说原因
+    handoverDraft?.let { draft ->
+        val threadOptions = remember(draft, workCenter) {
+            runCatching { workCenter.threads.list() }.getOrDefault(emptyList())
+        }
+        HandoverSheet(
+            draft = draft,
+            threads = threadOptions,
+            busy = handoverBusy,
+            error = handoverError,
+            onDismiss = {
+                if (!handoverBusy) {
+                    handoverDraft = null
+                    handoverError = null
+                }
+            },
+            onConfirm = { targetThreadId, note, asReminder ->
+                if (!handoverBusy) {
+                    handoverBusy = true
+                    handoverError = null
+                    uiScope.launch {
+                        val result = runCatching {
+                            workCenter.handover.handover(
+                                HandoverRequest(
+                                    text = draft.text,
+                                    sourceConversationId = app.chat.ui.value.conversationId,
+                                    attachmentPaths = draft.attachmentPaths,
+                                    targetThreadId = targetThreadId,
+                                    note = note,
+                                    asReminder = asReminder,
+                                ),
+                            )
+                        }.getOrElse { HandoverResult.Failed(it.message ?: context.getString(R.string.op_failed)) }
+                        handoverBusy = false
+                        when (val outcome = workSendOutcome(result)) {
+                            is WorkSendOutcome.OpenThread -> {
+                                handoverDraft = null
+                                handoverError = null
+                                openWorkThread(outcome.threadId)
+                                if (outcome.reminder) {
+                                    Toast.makeText(context, R.string.work_reminder_scheduled, Toast.LENGTH_SHORT).show()
+                                } else if (outcome.duplicate) {
+                                    Toast.makeText(context, R.string.work_handover_duplicate, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            is WorkSendOutcome.Failed -> {
+                                // 失败不静默:面板里留着原因(可改了再交),同时 toast 一句,面板被挡住也看得到
+                                val message = context.getString(
+                                    R.string.work_handover_error,
+                                    outcome.reason.ifBlank { context.getString(R.string.op_failed) },
+                                )
+                                handoverError = message
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
 
     // 备份恢复好了:进程里还是导入前那份服务商、对话和项目,盘上已经是恢复回来的数据。
     // 盖在最上面、只留「关闭 Mika」:不点它就够不着任何页面,再写的东西也就不会落在刚恢复的文件上。

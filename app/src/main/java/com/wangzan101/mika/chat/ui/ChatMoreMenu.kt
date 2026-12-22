@@ -51,6 +51,8 @@ internal fun ChatMoreMenu(
     onExport: (() -> Unit)? = null,
     /** 「Skydive 实时操控」:放在最上面;为 null 时不显示。 */
     onSkydive: (() -> Unit)? = null,
+    /** 对话区不再展示「这个对话里的事」任务列表;Work 区的任务在 Work 页看。 */
+    showTasks: Boolean = true,
     /** 放在顶栏共用的玻璃块里:只画图标,不自带底。 */
     bare: Boolean = false,
 ) {
@@ -72,7 +74,7 @@ internal fun ChatMoreMenu(
         DropdownMenu(open, { open = false }, shape = TopBarShape) {
             onSkydive?.let { go -> MenuRow(R.string.skydive_title, MikaIcons.TouchControl, "chat-menu-skydive") { open = false; go() } }
             MenuRow(R.string.voicecall_records, MikaIcons.Clock, "chat-menu-records") { open = false; onRecords() }
-            MenuRow(R.string.chat_menu_tasks, MikaIcons.ListChecks, "chat-menu-tasks") { open = false; onTasks() }
+            if (showTasks) MenuRow(R.string.chat_menu_tasks, MikaIcons.ListChecks, "chat-menu-tasks") { open = false; onTasks() }
             MenuRow(R.string.voicecall_settings, MikaIcons.Wave, "chat-menu-call-settings") { open = false; onCallSettings() }
             onExport?.let { export -> MenuRow(R.string.export_conversation, MikaIcons.Share, "chat-menu-export") { open = false; export() } }
         }

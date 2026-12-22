@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 雙區殼：對話 / 幹事。 -->
+    <string name="zone_tab_chat">對話</string>
+    <string name="zone_tab_work">幹事</string>
+
+    <!-- 幹事區首頁、側欄和執行緒詳情。 -->
+    <string name="work_today">今天</string>
+    <string name="work_tomorrow">明天</string>
+    <string name="work_active">在辦</string>
+    <string name="work_queued">排隊中</string>
+    <string name="work_reminders">即將到來的提醒</string>
+    <string name="work_done">最近完成</string>
+    <string name="work_threads">幹事對話</string>
+    <string name="work_new_task_hint">交給幹事做點什麼…</string>
+    <string name="work_reply_hint">接著說…</string>
+    <string name="work_recent_rounds">最近幾輪</string>
+    <string name="work_thread_untitled">新的幹事對話</string>
+    <string name="work_thread_empty">還沒有訊息，在下面說一句。</string>
+    <string name="work_thread_sending">正在傳送…</string>
+    <string name="work_send_failed">沒能發出去：%1$s</string>
+    <string name="work_empty_active">沒有在辦的事</string>
+    <string name="work_empty_queued">沒有排隊中的事</string>
+    <string name="work_empty_reminders">沒有即將到來的提醒</string>
+    <string name="work_empty_done">還沒有完成的事</string>
+    <string name="work_empty_threads">還沒有幹事對話</string>
+    <string name="work_state_idle">沒有在辦的任務</string>
+    <string name="work_state_done">已完成</string>
+    <string name="work_state_failed">沒辦成</string>
+    <string name="work_state_cancelled">已停止</string>
+    <string name="work_state_waiting">等你處理</string>
+    <string name="work_state_paused">已暫停</string>
+
+    <!-- 幹事區入口。 -->
+    <string name="work_open_plans">提醒與計畫</string>
+    <string name="work_open_calendar">日曆</string>
+    <string name="work_ask_mika">問 Mika</string>
+    <string name="work_ask_generic">我想問一下：</string>
+    <string name="work_ask_about">關於「%1$s」</string>
+    <string name="work_ask_today">今天有什麼安排？</string>
+    <string name="work_ask_month">這個月有什麼安排？</string>
+
+    <!-- 交給幹事確認面板。 -->
+    <string name="work_handover_title">交給幹事</string>
+    <string name="work_handover_intro">幹事會在「幹事」區處理，對話裡不寫進度。</string>
+    <string name="work_handover_original">原話</string>
+    <string name="work_handover_only_attachments">只有附件，沒有文字</string>
+    <plurals name="work_handover_attachments">
+        <item quantity="other">共 %1$d 個附件</item>
+    </plurals>
+    <string name="work_handover_note">補一句說明（可選）</string>
+    <string name="work_handover_target">交給哪個幹事對話</string>
+    <string name="work_handover_target_new">新建幹事對話</string>
+    <string name="work_handover_reminder_note">只排提醒，現在不開工</string>
+    <string name="work_handover_confirm">交給幹事</string>
+    <string name="work_handover_busy">正在交給幹事…</string>
+    <string name="work_handover_error">沒能交給幹事：%1$s</string>
+    <string name="work_handover_duplicate">這件事已經交給幹事了</string>
+    <string name="work_reminder_scheduled">已設為提醒</string>
+
+    <!-- 唯讀日曆頁。 -->
+    <string name="work_calendar_prev">上個月</string>
+    <string name="work_calendar_next">下個月</string>
+    <string name="work_calendar_empty">這個月沒有行程</string>
+    <string name="work_calendar_truncated">只顯示前 %1$d 件事</string>
+    <string name="work_privacy_soon">隱私對話即將開放</string>
+</resources>

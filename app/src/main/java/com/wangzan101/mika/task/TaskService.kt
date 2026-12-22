@@ -164,8 +164,11 @@ class TaskService : Service() {
         // 通知按钮带着任务编号,只作用于那个任务(它已结束就不起作用);应用内的按钮作用于显示中的任务
         val run = if (intent?.hasExtra(EXTRA_RUN) == true) intent.getStringExtra(EXTRA_RUN)?.let(center::byKey) else taskState.shownRun
         when (intent?.action) {
-            ACTION_START -> begin(intent.getStringExtra(EXTRA_GOAL).orEmpty(), intent.getStringExtra(EXTRA_CONVERSATION),
-                messageId = intent.getStringExtra(EXTRA_MESSAGE_ID), brief = intent.getStringExtra(EXTRA_BRIEF))
+            // 防御性拒绝:隐私对话编号和读不懂的区标记不收,旧数据(缺 .zone)照旧按对话区
+            ACTION_START -> if (startAllowed(this, intent.getStringExtra(EXTRA_CONVERSATION))) {
+                begin(intent.getStringExtra(EXTRA_GOAL).orEmpty(), intent.getStringExtra(EXTRA_CONVERSATION),
+                    messageId = intent.getStringExtra(EXTRA_MESSAGE_ID), brief = intent.getStringExtra(EXTRA_BRIEF))
+            }
             ACTION_ENQUEUE_FOLLOWUP -> {
                 val thread = intent.getStringExtra(EXTRA_CONVERSATION)
                 val text = intent.getStringExtra(EXTRA_GOAL).orEmpty()
@@ -312,7 +315,11 @@ class TaskService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        /** 打开 Mika;给了 [threadId] 时直接到那个对话。通知和悬浮胶囊共用。 */
+        /**
+         * 打开 Mika;给了 [threadId] 时直接到那个线程。通知和悬浮胶囊共用。
+         * 区不在 intent 里重复写:MainActivity 收到后查 `ConversationStore.zone(threadId)`——
+         * work 线程落干事区对应线程,chat 或缺省落对话区;隐私编号不接受。
+         */
         internal fun openAppIntent(context: Context, threadId: String? = null): Intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .apply { if (threadId != null) setIdentifier(threadId).putExtra(MainActivity.EXTRA_OPEN_CONVERSATION, threadId) }
@@ -450,8 +457,22 @@ class TaskService : Service() {
          * 进来的字去掉小应用页面值的标记(粘贴、分享、语音、前台转来的字碰巧带着这两个看不见的字符,不能被当成页面填进来的值);
          * 只有小应用页面派的活([startFromPage])带着标记进来。
          */
-        fun start(context: Context, goal: String, conversationId: String? = null, messageId: String? = null, brief: String? = null) =
+        fun start(context: Context, goal: String, conversationId: String? = null, messageId: String? = null, brief: String? = null) {
+            // 防御性拒绝:隐私对话(pv_)和区标记读不懂的会话不启动;旧数据缺省是对话区,照旧放行
+            if (!startAllowed(context, conversationId)) return
             send(context, startExtras(goal, conversationId, messageId, brief))
+        }
+
+        /**
+         * 这个会话能不能起任务:隐私对话编号(不进入 ConversationStore,P4 的 `pv_` 前缀)和读不懂的区标记一律拒绝;
+         * null、对话区、干事区放行(旧对话没有 `.zone`,按对话区算)。只是防御,不改变现有任何调用方。
+         */
+        internal fun startAllowed(context: Context, conversationId: String?): Boolean {
+            if (conversationId == null) return true
+            if (conversationId.startsWith("pv_")) return false
+            val zone = runCatching { com.wangzan101.mika.chat.ConversationStore.shared(context).zone(conversationId) }.getOrNull()
+            return zone == null || zone == com.wangzan101.mika.ui.zone.CONVERSATION_ZONE_CHAT || zone == com.wangzan101.mika.ui.zone.CONVERSATION_ZONE_WORK
+        }
 
         /** 小应用页面派的活(ask_mika):目标里页面填进来的值带着 [PageValues.mark] 的标记,原样交给任务,交给模型时包成数据。 */
         fun startFromPage(context: Context, goal: String, conversationId: String) =

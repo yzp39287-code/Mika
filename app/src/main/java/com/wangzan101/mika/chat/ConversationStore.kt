@@ -11,6 +11,8 @@ import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.workspace.AtomicFiles
 import com.wangzan101.mika.settings.ModelChoice
 import com.wangzan101.mika.settings.PersonaStore
+import com.wangzan101.mika.ui.zone.CONVERSATION_ZONE_CHAT
+import com.wangzan101.mika.ui.zone.CONVERSATION_ZONE_WORK
 import com.wangzan101.mika.core.agent.GeneratedAudio
 import com.wangzan101.mika.core.agent.GeneratedPhoto
 import com.wangzan101.mika.core.learn.memory.MemoryNote
@@ -169,16 +171,20 @@ class ConversationStore private constructor(
      * [ConversationSummary.pinnedAt] 是置顶的时间;[ConversationSummary.page] 是从哪一页开始的;
      * [ConversationSummary.branchOf] 是从哪个对话的第几轮分出来的;[ConversationSummary.archivedAt] 是归档的时间;
      * [ConversationSummary.restoredAt] 是最近一次手动取消归档的时间(自动归档据此给一段宽限)。
-     * 没有内容的对话不列;归档的对话默认不列,见 [includeArchived]。
+     * 没有内容的对话不列;归档的对话默认不列,见 [includeArchived]。全局列表只列对话区(旧数据没有区标记按对话区算)。
      */
     fun list(includeArchived: Boolean = false): List<ConversationSummary> =
         listPage(0, Int.MAX_VALUE, includeArchived = includeArchived)
 
+    /** 按区列对话(最近改过的在前):Work 区取线程用;旧数据缺区标记按对话区算。 */
+    fun listByZone(zone: String): List<ConversationSummary> =
+        listPage(0, Int.MAX_VALUE, zone = zone)
+
     /**
      * 侧栏搜索用的正文索引:标题由调用方连同 [ConversationSummary] 一起传进来,正文按对话文件的修改时间缓存。
-     * 读文件不占本类的锁,不挡正在收尾的任务补写。
+     * 读文件不占本类的锁,不挡正在收尾的任务补写。全局搜索只搜对话区线程。
      */
-    val search: ConversationSearch = ConversationSearch(::file) { read(it)?.map { record -> record.first } }
+    val search: ConversationSearch = ConversationSearch(::file, { read(it)?.map { record -> record.first } }, ::zone)
 
     /** 尚未保存首轮的活动对话排在前面，与磁盘上的对话共用一套分页。归档的对话默认不列。 */
     fun listPage(
@@ -186,15 +192,17 @@ class ConversationStore private constructor(
         limit: Int,
         pending: List<ConversationSummary> = emptyList(),
         includeArchived: Boolean = false,
+        zone: String = CONVERSATION_ZONE_CHAT,
     ): List<ConversationSummary> {
         ensureIndex()
         synchronized(this) {
             val idx = metas!!
             val unsaved = pending.asSequence()
+                .filter { p -> zoneOf(idx[safe(p.id)]) == zone }
                 .filter { p -> idx[safe(p.id)]?.let { withBody(safe(p.id), it) }?.first == null }
                 .filter { includeArchived || idx[safe(it.id)]?.archivedAt == null }
                 .filterNot { hiddenIn(idx, it.id) }
-            val saved = idx.entries.filter { it.value.saved }.map { it.key to it.value }
+            val saved = idx.entries.filter { it.value.saved && zoneOf(it.value) == zone }.map { it.key to it.value }
                 .sortedWith(compareByDescending<Pair<String, Meta>> { it.second.updatedAt }.thenBy { "${it.first}.json" })
                 .asSequence().mapNotNull { (id, stat) ->
                     // 正文摘要(首句)只在走到这一项时才读,读过记在表里;冷启动翻第一页只读这一页
@@ -239,6 +247,8 @@ class ConversationStore private constructor(
         val mainConfigId: String? = null,
         /** 第一句是经哪个 AI 说的([Turn.via]);读过正文才有。 */
         val firstVia: String? = null,
+        /** 区标记;null 表示没有 `.zone` 文件(旧数据)或值不可用,按对话区算。 */
+        val zone: String? = null,
     )
 
     /** 摘要表;null 表示还没加载。只在本类的锁内读写。 */
@@ -277,9 +287,11 @@ class ConversationStore private constructor(
         return base.copy(
             title = title(id), pinnedAt = pinnedAt(id), page = pageOrigin(id), branch = branchOrigin(id),
             archivedAt = archivedAt(id), restoredAt = restoredAt(id), projectId = projectId(id),
-            deskParent = deskParent(id), mainConfigId = mainConfigId(id),
+            deskParent = deskParent(id), mainConfigId = mainConfigId(id), zone = zoneRaw(id),
         )
     }
+
+    private fun zoneOf(m: Meta?): String = m?.zone ?: CONVERSATION_ZONE_CHAT
 
     /** 首次用到时在锁外全量扫一遍目录;不能在持锁时调用(否则扫描挡住写入)。 */
     private fun ensureIndex() {
@@ -320,6 +332,38 @@ class ConversationStore private constructor(
     @Synchronized
     fun title(conversationId: String): String? =
         runCatching { titleFile(conversationId).takeIf { it.isFile }?.readText()?.trim() }.getOrNull()?.takeIf(String::isNotEmpty)
+
+    /**
+     * 这个对话所属的区(见 [CONVERSATION_ZONE_CHAT]/[CONVERSATION_ZONE_WORK]):写在 `<id>.zone` 里;
+     * 旧数据没有标记、或值读不懂时按对话区算。删掉的对话不改动。
+     */
+    @Synchronized
+    fun zone(conversationId: String): String = zoneRaw(conversationId) ?: CONVERSATION_ZONE_CHAT
+
+    /** 记下这个对话属于哪个区([zone] 为合法区名);只在 chat/work 之间选,写进去了返回 true。删掉的对话不动。 */
+    @Synchronized
+    fun setZone(conversationId: String, zone: String): Boolean {
+        val value = zone.trim()
+        if (value != CONVERSATION_ZONE_CHAT && value != CONVERSATION_ZONE_WORK) return false
+        if (safe(conversationId) in deleted) return false
+        if (zoneRaw(conversationId) == value) return true
+        dir.mkdirs()
+        val ok = runCatching {
+            AtomicFiles.write(zoneFile(conversationId), value, durable = false, move = AtomicFiles.Move.AtomicThenRename,
+                fallback = AtomicFiles.Fallback.WriteDirect)
+        }.isSuccess
+        touch(conversationId) { it.copy(zone = zoneRaw(conversationId)) }
+        if (ok) _changes.tryEmit(conversationId)
+        return ok
+    }
+
+    /** 盘上记的区;没有文件或值不可用时为 null(按对话区算)。 */
+    private fun zoneRaw(conversationId: String): String? =
+        runCatching {
+            zoneFile(conversationId).takeIf { it.isFile }?.readText()?.trim()?.takeIf {
+                it == CONVERSATION_ZONE_CHAT || it == CONVERSATION_ZONE_WORK
+            }
+        }.getOrNull()
 
     /**
      * 删掉过的对话。删之后才到的「补写」(后台起好的标题、任务收尾后补的结局和交代)不再把它写回来;
@@ -380,7 +424,8 @@ class ConversationStore private constructor(
             pageFile(conversationId).name, branchFile(conversationId).name, branchFile(conversationId).name + ".tmp", archiveFile(conversationId).name,
             restoreFile(conversationId).name, personaFile(conversationId).name, personaFile(conversationId).name + ".tmp",
             projectFile(conversationId).name, projectFile(conversationId).name + ".tmp", deskParentFile(conversationId).name,
-            settingsFile(conversationId).name, settingsFile(conversationId).name + ".tmp")
+            settingsFile(conversationId).name, settingsFile(conversationId).name + ".tmp",
+            zoneFile(conversationId).name, zoneFile(conversationId).name + ".tmp")
         val files = dir.listFiles { f -> f.name == main || f.name.startsWith("$main.") || f.name in metadata }
             ?: if (Files.notExists(dir.toPath())) emptyArray() else throw IOException("Cannot list conversation files")
         // Leave the history in place if any of its companion files cannot be removed.
@@ -1149,6 +1194,7 @@ class ConversationStore private constructor(
     private fun projectFile(id: String) = File(dir, "${safe(id)}.project")
     private fun deskParentFile(id: String) = File(dir, "${safe(id)}$DESK_PARENT_SUFFIX")
     private fun settingsFile(id: String) = File(dir, "${safe(id)}$SETTINGS_SUFFIX")
+    private fun zoneFile(id: String) = File(dir, "${safe(id)}.zone")
 
     /** 用户此刻在哪个对话,见 [CurrentChat];不是 `.json`,不进 [list]。 */
     private fun currentFile() = File(dir, "current")

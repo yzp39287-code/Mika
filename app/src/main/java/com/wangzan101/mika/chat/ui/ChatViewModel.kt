@@ -184,6 +184,15 @@ class ChatViewModel(
     internal val mainModels: MainModelCatalog? = null,
     /** 聊天走前台:打的字交给这条会话的前台,派出的任务挂成卡片;没给时(只在测试里)照旧直接开任务。 */
     desk: DeskChatDeps? = null,
+    /**
+     * 对话区纯聊天模式:不接前台、不派单、不跟任务卡/画中画数据流;发送只交给 [chatBrain]。
+     * 生产由 ChatAssembly 打开;旧行为测试和兼容路径默认关闭。
+     */
+    internal val pureChat: Boolean = false,
+    /** 纯聊天 brain(由 ChatAssembly 注入,每轮新造);没配模型时为 null,发送时拦下并引导去模型设置。 */
+    internal val chatBrain: (conversationId: String, mainOverride: ModelChoice?) -> com.wangzan101.mika.core.frontdesk.DeskBrain? = { _, _ -> null },
+    /** 纯聊天首轮起标题;不派单、不跨区。默认不做。 */
+    internal val chatTitle: suspend (conversationId: String, first: String) -> Unit = { _, _ -> },
 ) {
     internal val session = ChatSession(this)
     internal val live = ChatLiveFollow(this, session)
@@ -193,11 +202,12 @@ class ChatViewModel(
     internal val drafting = ChatDraftOps(this, session)
     internal val sending = ChatSendOps(this, session)
     internal val noting = ChatNoteOps(this, session)
-    internal val desking: ChatDesk? = desk?.let { ChatDesk(this, session, it) }
+    internal val desking: ChatDesk? = if (pureChat) null else desk?.let { ChatDesk(this, session, it) }
     internal val pendingReplyTitles: StateFlow<Map<String, String>> = desking?.pendingTitles ?: MutableStateFlow(emptyMap())
 
-    /** 接这条会话的前台;没接前台、或这是前台派出的子任务的对话时为 null(照旧直接对任务说,见 [ChatDesk.handles])。 */
-    internal fun deskFor(conversationId: String?): ChatDesk? = desking?.takeIf { it.handles(conversationId) }
+    /** 接这条会话的前台;没接前台、纯聊天区、或这是前台派出的子任务的对话时为 null。 */
+    internal fun deskFor(conversationId: String?): ChatDesk? =
+        if (pureChat) null else desking?.takeIf { it.handles(conversationId) }
     private var autoReadKey by session::autoReadKey
     private val _ui = session._ui
     private val _jump = session._jump
@@ -364,26 +374,32 @@ class ChatViewModel(
      * 有任务在跑或排队的、给用户看的对话 → 在它名下跑的任务所在的对话。前台派出去的子对话算在它所属的那条聊天名下,
      * 子对话本身不出现在侧栏和顶部提示里(见 [ConversationStore.shownConversation])。
      */
-    val runningByShown: StateFlow<Map<String, List<String>>> = activeConversations.map { active ->
-        active.groupBy(store::shownConversation)
-    }.stateIn(scope, SharingStarted.Eagerly, emptyMap())
+    val runningByShown: StateFlow<Map<String, List<String>>> =
+        if (pureChat) MutableStateFlow<Map<String, List<String>>>(emptyMap())
+        else activeConversations.map { active -> active.groupBy(store::shownConversation) }
+            .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
-    /** 屏上这个对话以外、有任务在跑或排队的对话(顶部「另 n 个任务进行中」)。 */
-    val otherRunning: StateFlow<List<String>> = combine(runningByShown, _ui.map { it.conversationId }.distinctUntilChanged()) { byShown, current ->
-        byShown.keys.filter { it != current }
-    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    /** 屏上这个对话以外、有任务在跑或排队的对话(顶部「另 n 个任务进行中」);纯聊天区不展示任何任务。 */
+    val otherRunning: StateFlow<List<String>> =
+        if (pureChat) MutableStateFlow<List<String>>(emptyList())
+        else combine(runningByShown, _ui.map { it.conversationId }.distinctUntilChanged()) { byShown, current ->
+            byShown.keys.filter { it != current }
+        }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     init {
-        scope.launch { shownTask.collect { t -> if (t != null) live.onShown(t.first, t.second) } }
-        // 排队条:只显示当前对话、明确排队、还没被服务取走的项;fallback 由穿插话那行 SteerState.Next 表示。
-        // 和整个 ChatUi 组合(不只是 conversationId):换对话/重建 ChatUi 时即使编号没变,也要把队列补回去。
-        scope.launch {
-            combine(followUps, _ui) { list, ui ->
-                val id = ui.conversationId
-                if (id == null) emptyList() else list.filter {
-                    it.conversationId == id && !it.claimed && it.source == QueuedSource.Explicit
-                }
-            }.collect { queued -> _ui.update { if (it.queued == queued) it else it.copy(queued = queued) } }
+        // 纯聊天区不接任何任务数据流:Work 区的运行、画中画、接管、排队、任务汇报都不进对话区。
+        if (!pureChat) {
+            scope.launch { shownTask.collect { t -> if (t != null) live.onShown(t.first, t.second) } }
+            // 排队条:只显示当前对话、明确排队、还没被服务取走的项;fallback 由穿插话那行 SteerState.Next 表示。
+            // 和整个 ChatUi 组合(不只是 conversationId):换对话/重建 ChatUi 时即使编号没变,也要把队列补回去。
+            scope.launch {
+                combine(followUps, _ui) { list, ui ->
+                    val id = ui.conversationId
+                    if (id == null) emptyList() else list.filter {
+                        it.conversationId == id && !it.claimed && it.source == QueuedSource.Explicit
+                    }
+                }.collect { queued -> _ui.update { if (it.queued == queued) it else it.copy(queued = queued) } }
+            }
         }
         // 不论是谁存进屏上这个对话的(悬浮胶囊、定时任务、这里),都按存下的那份补上
         scope.launch {
@@ -400,26 +416,28 @@ class ChatViewModel(
                 if (id in _deleted.value && id !in deleting && store.turns(id).isNotEmpty()) _deleted.update { it - id }
             }
         }
-        // 并行时只收屏上这个对话的任务的接管进度
-        scope.launch {
-            takeoverStage.collect { s -> if (session.ownTask()) _ui.update { it.copy(takeoverStage = s) } }
-        }
-        // 只认任务进行中新列出的标准:订阅时的旧值可能是上一个任务的
-        // 有没有屏和状态一样是每个任务各自的:并行时只收屏上这个对话的任务的
-        scope.launch { screenOpen.collect { if (it && session.ownTask()) live.onScreenOpened() } }
         scope.launch { sandboxReady.collect { r -> _ui.update { it.copy(attachEnabled = r) } } }
-        scope.launch { sharedFiles.collect { if (session.ownTask()) live.onSharedFiles(it) } }
         scope.launch { autoRead.collect { if (!it) autoReadKey = null } }
-        scope.launch { generatedAudios.collect { if (session.ownTask()) live.onAudios(it) } }
-        scope.launch { generatedPhotos.collect { if (session.ownTask()) live.onPhotos(it) } }
-        scope.launch { generatedVideos.collect { if (session.ownTask()) live.onVideos(it) } }
-        scope.launch { generatedMiniApps.collect { if (session.ownTask()) live.onMiniApps(it) } }
-        scope.launch { runNotes.collect { notes -> _ui.update { ui -> ui.copy(exchanges = ui.exchanges.map { session.withNotes(it, notes) }) } } }
-        scope.launch { activities.collect { if (session.ownTask()) live.onActivities(it) } }
-        scope.launch { steers.collect { if (session.ownTask()) live.onSteers(it) } }
-        // 任务登记进任务列表(原话可以取了)可能晚于它的第一个状态:那时接上的那一问一答补上原话
-        scope.launch { activeConversations.collect { live.fillGoal() } }
-        scope.launch { summarizing.collect { set -> _ui.update { ui -> ui.copy(exchanges = ui.exchanges.map { session.withSummarizing(it, set) }) } } }
+        if (!pureChat) {
+            // 并行时只收屏上这个对话的任务的接管进度
+            scope.launch {
+                takeoverStage.collect { s -> if (session.ownTask()) _ui.update { it.copy(takeoverStage = s) } }
+            }
+            // 只认任务进行中新列出的标准:订阅时的旧值可能是上一个任务的
+            // 有没有屏和状态一样是每个任务各自的:并行时只收屏上这个对话的任务的
+            scope.launch { screenOpen.collect { if (it && session.ownTask()) live.onScreenOpened() } }
+            scope.launch { sharedFiles.collect { if (session.ownTask()) live.onSharedFiles(it) } }
+            scope.launch { generatedAudios.collect { if (session.ownTask()) live.onAudios(it) } }
+            scope.launch { generatedPhotos.collect { if (session.ownTask()) live.onPhotos(it) } }
+            scope.launch { generatedVideos.collect { if (session.ownTask()) live.onVideos(it) } }
+            scope.launch { generatedMiniApps.collect { if (session.ownTask()) live.onMiniApps(it) } }
+            scope.launch { runNotes.collect { notes -> _ui.update { ui -> ui.copy(exchanges = ui.exchanges.map { session.withNotes(it, notes) }) } } }
+            scope.launch { activities.collect { if (session.ownTask()) live.onActivities(it) } }
+            scope.launch { steers.collect { if (session.ownTask()) live.onSteers(it) } }
+            // 任务登记进任务列表(原话可以取了)可能晚于它的第一个状态:那时接上的那一问一答补上原话
+            scope.launch { activeConversations.collect { live.fillGoal() } }
+            scope.launch { summarizing.collect { set -> _ui.update { ui -> ui.copy(exchanges = ui.exchanges.map { session.withSummarizing(it, set) }) } } }
+        }
         mainModels?.let { catalog -> scope.launch { catalog.changes.collect { refreshMainModel() } } }
         // 分享附件有私有副本,可以恢复;只把当前对话那份放到输入框,其余留在各自草稿里。
         sharedDrafts?.readAll()?.forEach { draft ->
@@ -449,7 +467,15 @@ class ChatViewModel(
     fun busy() = session.busy()
 
     // ChatLiveFollow
-    fun refresh() = live.refresh()
+    fun refresh() {
+        if (!pureChat) {
+            live.refresh()
+            return
+        }
+        // 纯聊天区只重读存下的对话,不接任何任务。
+        val id = _ui.value.conversationId ?: return
+        live.syncSaved(id)
+    }
 
     // ChatConversationOps
     fun switchTo(conversationId: String) = chats.switchTo(conversationId)
@@ -565,8 +591,12 @@ class ChatViewModel(
     /** 前台派出的一件在问问题,用户在问题卡上点了 [words]。 */
     fun answerDeskTask(taskId: String, words: String) { desking?.answer(taskId, words) }
 
-    /** 输入框的停止键:这条会话里在干的全停下——直接跑的任务、前台没回完的话、前台派出去的每一件。 */
+    /** 输入框的停止键:纯聊天区只停下对话区正在回的话;非纯聊天沿用旧的前台/任务停止。 */
     fun stopAll() {
+        if (pureChat) {
+            sending.stopChat()
+            return
+        }
         if (ui.value.composer == ComposerMode.Busy) cancel()
         desking?.stopAll()
     }

@@ -319,4 +319,12 @@
     <string name="chat_source_via">经 %1$s</string>
     <string name="chat_source_channel">渠道发来</string>
     <string name="chat_source_trigger">定时任务</string>
+    <string name="chat_handover_action">交给干事</string>
+    <string name="chat_privacy_chat">隐私对话</string>
+    <string name="work_handover_empty">没有可交给干事的内容</string>
+    <string name="work_handover_no_thread">找不到干事线程</string>
+    <string name="work_handover_wrong_zone">这条对话不能直接当干事线程使用</string>
+    <string name="work_handover_failed">未知错误</string>
+    <string name="work_handover_reminder_needs_text">设为提醒需要填写内容</string>
+    <string name="work_attachments_not_ready">附件没能准备好</string>
 </resources>

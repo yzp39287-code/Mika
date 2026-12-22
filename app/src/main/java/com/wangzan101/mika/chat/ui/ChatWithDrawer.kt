@@ -112,6 +112,8 @@ fun ChatWithDrawer(
     operationRun: (String) -> com.wangzan101.mika.task.TaskRun? = { null },
     chatActive: Boolean = true,
     onRegularChat: () -> Unit = {},
+    /** 宽屏侧栏顶部的区切换(对话 / 干事);由 MainActivity 传入,窄屏抽屉没有。 */
+    zoneBar: (@Composable () -> Unit)? = null,
     /** 外部跳回对话页时变化:若之前因返回键留在展开的侧栏,当场收起侧栏。 */
     resetKey: Int = 0,
     content: @Composable (openDrawer: () -> Unit) -> Unit,
@@ -445,6 +447,7 @@ fun ChatWithDrawer(
                     containerColor = Color.Transparent,
                     permanent = permanent,
                     open = open,
+                    zoneBar = zoneBar,
                     onShowScreen = if (screenAvailable) ({ preferConversations = false; vm.expandPip() }) else null,
                     onPlans = { leave(onPlans) },
                     onMiniApps = { leave(onMiniApps) },
