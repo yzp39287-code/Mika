@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 主动定时提醒:频道、通知动作、标题(Plans/提醒通知/测试提醒用)。 -->
+    <string name="reminder_channel_name">Mika reminders</string>
+    <string name="reminder_channel_desc">Scheduled reminders and today’s agenda</string>
+    <string name="reminder_action_open">Open</string>
+    <string name="reminder_action_snooze">Snooze 15 min</string>
+    <string name="reminder_action_done">Done</string>
+    <string name="reminder_public_title">Mika reminder</string>
+    <string name="reminder_title">Mika reminder</string>
+    <string name="reminder_title_today">Today’s agenda</string>
+    <string name="reminder_title_test">Test reminder (in 1 minute)</string>
+    <string name="reminder_test_body">Test reminder: in 1 minute</string>
+
+    <!-- 提醒就绪度/OEM 引导:手动机型检查步骤(只读说明,附带系统标准设置页入口)。 -->
+    <string name="reminder_oem_app_details_title">App info</string>
+    <string name="reminder_oem_app_details_body">Open Mika’s app info. Make sure notifications and background activity are allowed.</string>
+    <string name="reminder_oem_battery_title">Battery optimization</string>
+    <string name="reminder_oem_battery_body">In battery optimization, set Mika to Unrestricted (Not optimized) so reminders aren’t postponed with the screen off.</string>
+    <string name="reminder_oem_autostart_oplus_title">Allow background activity</string>
+    <string name="reminder_oem_autostart_oplus_body">In ColorOS: allow auto-launch for Mika and background activity in battery settings, then lock Mika in the recent tasks screen. Menu names vary by version.</string>
+    <string name="reminder_oem_autostart_vivo_title">Background power management</string>
+    <string name="reminder_oem_autostart_vivo_body">On OriginOS: allow auto-start and background power use for Mika in i Manager and battery settings, then lock Mika in recent tasks. Menu names vary by version.</string>
+    <string name="reminder_oem_channel_title">Reminder notifications</string>
+    <string name="reminder_oem_channel_body">Open Mika’s reminder notification channel and make sure it’s on and set to pop up (high importance).</string>
+    <string name="reminder_oem_exact_alarm_title">Alarms &amp; reminders</string>
+    <string name="reminder_oem_exact_alarm_body">Allow Mika to set alarms and reminders so scheduled reminders fire on time.</string>
+</resources>

@@ -50,6 +50,8 @@ import com.wangzan101.mika.core.trigger.ConditionNotify
 import com.wangzan101.mika.core.trigger.PlanDraft
 import com.wangzan101.mika.core.trigger.PlanExecutionWindow
 import com.wangzan101.mika.core.trigger.PlanRepeat
+import com.wangzan101.mika.core.trigger.ReminderContext
+import com.wangzan101.mika.core.trigger.ReminderLaunch
 import com.wangzan101.mika.core.trigger.formatPlanClock
 import com.wangzan101.mika.core.trigger.PlanValidationException
 import com.wangzan101.mika.core.trigger.TriggerDefinition
@@ -230,6 +232,10 @@ fun PlanEditorDialog(
                                     reminder = isReminder,
                                     condition = if (isReminder) "" else draft.condition,
                                     cooldownMinutes = if (isReminder) "" else draft.cooldownMinutes,
+                                    // 切回任务计划时清掉提醒专用选项;提醒模式保留当前选择
+                                    reminderContext = if (isReminder) draft.reminderContext else ReminderContext.None,
+                                    reminderLaunch = if (isReminder) draft.reminderLaunch else ReminderLaunch.OpenPlan,
+                                    reminderLinkGoal = if (isReminder) draft.reminderLinkGoal else "",
                                 )
                                 if (isReminder) conditionExpanded = false
                             },
@@ -247,6 +253,65 @@ fun PlanEditorDialog(
                                     minLines = 2,
                                     maxLines = 5,
                                 )
+                            }
+                        }
+
+                        // 提醒才有的选项:附上今日日程、点「去做」时的行为;任务模式不显示(条件/运行时段也照旧隐藏)
+                        if (draft.reminder) {
+                            GroupLabel(tr(R.string.plans_reminder_section))
+                            GroupCard {
+                                ListRow(
+                                    icon = MikaIcons.Calendar,
+                                    title = tr(R.string.plans_reminder_context_title),
+                                    subtitle = tr(R.string.plans_reminder_context_sub),
+                                    first = true,
+                                    onClick = {
+                                        draft = draft.copy(
+                                            reminderContext = if (draft.reminderContext == ReminderContext.TodayAgenda) {
+                                                ReminderContext.None
+                                            } else ReminderContext.TodayAgenda,
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("plan-editor-reminder-context-row"),
+                                ) {
+                                    MikaSwitch(
+                                        checked = draft.reminderContext == ReminderContext.TodayAgenda,
+                                        onCheckedChange = { on ->
+                                            draft = draft.copy(
+                                                reminderContext = if (on) ReminderContext.TodayAgenda else ReminderContext.None,
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("plan-editor-reminder-context"),
+                                    )
+                                }
+                                Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
+                                    Text(tr(R.string.plans_reminder_launch_title), style = MikaType.Caption, color = MikaTheme.colors.ink3)
+                                    Spacer(Modifier.height(6.dp))
+                                    SegmentedControl(
+                                        listOf(tr(R.string.plans_reminder_launch_open), tr(R.string.plans_reminder_launch_run)),
+                                        if (draft.reminderLaunch == ReminderLaunch.RunLinkedTask) 1 else 0,
+                                        onSelect = { selected ->
+                                            draft = draft.copy(
+                                                reminderLaunch = if (selected == 1) ReminderLaunch.RunLinkedTask else ReminderLaunch.OpenPlan,
+                                            )
+                                        },
+                                        tags = listOf("plan-editor-reminder-launch-open", "plan-editor-reminder-launch-run"),
+                                    )
+                                    if (draft.reminderLaunch == ReminderLaunch.RunLinkedTask) {
+                                        Spacer(Modifier.height(10.dp))
+                                        MikaTextField(
+                                            value = draft.reminderLinkGoal,
+                                            onValueChange = { draft = draft.copy(reminderLinkGoal = it.take(4_000)) },
+                                            modifier = Modifier.fillMaxWidth().testTag("plan-editor-reminder-link-goal").keepsKeyboard(),
+                                            label = { Text(tr(R.string.plans_reminder_link_goal)) },
+                                            placeholder = { Text(tr(R.string.plans_reminder_link_goal_hint)) },
+                                            minLines = 2,
+                                            maxLines = 5,
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(tr(R.string.plans_reminder_link_foot), style = MikaType.Caption, color = MikaTheme.colors.ink3)
+                                    }
+                                }
                             }
                         }
 

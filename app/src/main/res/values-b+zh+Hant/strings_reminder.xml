@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 主動定時提醒:頻道、通知動作、標題(Plans/提醒通知/測試提醒用)。 -->
+    <string name="reminder_channel_name">Mika 提醒</string>
+    <string name="reminder_channel_desc">定時提醒和今日安排</string>
+    <string name="reminder_action_open">去做</string>
+    <string name="reminder_action_snooze">延後 15 分鐘</string>
+    <string name="reminder_action_done">已完成</string>
+    <string name="reminder_public_title">Mika 提醒</string>
+    <string name="reminder_title">Mika 提醒</string>
+    <string name="reminder_title_today">今天的安排</string>
+    <string name="reminder_title_test">測試提醒（1 分鐘後）</string>
+    <string name="reminder_test_body">測試提醒：1 分鐘後</string>
+
+    <!-- 提醒就緒度/OEM 引導:手動機型檢查步驟(唯讀說明,附帶系統標準設定頁入口)。 -->
+    <string name="reminder_oem_app_details_title">應用詳情</string>
+    <string name="reminder_oem_app_details_body">開啟 Mika 的應用詳情，確認已允許通知和背景活動。</string>
+    <string name="reminder_oem_battery_title">電池最佳化</string>
+    <string name="reminder_oem_battery_body">在電池最佳化裡把 Mika 設為「不受限制 / 不最佳化」，螢幕關閉時才不會把提醒往後拖。</string>
+    <string name="reminder_oem_autostart_oplus_title">允許背景執行</string>
+    <string name="reminder_oem_autostart_oplus_body">ColorOS 上：在應用程式管理裡允許 Mika 自動啟動，在電池設定裡允許背景活動，並在最近使用的工作裡鎖定 Mika。不同版本選單名稱可能略有不同。</string>
+    <string name="reminder_oem_autostart_vivo_title">背景耗電管理</string>
+    <string name="reminder_oem_autostart_vivo_body">OriginOS 上：在 i 管家和電池設定裡允許 Mika 自動啟動、允許背景高耗電，並在最近使用的工作裡鎖定 Mika。不同版本選單名稱可能略有不同。</string>
+    <string name="reminder_oem_channel_title">提醒通知</string>
+    <string name="reminder_oem_channel_body">開啟 Mika 的提醒通知頻道，確認已開啟並設為「彈出 / 高重要度」。</string>
+    <string name="reminder_oem_exact_alarm_title">鬧鐘和提醒</string>
+    <string name="reminder_oem_exact_alarm_body">允許 Mika 設定鬧鐘和提醒，定時提醒才能準時觸發。</string>
+</resources>

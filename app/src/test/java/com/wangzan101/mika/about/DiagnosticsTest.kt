@@ -101,6 +101,25 @@ class DiagnosticsTest {
         assertTrue(t.contains("update available: 0.1.8"))
     }
 
+    /** 定时提醒一段只在采集层给到时才出现(旧调用处不受影响),按只读状态行原样列出,段内不含正文。 */
+    @Test
+    fun scheduledRemindersSectionAppearsOnlyWhenCollected() {
+        assertFalse(Diagnostics.render(snapshot()).contains("[Scheduled reminders]"))
+        val reminders = listOf(
+            "overall: degraded",
+            "exact alarm: denied",
+            "pending triggers: 2, next: none",
+            "last test result: notified",
+        )
+        val t = Diagnostics.render(snapshot().copy(reminders = reminders))
+        val sections = t.lines().filter { it.startsWith("[") }
+        assertEquals(
+            listOf("[App]", "[Device]", "[Phone control]", "[Recovery]", "[Models]", "[Scheduled reminders]", "[Recent runs]", "[Crashes]", "[Recent warnings]", "[Update]"),
+            sections,
+        )
+        assertTrue(t, t.contains("[Scheduled reminders]\noverall: degraded\nexact alarm: denied\npending triggers: 2, next: none\nlast test result: notified"))
+    }
+
     /** 语音转文字一段:选择、自带识别的情况、手机上登记的识别服务(组件名、开不开放、要的权限);在模型之后。 */
     @Test
     fun speechSectionListsRecognitionServices() {

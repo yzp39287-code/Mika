@@ -626,7 +626,24 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <!-- 提醒排期恢复:只做 rearm / 时区重算,不启动任何前台服务,与手机能力栈的 BootRestoreReceiver 分开。
+             系统受保护广播按需导出,其余应用发不进来。 -->
+        <receiver
+            android:name=".task.ScheduleRestoreReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".task.TriggerAlarmReceiver" android:exported="false" />
+        <!-- 提醒通知上的「推迟 15 分钟」「已完成」按钮:只由本应用的 PendingIntent 显式调起,不导出、无 intent-filter。 -->
+        <receiver
+            android:name=".task.reminder.ReminderActionReceiver"
+            android:exported="false" />
 
         <receiver android:name=".teach.TeachReceiver" android:exported="false" />
     </application>

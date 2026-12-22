@@ -31,4 +31,16 @@ class SystemPermissionsTest {
         assertEquals("perm_calendar", SystemPermission.Calendar.focusKey)
         assertEquals(listOf(android.Manifest.permission.READ_CALENDAR), SystemPermissions.CALENDAR)
     }
+
+    /** 提醒频道被关掉/调低到不弹出/所在分组被屏蔽都要算「要处理」;还没建频道(首次发提醒才建)或高重要度不算。 */
+    @Test
+    fun reminderChannelLoweredCountsAsNeedingAttention() {
+        assertFalse(SystemPermissions.reminderChannelNeedsAttention(null, groupBlocked = false))
+        assertFalse(SystemPermissions.reminderChannelNeedsAttention(android.app.NotificationManager.IMPORTANCE_HIGH, groupBlocked = false))
+        // 被关、被调低到不弹出(< HIGH)、分组被屏蔽
+        assertTrue(SystemPermissions.reminderChannelNeedsAttention(android.app.NotificationManager.IMPORTANCE_NONE, groupBlocked = false))
+        assertTrue(SystemPermissions.reminderChannelNeedsAttention(android.app.NotificationManager.IMPORTANCE_DEFAULT, groupBlocked = false))
+        assertTrue(SystemPermissions.reminderChannelNeedsAttention(android.app.NotificationManager.IMPORTANCE_LOW, groupBlocked = false))
+        assertTrue(SystemPermissions.reminderChannelNeedsAttention(android.app.NotificationManager.IMPORTANCE_HIGH, groupBlocked = true))
+    }
 }

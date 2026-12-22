@@ -791,6 +791,106 @@ class BackupEngineTest {
         assertEquals("attachment", File(dstFiles, "library-attachments/keep.txt").readText())
     }
 
+    /** 单次提醒账本只属于这台设备:不进备份,覆盖导入也不清本机、不拿备份里的旧账本盖掉;隐私库(P4 预留)同样排除。 */
+    @Test fun reminderOccurrencesAndPrivacyNotBackedUp() {
+        val srcFiles = tmp.newFolder("reminder-source")
+        val srcPrefs = tmp.newFolder("reminder-source-prefs")
+        buildSource(srcFiles, srcPrefs)
+        srcFiles.write("reminder-occurrences.json", """{"occurrences":[{"key":"p:100"}]}""")
+        srcFiles.write("privacy/entries.json", """{"entries":[]}""")
+        val out = ByteArrayOutputStream()
+        val exported = engine(srcFiles, srcPrefs, exportCipher).export { out }
+        val zip = out.toByteArray()
+        val keys = readZip(zip).keys
+        assertFalse("files/reminder-occurrences.json" in keys)
+        assertTrue(keys.none { it.startsWith("files/privacy/") })
+        assertTrue(exported.excluded.any { it.startsWith("reminder-occurrences.json") })
+        assertTrue(exported.excluded.any { it.startsWith("privacy/") })
+
+        val dstFiles = tmp.newFolder("reminder-target")
+        val dstPrefs = tmp.newFolder("reminder-target-prefs")
+        dstFiles.write("reminder-occurrences.json", """{"occurrences":[{"key":"local:200"}]}""")
+        dstFiles.write("privacy/entries.json", """{"local":true}""")
+        dstFiles.write("settings/stale.json", "old")
+        engine(dstFiles, dstPrefs, importCipher).import(ByteArrayInputStream(zip), replace = true)
+        // 覆盖导入:本机的提醒账本/隐私库留着,别的旧设置照常清掉
+        assertEquals("""{"occurrences":[{"key":"local:200"}]}""", File(dstFiles, "reminder-occurrences.json").readText())
+        assertEquals("""{"local":true}""", File(dstFiles, "privacy/entries.json").readText())
+        assertFalse(File(dstFiles, "settings/stale.json").exists())
+    }
+
+    /** 旧备份(或手改的归档)里带着 files/reminder-occurrences.json:导入时过滤掉,不覆盖本机账本、也不要求覆盖确认。 */
+    @Test fun legacyBackupWithReminderOccurrencesEntryIsFilteredOnImport() {
+        val srcFiles = tmp.newFolder("legacy-occ-source")
+        val srcPrefs = tmp.newFolder("legacy-occ-source-prefs")
+        srcFiles.write("notes/a.txt", "incoming")
+        val archive = readZip(exportBytes(srcFiles, srcPrefs))
+        val manifest = Json.decodeFromString(BackupManifest.serializer(), archive.getValue("manifest.json").decodeToString())
+        val legacyPath = BackupEngine.REMINDER_OCCURRENCES_ZIP
+        val payloads = archive.filterKeys { it != "manifest.json" }.toMutableMap()
+        payloads[legacyPath] = """{"occurrences":[{"key":"old:1"}]}""".toByteArray()
+        val withLegacy = manifest.copy(entries = manifest.entries + BackupEntryInfo(legacyPath, encrypted = false))
+        payloads["manifest.json"] = Json.encodeToString(BackupManifest.serializer(), withLegacy).toByteArray()
+        val zip = writeZip(payloads)
+        val localLedger = """{"occurrences":[{"key":"local:2"}]}"""
+
+        // 非覆盖导入:过滤后的条目不会和本机账本冲突,也不触发“覆盖确认”
+        val dstFiles = tmp.newFolder("legacy-occ-target")
+        val dstPrefs = tmp.newFolder("legacy-occ-target-prefs")
+        dstFiles.write("reminder-occurrences.json", localLedger)
+        engine(dstFiles, dstPrefs, importCipher).import(ByteArrayInputStream(zip), replace = false)
+        assertEquals("incoming", File(dstFiles, "notes/a.txt").readText())
+        assertEquals(localLedger, File(dstFiles, "reminder-occurrences.json").readText())
+
+        // 覆盖导入:归档里的旧账本条目被跳过,本机账本仍保留(和排除目录一样不在替换范围)
+        val dstFiles2 = tmp.newFolder("legacy-occ-target2")
+        val dstPrefs2 = tmp.newFolder("legacy-occ-target2-prefs")
+        dstFiles2.write("reminder-occurrences.json", localLedger)
+        dstFiles2.write("settings/stale.json", "old")
+        engine(dstFiles2, dstPrefs2, importCipher).import(ByteArrayInputStream(zip), replace = true)
+        assertEquals(localLedger, File(dstFiles2, "reminder-occurrences.json").readText())
+        assertEquals("incoming", File(dstFiles2, "notes/a.txt").readText())
+        assertFalse(File(dstFiles2, "settings/stale.json").exists())
+    }
+
+    /** 提醒诊断偏好(reminder-state.xml)是设备本地的:不进备份,旧备份带进来也不覆盖本机,覆盖导入也不清掉它。 */
+    @Test fun reminderStatePrefsAreNotBackedUpOrOverwritten() {
+        val srcFiles = tmp.newFolder("state-source")
+        val srcPrefs = tmp.newFolder("state-source-prefs")
+        srcFiles.write("notes/a.txt", "incoming")
+        val stateXml = """<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name="last_test_result">notified</string></map>"""
+        srcPrefs.write("reminder-state.xml", stateXml)
+        srcPrefs.write("plain.xml", """<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name="nickname">old</string></map>""")
+        val out = ByteArrayOutputStream()
+        val exported = engine(srcFiles, srcPrefs, exportCipher).export { out }
+        val archive = readZip(out.toByteArray())
+        assertFalse("shared_prefs/reminder-state.xml" in archive.keys)
+        assertTrue("shared_prefs/plain.xml" in archive.keys)
+        assertTrue(exported.excluded.any { it.startsWith("shared_prefs/reminder-state.xml") })
+
+        // 旧归档里带着 reminder-state.xml:导入时过滤,本机的诊断状态不被旧值覆盖;覆盖导入也保留本机文件
+        val manifest = Json.decodeFromString(BackupManifest.serializer(), archive.getValue("manifest.json").decodeToString())
+        val oldStatePath = BackupEngine.REMINDER_STATE_ZIP
+        val incomingOld = """<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name="last_test_result">opened</string></map>""".toByteArray()
+        val payloads = archive.filterKeys { it != "manifest.json" }.toMutableMap()
+        payloads[oldStatePath] = incomingOld
+        val withOldState = manifest.copy(entries = manifest.entries + BackupEntryInfo(oldStatePath, encrypted = false))
+        payloads["manifest.json"] = Json.encodeToString(BackupManifest.serializer(), withOldState).toByteArray()
+        val oldZip = writeZip(payloads)
+
+        val dstFiles = tmp.newFolder("state-target")
+        val dstPrefs = tmp.newFolder("state-target-prefs")
+        val localState = """<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name="last_test_result">done</string></map>"""
+        dstPrefs.write("reminder-state.xml", localState)
+        engine(dstFiles, dstPrefs, importCipher).import(ByteArrayInputStream(oldZip), replace = true)
+        assertEquals(localState, File(dstPrefs, "reminder-state.xml").readText())
+        assertEquals("incoming", File(dstFiles, "notes/a.txt").readText())
+        // 新机(没有本机 reminder-state.xml)导入旧备份后也不会凭空多出旧设备的诊断状态
+        val freshPrefs = tmp.newFolder("state-fresh-prefs")
+        engine(tmp.newFolder("state-fresh"), freshPrefs, importCipher).import(ByteArrayInputStream(oldZip), replace = false)
+        assertFalse(File(freshPrefs, "reminder-state.xml").exists())
+    }
+
     @Test fun undecryptableFileFailsExportLoudly() {
         val srcFiles = tmp.newFolder("src-files")
         val srcPrefs = tmp.newFolder("src-prefs")

@@ -13,6 +13,7 @@ import com.wangzan101.mika.core.cap.web.FakeWebPort
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -475,5 +476,167 @@ class ScheduleTaskTest {
         assertTrue("web_read_page" in names)
         assertTrue("web_navigate" in names)
         assertFalse(names.any { it.startsWith("phone_") || it == "run_command" || it == "write_file" || it == "web_interact" })
+    }
+
+    // P2b:固定提醒可附带今日日程、绑定一个「去做」要启动的任务;都经 create 的参数映射到 TriggerDefinition
+    @Test fun reminderCreateMapsTodayAgendaAndLinkedTaskOptions() = runBlocking {
+        var saved: TriggerDefinition? = null
+        val tools = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleTrigger = { saved = it; Scheduled(true) })
+        val result = tools.execute(Part.ToolCall("s", "schedule_task",
+            """{"goal":"整理周报","reminder":"该整理周报了","at":"2099-01-01T00:00:00Z","with_today_agenda":true,"reminder_launch":"run_linked_task","reminder_link_goal":"  整理周报  "}"""), ActionPass())
+        assertEquals("true", result.content["scheduled"].toString())
+        val plan = checkNotNull(saved)
+        assertEquals(ReminderContext.TodayAgenda, plan.reminderContext)
+        assertEquals(ReminderLaunch.RunLinkedTask, plan.reminderLaunch)
+        assertEquals("整理周报", plan.reminderLinkGoal)
+        assertEquals("true", result.content["with_today_agenda"].toString())
+        assertEquals("\"run_linked_task\"", result.content["reminder_launch"].toString())
+        assertEquals("\"整理周报\"", result.content["reminder_link_goal"].toString())
+    }
+
+    @Test fun plainReminderAndTaskPlansGetNeutralReminderOptions() = runBlocking {
+        var saved: TriggerDefinition? = null
+        val tools = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleTrigger = { saved = it; Scheduled(true) })
+        tools.execute(Part.ToolCall("r", "schedule_task",
+            """{"goal":"喝水","reminder":"该喝水了","at":"2099-01-01T00:00:00Z"}"""), ActionPass())
+        assertEquals(ReminderContext.None, saved?.reminderContext)
+        assertEquals(ReminderLaunch.OpenPlan, saved?.reminderLaunch)
+        assertNull(saved?.reminderLinkGoal)
+
+        // 显式传默认值的任务计划照收,不会被当成提醒选项
+        val task = tools.execute(Part.ToolCall("t", "schedule_task",
+            """{"goal":"查天气","at":"2099-01-01T00:00:00Z","with_today_agenda":false,"reminder_launch":"open_plan"}"""), ActionPass())
+        assertEquals("true", task.content["scheduled"].toString())
+        assertEquals(ReminderContext.None, saved?.reminderContext)
+        assertEquals(ReminderLaunch.OpenPlan, saved?.reminderLaunch)
+        assertNull(saved?.reminderLinkGoal)
+    }
+
+    // reminder 为空(任务计划)时带 TodayAgenda / RunLinkedTask / linkGoal 一律拒绝,不悄悄忽略
+    @Test fun reminderOptionsWithoutAFixedReminderAreRejectedOnCreate() = runBlocking {
+        var saved: TriggerDefinition? = null
+        val tools = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleTrigger = { saved = it; Scheduled(true) })
+        val cases = listOf(""""with_today_agenda":true""", """"reminder_launch":"run_linked_task"""", """"reminder_link_goal":"整理周报"""")
+        for (extra in cases) {
+            val result = tools.execute(Part.ToolCall("s", "schedule_task",
+                """{"goal":"查天气","at":"2099-01-01T00:00:00Z",$extra}"""), ActionPass())
+            assertEquals(extra, "false", result.content["scheduled"].toString())
+            assertEquals(extra, "\"reminder_option_without_reminder\"", result.content["reason"].toString())
+        }
+        assertNull(saved)
+    }
+
+    @Test fun createRejectsUnknownReminderLaunchAndOverlongLinkedGoal() = runBlocking {
+        var saved: TriggerDefinition? = null
+        val tools = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleTrigger = { saved = it; Scheduled(true) })
+        val badLaunch = tools.execute(Part.ToolCall("a", "schedule_task",
+            """{"goal":"喝水","reminder":"该喝水了","at":"2099-01-01T00:00:00Z","reminder_launch":"open"}"""), ActionPass())
+        assertEquals("\"invalid_reminder_launch\"", badLaunch.content["reason"].toString())
+        val tooLong = tools.execute(Part.ToolCall("b", "schedule_task",
+            """{"goal":"整理","reminder":"该整理了","at":"2099-01-01T00:00:00Z","reminder_launch":"run_linked_task","reminder_link_goal":"${"x".repeat(4_001)}"}"""), ActionPass())
+        assertEquals("\"invalid_reminder_link\"", tooLong.content["reason"].toString())
+        assertNull(saved)
+    }
+
+    // OpenPlan 时不保留 linkGoal(和编辑器一致)
+    @Test fun createWithOpenPlanClearsALinkedGoal() = runBlocking {
+        var saved: TriggerDefinition? = null
+        toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleTrigger = { saved = it; Scheduled(true) })
+            .execute(Part.ToolCall("s", "schedule_task",
+                """{"goal":"整理周报","reminder":"该整理了","at":"2099-01-01T00:00:00Z","reminder_launch":"open_plan","reminder_link_goal":"整理周报"}"""), ActionPass())
+        assertEquals(ReminderLaunch.OpenPlan, saved?.reminderLaunch)
+        assertNull(saved?.reminderLinkGoal)
+    }
+
+    @Test fun editReminderChangesAgendaLaunchAndLinkedGoalAndKeepsOmittedOnes() = runBlocking {
+        val at = java.time.Instant.parse("2099-01-01T00:00:00Z").toEpochMilli()
+        val admin = EditingAdmin(TriggerDefinition("plan", "conversation", "整理周报", at, reminderText = "该整理周报了"))
+        val tools = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = admin)
+        val changed = tools.execute(Part.ToolCall("e", "schedule_task",
+            """{"op":"edit","triggerId":"plan","with_today_agenda":true,"reminder_launch":"run_linked_task","reminder_link_goal":" 整理周报 "}"""), ActionPass())
+        assertEquals("true", changed.content["changed"].toString())
+        assertEquals(ReminderContext.TodayAgenda, admin.plan.reminderContext)
+        assertEquals(ReminderLaunch.RunLinkedTask, admin.plan.reminderLaunch)
+        assertEquals("整理周报", admin.plan.reminderLinkGoal)
+
+        // 只改 goal:提醒扩展字段保留
+        val kept = tools.execute(Part.ToolCall("e2", "schedule_task",
+            """{"op":"edit","triggerId":"plan","goal":"每周周报"}"""), ActionPass())
+        assertEquals("true", kept.content["changed"].toString())
+        assertEquals(ReminderContext.TodayAgenda, admin.plan.reminderContext)
+        assertEquals(ReminderLaunch.RunLinkedTask, admin.plan.reminderLaunch)
+        assertEquals("整理周报", admin.plan.reminderLinkGoal)
+
+        // 空字符串清掉 linkGoal,模式保留
+        val cleared = tools.execute(Part.ToolCall("e3", "schedule_task",
+            """{"op":"edit","triggerId":"plan","reminder_link_goal":""}"""), ActionPass())
+        assertEquals("true", cleared.content["changed"].toString())
+        assertNull(admin.plan.reminderLinkGoal)
+        assertEquals(ReminderLaunch.RunLinkedTask, admin.plan.reminderLaunch)
+
+        // 切回 open_plan:只改 launch
+        val open = tools.execute(Part.ToolCall("e4", "schedule_task",
+            """{"op":"edit","triggerId":"plan","reminder_launch":"open_plan"}"""), ActionPass())
+        assertEquals("true", open.content["changed"].toString())
+        assertEquals(ReminderLaunch.OpenPlan, admin.plan.reminderLaunch)
+        assertEquals(ReminderContext.TodayAgenda, admin.plan.reminderContext)
+    }
+
+    // 切回任务计划(reminder="")时三项自动清掉
+    @Test fun editSwitchBackToTaskClearsReminderExtensions() = runBlocking {
+        val at = java.time.Instant.parse("2099-01-01T00:00:00Z").toEpochMilli()
+        val admin = EditingAdmin(TriggerDefinition("plan", "conversation", "整理周报", at, reminderText = "该整理周报了",
+            reminderContext = ReminderContext.TodayAgenda, reminderLaunch = ReminderLaunch.RunLinkedTask, reminderLinkGoal = "整理周报"))
+        val result = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = admin)
+            .execute(Part.ToolCall("e", "schedule_task", """{"op":"edit","triggerId":"plan","reminder":""}"""), ActionPass())
+        assertEquals("true", result.content["changed"].toString())
+        assertNull(admin.plan.reminderText)
+        assertEquals(ReminderContext.None, admin.plan.reminderContext)
+        assertEquals(ReminderLaunch.OpenPlan, admin.plan.reminderLaunch)
+        assertNull(admin.plan.reminderLinkGoal)
+    }
+
+    @Test fun editRejectsReminderOptionsOnATaskPlanAndInvalidLinkValues() = runBlocking {
+        val task = EditingAdmin(TriggerDefinition("plan", "conversation", "查天气", Long.MAX_VALUE))
+        val tools = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = task)
+        val options = tools.execute(Part.ToolCall("o", "schedule_task",
+            """{"op":"edit","triggerId":"plan","with_today_agenda":true}"""), ActionPass())
+        assertEquals("\"invalid_arguments\"", options.content["error"].toString())
+        assertTrue(options.content["message"].toString().contains("require a fixed reminder"))
+        val badLaunch = tools.execute(Part.ToolCall("l", "schedule_task",
+            """{"op":"edit","triggerId":"plan","reminder_launch":"open"}"""), ActionPass())
+        assertEquals("\"invalid_arguments\"", badLaunch.content["error"].toString())
+        assertTrue(badLaunch.content["message"].toString().contains("open_plan or run_linked_task"))
+        assertEquals(0, task.edits)
+
+        val at = java.time.Instant.parse("2099-01-01T00:00:00Z").toEpochMilli()
+        val reminder = EditingAdmin(TriggerDefinition("plan", "conversation", "整理周报", at, reminderText = "该整理周报了"))
+        val reminderTools = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = reminder)
+        val tooLong = reminderTools.execute(Part.ToolCall("x", "schedule_task",
+            """{"op":"edit","triggerId":"plan","reminder_link_goal":"${"x".repeat(4_001)}"}"""), ActionPass())
+        assertEquals("false", tooLong.content["changed"].toString())
+        assertEquals("\"invalid_plan\"", tooLong.content["reason"].toString())
+        assertEquals("\"InvalidReminderLink\"", tooLong.content["detail"].toString())
+        assertEquals(0, reminder.edits)
+    }
+
+    @Test fun listShowsReminderAgendaLaunchAndLinkedGoal() = runBlocking {
+        val plan = TriggerDefinition("plan-1", "conversation", "整理周报", 1000, reminderText = "该整理周报了",
+            reminderContext = ReminderContext.TodayAgenda, reminderLaunch = ReminderLaunch.RunLinkedTask, reminderLinkGoal = "整理周报")
+        val listed = toolDispatcher(FakeScreen(), conversationId = "conversation", scheduleAdmin = EditingAdmin(plan))
+            .execute(Part.ToolCall("l", "schedule_task", """{"op":"list"}"""), ActionPass()).content.toString()
+        assertTrue(listed, listed.contains("\"with_today_agenda\":true"))
+        assertTrue(listed, listed.contains("\"reminder_launch\":\"run_linked_task\""))
+        assertTrue(listed, listed.contains("\"reminder_link_goal\":\"整理周报\""))
+    }
+
+    @Test fun reminderOptionParamsAreExposedInSchemaAndPrompt() {
+        val def = com.wangzan101.mika.core.general.ScheduleTask.def
+        assertTrue(def.props.containsKey("with_today_agenda"))
+        assertTrue(def.props.getValue("reminder_launch").toString().contains("run_linked_task"))
+        assertTrue(def.props.containsKey("reminder_link_goal"))
+        assertTrue(def.description.contains("with_today_agenda"))
+        assertTrue(def.description.contains("reminder_launch"))
+        assertTrue(def.description.contains("reminder_link_goal"))
     }
 }

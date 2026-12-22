@@ -141,6 +141,75 @@
     <plurals name="perm_screen_off_hint">
         <item quantity="other">螢幕關閉時可能停下：%1$d 項權限沒開</item>
     </plurals>
-    <string name="reminder_notifications_off">提醒通知已關閉。沒有可用的訊息管道時，提醒只會留在對話裡。點此開啟通知設定。</string>
-    <string name="reminder_not_delivered">提醒未送達，請檢查通知設定和訊息管道。</string>
+    <string name="reminder_notifications_off">提醒通知已關閉，點此開啟通知設定。</string>
+    <string name="reminder_notifications_blocked">提醒通知已關閉，點此開啟通知設定。</string>
+    <string name="reminder_not_delivered">提醒未送達，請檢查 Mika 的通知設定。</string>
+
+    <!-- 主動定時提醒:提醒選項、就緒度、測試提醒、OEM/背景引導。提醒通知的標題/動作在 strings_reminder.xml。 -->
+    <string name="reminder_test_goal">測試提醒：1 分鐘後</string>
+    <string name="plans_reminder_section">提醒選項</string>
+    <string name="plans_reminder_context_title">附上今日行程</string>
+    <string name="plans_reminder_context_sub">附上今天還沒結束的最多 6 行安排；唯讀，不彈權限框。</string>
+    <string name="plans_reminder_launch_title">點「去做」時</string>
+    <string name="plans_reminder_launch_open">只開啟計畫</string>
+    <string name="plans_reminder_launch_run">啟動關聯任務</string>
+    <string name="plans_reminder_link_goal">關聯任務</string>
+    <string name="plans_reminder_link_goal_hint">點「去做」時要 Mika 做的事</string>
+    <string name="plans_reminder_link_foot">只有你在 Mika 裡點「去做」才會啟動任務；提醒本身不呼叫模型。</string>
+    <string name="plans_error_reminder_link">關聯任務最多 4,000 字</string>
+
+    <string name="plans_reminder_title">提醒</string>
+    <string name="plans_readiness_ready">提醒可以準時送達</string>
+    <string name="plans_readiness_degraded">提醒可能延遲或不彈出</string>
+    <string name="plans_readiness_blocked">提醒現在發不出來</string>
+    <string name="plans_readiness_unknown">暫時讀不到提醒狀態</string>
+    <string name="plans_readiness_unknown_sub">讀不到提醒設定。點開去系統設定裡檢查。</string>
+    <string name="plans_readiness_gap_notifications">通知未開</string>
+    <string name="plans_readiness_gap_channel_off">提醒頻道被關</string>
+    <string name="plans_readiness_gap_channel_silent">提醒頻道被調低</string>
+    <string name="plans_readiness_gap_exact">精確鬧鐘未開</string>
+    <string name="plans_readiness_gap_battery">背景受限</string>
+    <string name="plans_readiness_gap_dnd">勿擾已開</string>
+    <string name="plans_readiness_ok_sub">通知和排程都正常</string>
+    <string name="plans_resolve_notifications">允許通知</string>
+    <string name="plans_resolve_channel">提醒頻道設定</string>
+    <string name="plans_resolve_exact">鬧鐘和提醒</string>
+    <string name="plans_resolve_battery">電池設定</string>
+    <string name="plans_resolve_dnd">勿擾設定</string>
+
+    <string name="plans_test_reminder_title">傳送 1 分鐘測試提醒</string>
+    <string name="plans_test_reminder_sub">走真實的鬧鐘和通知鏈路，會出現在下面的列表裡。</string>
+    <string name="plans_test_reminder_with_agenda">傳送含今日行程的測試</string>
+    <string name="plans_test_reminder_with_agenda_sub">同時測試唯讀日曆上下文；沒有日曆權限時退回普通提醒。</string>
+    <string name="plans_test_reminder_sent">已安排 1 分鐘後的測試提醒</string>
+    <string name="plans_test_reminder_sent_late">已安排測試提醒；精確鬧鐘未開，可能延遲</string>
+    <string name="plans_test_reminder_need_notifications">請先允許通知，再點一次。</string>
+    <string name="plans_test_reminder_need_channel">請先把提醒頻道打開，再點一次。</string>
+    <string name="plans_test_reminder_exact_title">精確鬧鐘未開</string>
+    <string name="plans_test_reminder_exact_body">沒開精確鬧鐘時，測試提醒可能延遲，任務計畫也不會自動啟動。仍可現在就傳一條測試。</string>
+    <string name="plans_test_reminder_send_anyway">仍測試（可能延遲）</string>
+    <string name="plans_test_reminder_cancel">取消</string>
+
+    <string name="plans_badge_today_agenda">已附今日行程</string>
+    <string name="plans_badge_snoozed">延後中</string>
+    <string name="plans_badge_test">測試</string>
+    <string name="plans_badge_linked">去做會啟動任務</string>
+
+    <string name="plans_guide_title">讓提醒在背景正常送達</string>
+    <string name="plans_guide_intro">這些是手動檢查項，各家選單名稱可能不同；Mika 只開啟系統標準設定頁。</string>
+    <string name="plans_guide_open">去設定</string>
+    <string name="plans_guide_manual">手動檢查</string>
+    <string name="plans_guide_close">知道了</string>
+    <string name="plans_guide_entry">背景設定指引</string>
+
+    <string name="plans_inexact_hint">未授予精確鬧鐘時，任務計畫不會自動啟動，改發通知；提醒也可能延遲。</string>
+    <string name="plans_inexact_notice_title">該做計畫了</string>
+    <string name="plans_inexact_notice_body">未開啟精確鬧鐘，Mika 不會自動啟動它。開啟計畫手動執行。</string>
+    <string name="plans_inexact_action_open">去做</string>
+    <string name="plans_inexact_alarm_skipped">未自動執行：精確鬧鐘未開</string>
+    <string name="perm_notifications_reminder_channel">提醒頻道被關閉或調低，提醒可能不彈出。</string>
+    <string name="reminder_channel_off">提醒頻道已關閉，提醒發不出來。點此開啟頻道設定。</string>
+    <string name="reminder_channel_silent">提醒頻道被調低，提醒可能不彈出。點此開啟頻道設定。</string>
+    <string name="plans_guide_entry_sub">自啟動、背景活動、提醒頻道和精確鬧鐘的手動檢查</string>
+    <string name="plans_guide_checks_title">手機上的手動檢查</string>
 </resources>

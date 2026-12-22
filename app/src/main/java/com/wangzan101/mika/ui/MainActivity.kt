@@ -77,6 +77,12 @@ import com.wangzan101.mika.settings.Prerequisites
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.settings.SystemStatusMonitor
 import com.wangzan101.mika.task.TaskService
+import com.wangzan101.mika.task.OccurrenceState
+import com.wangzan101.mika.task.ReminderOccurrences
+import com.wangzan101.mika.task.TEST_REMINDER_PREFIX
+import com.wangzan101.mika.task.linkedTaskGoalToStart
+import com.wangzan101.mika.task.reminder.ReminderOccurrencePolicy
+import com.wangzan101.mika.task.reminder.ReminderState
 import com.wangzan101.mika.ui.components.KeyboardDismissArea
 import com.wangzan101.mika.ui.components.SubPage
 import com.wangzan101.mika.ui.components.glassSource
@@ -95,6 +101,7 @@ import com.wangzan101.mika.voicecall.ui.rememberVoiceCallController
 import com.wangzan101.mika.voicecall.VoiceCallService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -163,6 +170,8 @@ class MainActivity : ComponentActivity() {
     private var requestedCallStandby by mutableStateOf(false)
     private var openTeach by mutableStateOf(false)
     private var requestedSharedDraft by mutableStateOf<SharedDraftRequest?>(null)
+    /** 通知「去做」或「该做计划了」带进来的入口;界面可见后消费一次,路由到计划页并按需在可见 Activity 里启动关联任务。 */
+    private var requestedReminder by mutableStateOf<ReminderOpenRequest?>(null)
     private var shareJob: Job? = null
     private var shareSerial = 0L
     private var shareInCurrent = false
@@ -192,6 +201,8 @@ class MainActivity : ComponentActivity() {
         takeVoiceCall(intent)
         takeCallStandby(intent)
         takeTeach(intent)
+        takeReminderOpen(intent)
+        restoreReminderOpen(savedInstanceState)
         shareInCurrent = savedInstanceState?.getBoolean(STATE_SHARE_IN_CURRENT, false) ?: false
         shareHandled = savedInstanceState?.getBoolean(STATE_SHARE_HANDLED, false) ?: false
         verifiedShareUris = savedInstanceState?.getStringArrayList(STATE_VERIFIED_SHARE_URIS).orEmpty()
@@ -228,6 +239,8 @@ class MainActivity : ComponentActivity() {
                         onTeachOpened = { openTeach = false },
                         requestedCallStandby = requestedCallStandby,
                         onCallStandbyOpened = { requestedCallStandby = false },
+                        requestedReminder = requestedReminder,
+                        onReminderOpened = { requestedReminder = null },
                     )
                 }
             }
@@ -252,6 +265,7 @@ class MainActivity : ComponentActivity() {
         takeVoiceCall(intent)
         takeCallStandby(intent)
         takeTeach(intent)
+        takeReminderOpen(intent)
         requestedSharedDraft?.let { app.sharedDrafts.discard(it.draft.attachments) }
         requestedSharedDraft = null
         // 界面已在后台存活时收到分享:放入当前打开的会话,而不是新建会话。
@@ -274,6 +288,15 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean(STATE_SHARE_HANDLED, shareHandled)
         if (!shareHandled && verifiedShareUris.isNotEmpty()) {
             outState.putStringArrayList(STATE_VERIFIED_SHARE_URIS, ArrayList(verifiedShareUris))
+        }
+        // 还没消费完的提醒入口存下来:冷启动后还没来得及 ON_RESUME 就旋转时不丢;消费后 requestedReminder 已清空,不会再存
+        requestedReminder?.let { req ->
+            outState.putBundle(STATE_REMINDER_OPEN, Bundle().apply {
+                putString(STATE_REMINDER_OPEN_KEY, req.key)
+                putInt(STATE_REMINDER_OPEN_GENERATION, req.generation)
+                putString(STATE_REMINDER_OPEN_TRIGGER_ID, req.triggerId)
+                putString(STATE_REMINDER_OPEN_ACTION, req.action)
+            })
         }
     }
 
@@ -433,6 +456,43 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(EXTRA_OPEN_TEACH)
     }
 
+    /**
+     * 通知「去做」/任务计划提示带来的入口:读一次就摘掉 extras,旋转重建不重复消费(关联任务是否已启动由 occurrence 账本再兜一层)。
+     * 只记下请求,真正打开计划页、以及是否启动关联任务,都等界面可见后在 [MikaRoot] 里做。
+     */
+    private fun takeReminderOpen(intent: Intent) {
+        val key = intent.getStringExtra(com.wangzan101.mika.task.reminder.ReminderIntents.EXTRA_OPEN_REMINDER_KEY)
+        val zone = intent.getStringExtra(com.wangzan101.mika.task.reminder.ReminderIntents.EXTRA_OPEN_ZONE)
+        if (key == null && zone == null) return
+        requestedReminder = ReminderOpenRequest(
+            key = key,
+            generation = intent.getIntExtra(com.wangzan101.mika.task.reminder.ReminderIntents.EXTRA_OPEN_REMINDER_GENERATION, 0),
+            triggerId = intent.getStringExtra(com.wangzan101.mika.task.reminder.ReminderIntents.EXTRA_OPEN_REMINDER_TRIGGER_ID),
+            action = intent.getStringExtra(com.wangzan101.mika.task.reminder.ReminderIntents.EXTRA_OPEN_REMINDER_ACTION),
+        )
+        listOf(
+            com.wangzan101.mika.task.reminder.ReminderIntents.EXTRA_OPEN_ZONE,
+            com.wangzan101.mika.task.reminder.ReminderIntents.EXTRA_OPEN_REMINDER_KEY,
+            com.wangzan101.mika.task.reminder.ReminderIntents.EXTRA_OPEN_REMINDER_GENERATION,
+            com.wangzan101.mika.task.reminder.ReminderIntents.EXTRA_OPEN_REMINDER_TRIGGER_ID,
+            com.wangzan101.mika.task.reminder.ReminderIntents.EXTRA_OPEN_REMINDER_ACTION,
+        ).forEach { intent.removeExtra(it) }
+    }
+
+    /**
+     * 旋转重建时取回还没消费的提醒入口(extras 在 [takeReminderOpen] 已摘掉,不能靠它们)。已消费完的不会存。
+     */
+    private fun restoreReminderOpen(state: Bundle?) {
+        if (requestedReminder != null) return
+        val saved = state?.getBundle(STATE_REMINDER_OPEN) ?: return
+        requestedReminder = ReminderOpenRequest(
+            key = saved.getString(STATE_REMINDER_OPEN_KEY),
+            generation = saved.getInt(STATE_REMINDER_OPEN_GENERATION, 0),
+            triggerId = saved.getString(STATE_REMINDER_OPEN_TRIGGER_ID),
+            action = saved.getString(STATE_REMINDER_OPEN_ACTION),
+        )
+    }
+
     /** 胶囊菜单「语音聊天」直开:信号 +1 交给界面层;读一次就摘掉,旋转不重复触发。 */
     private fun takeVoiceCall(intent: Intent) {
         if (!intent.getBooleanExtra(EXTRA_OPEN_VOICE_CALL, false)) return
@@ -460,6 +520,11 @@ class MainActivity : ComponentActivity() {
         private const val STATE_SHARE_IN_CURRENT = "share_in_current"
         private const val STATE_SHARE_HANDLED = "share_handled"
         private const val STATE_VERIFIED_SHARE_URIS = "verified_share_uris"
+        private const val STATE_REMINDER_OPEN = "reminder_open"
+        private const val STATE_REMINDER_OPEN_KEY = "key"
+        private const val STATE_REMINDER_OPEN_GENERATION = "generation"
+        private const val STATE_REMINDER_OPEN_TRIGGER_ID = "trigger_id"
+        private const val STATE_REMINDER_OPEN_ACTION = "action"
         private const val TAG = "MikaMain"
 
         /** 主界面(聊天)此刻是否在前台可见。任务完成时据此决定要不要弹完成通知(#731)。 */
@@ -515,6 +580,68 @@ internal fun openGitHub(context: Context, url: String) {
 /** 依次试 [candidates],第一个 [start] 成功的就停;都不行返回 false。系统设置页各家不一定都有,靠这个退回通用页。 */
 internal fun <T> firstThatStarts(candidates: List<T>, start: (T) -> Boolean): Boolean = candidates.any(start)
 
+/** 通知「去做」/任务计划提示带进来的入口。key 为空(任务计划通知)时只打开计划页。 */
+internal data class ReminderOpenRequest(
+    val key: String?,
+    val generation: Int,
+    val triggerId: String?,
+    val action: String?,
+)
+
+/** 已在可见界面为某次 occurrence 记下「去做」后要启动的关联任务;启动失败时用来回滚账本。 */
+private data class LinkedTaskStart(
+    val key: String,
+    val generation: Int,
+    val goal: String,
+    val threadId: String,
+    val previousAction: String?,
+    val previousHandledAtMs: Long?,
+    val previousHandledAtGeneration: Int?,
+)
+
+/**
+ * 可见界面消费「去做」:在 occurrence 账本里原子地把 handledAction 记成 open(幂等,已完成不动),
+ * 并返回这一代次需要启动的关联任务(同一 occurrence 同一代次只启动一次;测试提醒/只打开计划不启动)。
+ */
+private suspend fun openReminder(context: Context, request: ReminderOpenRequest): LinkedTaskStart? {
+    val key = request.key ?: return null
+    var start: LinkedTaskStart? = null
+    var testOpened = false
+    withContext(Dispatchers.IO) {
+        runCatching {
+            ReminderOccurrences.default(context).update(key) { current ->
+                if (current.state == OccurrenceState.Done) return@update null
+                if (current.triggerId.startsWith(TEST_REMINDER_PREFIX)) testOpened = true
+                val goal = linkedTaskGoalToStart(current)
+                if (goal != null) start = LinkedTaskStart(
+                    key = key, generation = current.generation, goal = goal, threadId = current.threadId,
+                    previousAction = current.handledAction, previousHandledAtMs = current.handledAtMs,
+                    previousHandledAtGeneration = current.handledAtGeneration,
+                )
+                ReminderOccurrencePolicy.open(current, System.currentTimeMillis(), current.generation)
+            }
+        }.onFailure { MikaLog.w("MikaMain", "could not record reminder open", it) }
+        if (testOpened) runCatching { ReminderState.markTestResult(context, ReminderState.TEST_RESULT_OPENED) }
+    }
+    return start
+}
+
+/** 「去做」记下后启动关联任务失败:把这一代次的动作回执还原,用户再点还能重试。 */
+private suspend fun rollbackReminderOpen(context: Context, start: LinkedTaskStart) {
+    withContext(Dispatchers.IO) {
+        runCatching {
+            ReminderOccurrences.default(context).update(start.key) { current ->
+                if (current.generation != start.generation) return@update null
+                current.copy(
+                    handledAction = start.previousAction,
+                    handledAtMs = start.previousHandledAtMs,
+                    handledAtGeneration = start.previousHandledAtGeneration,
+                )
+            }
+        }.onFailure { MikaLog.w("MikaMain", "could not roll back reminder open", it) }
+    }
+}
+
 private data class SharedDraftRequest(
     val draft: SharedDraft,
     val serial: Long,
@@ -544,6 +671,8 @@ private fun MikaRoot(
     onTeachOpened: () -> Unit,
     requestedCallStandby: Boolean = false,
     onCallStandbyOpened: () -> Unit = {},
+    requestedReminder: ReminderOpenRequest? = null,
+    onReminderOpened: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var focusedCallHistoryId by remember { mutableStateOf<String?>(null) }
@@ -748,6 +877,30 @@ private fun MikaRoot(
             onTeachOpened()
         }
     }
+    // 提醒「去做」/任务计划提示:等界面真的可见(ON_RESUME)再消费;当前没有 Work 区,先打开计划页(P3 改成 Work 路由)。
+    // 只有可见 Activity 才能启动关联任务,闹钟广播/接收器绝不直接调 TaskService。
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumed = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { resumed = false }
+    LaunchedEffect(requestedReminder, resumed) {
+        val reminder = requestedReminder ?: return@LaunchedEffect
+        if (!resumed) return@LaunchedEffect
+        // 消费过程不可取消:旋转/切后台打断到一半时,账本的「去做」回执与关联任务启动不会只做一半;
+        // 真被打断就由 saved state 恢复请求,账本幂等(同一 occurrence 同一代次只启动一次)兜底。
+        withContext(NonCancellable) {
+            nav.bringToTop(Route.Plans)
+            val start = openReminder(context, reminder)
+            if (start != null) {
+                runCatching { TaskService.start(context.applicationContext, start.goal, start.threadId) }
+                    .onFailure { error ->
+                        MikaLog.w("MikaMain", "could not start linked reminder task", error)
+                        // 没启动成:把刚写下的「去做」回滚掉,用户再点还能重试
+                        rollbackReminderOpen(context, start)
+                    }
+            }
+            onReminderOpened()
+        }
+    }
     // 第一次打开:欢迎 → 配置模型 → 手机操作;配过模型的跳过前两步,手机操作已就绪或看过引导的跳过最后一步
     val onboardingState = remember { OnboardingState(context) }
     fun onboardingInputs() = Onboarding.Inputs(
@@ -767,7 +920,7 @@ private fun MikaRoot(
         }
     }
     LaunchedEffect(Unit) {
-        if (onboarding == null && requestedConversation == null) {
+        if (onboarding == null && requestedConversation == null && requestedReminder == null) {
             Onboarding.start(onboardingInputs())?.let(::goOnboarding)
         }
     }

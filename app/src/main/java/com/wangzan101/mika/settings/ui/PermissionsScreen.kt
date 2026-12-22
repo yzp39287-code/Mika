@@ -57,6 +57,8 @@ internal fun PermissionsScreen(
     var reads by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { reads++; onPauseOrDispose {} }
     val rows = remember(reads, status) { SystemPermissions.read(context, status) }
+    // 提醒频道被关掉或调低到不弹出:通知这一行补一句,免得用户只看到任务结果通知还正常
+    val reminderChannelIssue = remember(reads, status) { SystemPermissions.reminderChannelBlockedOrSilent(context) }
     var busy by remember { mutableStateOf<SystemPermission?>(null) }
     val scope = rememberCoroutineScope()
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -108,7 +110,12 @@ internal fun PermissionsScreen(
         GroupLabel(stringResource(R.string.perm_group_work))
         GroupCard {
             rows.filter { it.permission.always && (it.used || it.permission != SystemPermission.Accessibility) }
-                .forEachIndexed { i, row -> PermissionListRow(row, i == 0, busy == row.permission) { open(row) } }
+                .forEachIndexed { i, row ->
+                    val note = if (row.permission == SystemPermission.Notifications && reminderChannelIssue) {
+                        stringResource(R.string.perm_notifications_reminder_channel)
+                    } else null
+                    PermissionListRow(row, i == 0, busy == row.permission, note = note) { open(row) }
+                }
         }
         GroupLabel(stringResource(R.string.perm_group_features))
         GroupCard(note = stringResource(R.string.perm_unused_foot).takeIf { rows.any { !it.used && it.level != PermissionLevel.On } }) {
@@ -119,10 +126,12 @@ internal fun PermissionsScreen(
 }
 
 @Composable
-private fun PermissionListRow(row: PermissionRow, first: Boolean, busy: Boolean, onClick: () -> Unit) {
+private fun PermissionListRow(row: PermissionRow, first: Boolean, busy: Boolean, note: String? = null, onClick: () -> Unit) {
     val p = row.permission
     ListRow(
-        p.icon(), stringResource(p.title()), subtitle = stringResource(p.purpose()), first = first,
+        p.icon(), stringResource(p.title()),
+        subtitle = stringResource(p.purpose()) + (note?.let { "\n$it" } ?: ""),
+        first = first,
         onClick = if (busy) null else onClick,
         modifier = Modifier.testTag("perm-" + p.name.lowercase()).focusHighlightTarget(p.focusKey),
     ) {

@@ -121,7 +121,15 @@ class BackupEngine(
      */
     private val excludedDirs = listOf(
         "sandbox", "library-attachments", "voice-models", "call-recordings", "runs/*/screens",
+        // 隐私库(P4)是设备本地的,不跟着备份走
+        "privacy",
     )
+
+    /** 根目录下按文件名排除的文件:单次提醒账本只属于这台设备,恢复后不能按旧账本点旧提醒。 */
+    private val excludedFiles = setOf(REMINDER_OCCURRENCES_FILE)
+
+    /** shared_prefs 里按文件名排除的文件:提醒诊断状态(时间戳/测试结果码)只属于这台设备,新机不继承旧机状态。 */
+    private val excludedPrefs = setOf(REMINDER_STATE_PREF)
 
     private fun excluded(dir: File): Boolean {
         val parts = dir.relativeTo(filesDir).invariantSeparatorsPath.split('/')
@@ -135,6 +143,12 @@ class BackupEngine(
         /** Largest backup the import will read into memory. */
         const val MAX_BACKUP_BYTES: Long = 128L * 1024 * 1024
         private const val MANIFEST_PATH = "manifest.json"
+        /** 单次提醒账本(相对 filesDir);不进备份,导入时也不覆盖本机的。 */
+        internal const val REMINDER_OCCURRENCES_FILE = "reminder-occurrences.json"
+        internal const val REMINDER_OCCURRENCES_ZIP = "files/reminder-occurrences.json"
+        /** 提醒诊断偏好(键见 ReminderState.PREFS="reminder-state"):时间戳/测试结果码,属于设备本地,不进备份。 */
+        internal const val REMINDER_STATE_PREF = "reminder-state.xml"
+        internal const val REMINDER_STATE_ZIP = "shared_prefs/reminder-state.xml"
         internal const val PROVIDER_KEYS_PATH = "settings/provider-keys.json"
         internal const val PROVIDER_KEYS_ALIAS = "mika-provider-keys"
 
@@ -176,6 +190,8 @@ class BackupEngine(
         fun create(context: android.content.Context): BackupEngine {
             val app = context.applicationContext
             val prefsDir = File(app.applicationInfo.dataDir, "shared_prefs")
+            // 替换文件前记下本机有哪些计划:恢复后清旧推迟时据此区分“恢复导致父计划没了”和“导入前就已退休的一次性提醒”
+            var localTriggerIds: Set<String>? = null
             return BackupEngine(
                 filesDir = app.filesDir,
                 sharedPrefsDir = prefsDir,
@@ -186,7 +202,12 @@ class BackupEngine(
                 readAppLanguage = { com.wangzan101.mika.i18n.AppLanguage.current(app).tag },
                 applyAppLanguage = { tag -> com.wangzan101.mika.i18n.AppLanguage.restoreTag(app, tag) },
                 beforeExport = { com.wangzan101.mika.miniapp.MiniApps.get(app).checkpointAll() },
-                beforeReplace = { com.wangzan101.mika.miniapp.MiniApps.get(app).releaseForRestore() },
+                beforeReplace = {
+                    localTriggerIds = runCatching {
+                        com.wangzan101.mika.task.TriggerRuntime.list(app).map { it.id }.toSet()
+                    }.getOrNull()
+                    com.wangzan101.mika.miniapp.MiniApps.get(app).releaseForRestore()
+                },
                 // 系统把打开过的偏好缓存在进程里，换了盘上的文件它不会自己重读：之后任何一次写入都会把导入前的那份
                 // 整个写回去，盖掉刚恢复的设置。按多进程方式再取一次，系统发现盘上的文件变了（修改时间或大小对不上，
                 // 文件被删掉时取不到文件信息也算变了，重读成空的）就重读，取回的是进程里正在用的那同一个实例。
@@ -197,7 +218,8 @@ class BackupEngine(
                 },
                 afterImport = {
                     com.wangzan101.mika.miniapp.MiniApps.get(app).restored()
-                    // 计划文件和数据一起恢复回来了：闹钟按恢复的计划排，不按这台机器原来的
+                    // 计划文件和数据一起恢复回来了：旧设备的测试提醒/本机已失效的旧推迟先清掉,再按恢复的计划排闹钟
+                    runCatching { com.wangzan101.mika.task.TriggerRuntime.reconcileAfterRestore(app, localTriggerIds) }
                     com.wangzan101.mika.task.TriggerRuntime.rearm(app)
                 },
                 onRestored = { manifest -> BackupRestoreGate.markRestored(manifest) },
@@ -274,7 +296,7 @@ class BackupEngine(
         }
 
         sharedPrefsDir.listFiles()
-            ?.filter { it.isFile && it.name.endsWith(".xml") }
+            ?.filter { it.isFile && it.name.endsWith(".xml") && it.name !in excludedPrefs }
             ?.sortedBy { it.name }
             ?.forEach { file ->
                 val zipPath = "shared_prefs/${file.name}"
@@ -301,7 +323,11 @@ class BackupEngine(
             skippedProviderKeys = skippedProviderKeys,
             skippedPrefs = skippedPrefs,
             excluded = excludedDirs.map { "$it/ (large, not included)" } +
-                listOf("noBackupFilesDir/adb/ (wireless-debugging key, must re-pair)"),
+                listOf(
+                    "$REMINDER_OCCURRENCES_FILE (per-device reminder state)",
+                    "shared_prefs/$REMINDER_STATE_PREF (per-device reminder diagnostics)",
+                    "noBackupFilesDir/adb/ (wireless-debugging key, must re-pair)",
+                ),
             appLanguageTag = readAppLanguage(),
         )
         ZipOutputStream(openOutput()).use { zip ->
@@ -338,18 +364,22 @@ class BackupEngine(
         // Validate all destination paths before staging, and snapshot obsolete files
         // before temporary imports appear in the tree. Excluded data stays outside
         // the replacement scope, just as it is outside the export scope.
-        val targets = manifest.entries.associate { it.path to targetFile(it.path) }
+        // 单次提醒账本/提醒诊断偏好只认本机:旧备份里带着的也跳过,不覆盖这台设备正在用的推迟/完成记录与诊断状态。
+        val liveEntries = manifest.entries.filterNot { it.path == REMINDER_OCCURRENCES_ZIP || it.path == REMINDER_STATE_ZIP }
+        val targets = liveEntries.associate { it.path to targetFile(it.path) }
         if (mode != BackupImportMode.REPLACE_ALL && hasChatsOrProviders()) {
             throw BackupReplaceRequiredException(BackupImportMode.REPLACE_ALL)
         }
-        if (mode == BackupImportMode.UNCONFIRMED && overwritesLocal(manifest, byPath, targets)) {
+        if (mode == BackupImportMode.UNCONFIRMED && overwritesLocal(manifest, liveEntries, byPath, targets)) {
             throw BackupReplaceRequiredException(BackupImportMode.OVERWRITE_MATCHING)
         }
         // 导入前盘上的偏好文件：「全部替换」会删掉备份里没有的那些，换完它们已不在盘上，也得让进程里的缓存重读
         val prefsBefore = prefsFileNames()
         val obsolete = if (mode == BackupImportMode.REPLACE_ALL) {
             val retained = targets.values.toSet()
-            val prefs = sharedPrefsDir.listFiles()?.filter { it.isFile && it.name.endsWith(".xml") }.orEmpty()
+            // 本地的提醒诊断偏好不在替换范围里(和被排除的目录/文件一样留着);旧备份里带进来的已被 liveEntries 过滤
+            val prefs = sharedPrefsDir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".xml") && it.name !in excludedPrefs }.orEmpty()
             (collectFiles().map { it.second } + prefs).filter { it.canonicalFile !in retained }
         } else emptyList()
         // Stage every entry before replacing anything: a corrupt payload or a full
@@ -359,7 +389,7 @@ class BackupEngine(
         var released = false
         try {
             try {
-                manifest.entries.forEach { info ->
+                liveEntries.forEach { info ->
                     val bytes = byPath[info.path]
                         ?: throw BackupException("Backup is missing ${info.path}")
                     val target = targets.getValue(info.path)
@@ -428,9 +458,10 @@ class BackupEngine(
      */
     private fun overwritesLocal(
         manifest: BackupManifest,
+        entries: List<BackupEntryInfo>,
         payloads: Map<String, ByteArray>,
         targets: Map<String, File>,
-    ): Boolean = manifest.entries.any { info ->
+    ): Boolean = entries.any { info ->
         val target = targets.getValue(info.path)
         val incoming = payloads.getValue(info.path)
         when {
@@ -456,7 +487,8 @@ class BackupEngine(
         if (!filesDir.isDirectory) return emptyList()
         return filesDir.walkTopDown()
             .onEnter { dir -> dir == filesDir || !excluded(dir) }
-            .filter { it.isFile && !it.name.endsWith(".tmp") }
+            .filter { it.isFile && !it.name.endsWith(".tmp") &&
+                it.relativeTo(filesDir).invariantSeparatorsPath !in excludedFiles }
             .map { file -> "files/${file.relativeTo(filesDir).invariantSeparatorsPath}" to file }
             .sortedBy { it.first }
             .toList()

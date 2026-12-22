@@ -28,6 +28,8 @@ enum class PlanValidation {
     InvalidCooldown,
     InvalidExecutionWindow,
     InvalidCallNumber,
+    /** 提醒绑定的任务目标超过 4000 字符。 */
+    InvalidReminderLink,
 }
 
 private val CALL_NUMBER_SEPARATORS = Regex("[ ().-]")
@@ -61,6 +63,12 @@ data class PlanDraft(
     val preauthorizedCallNumber: String = "",
     /** 复制的首次执行恰好是回拨后重复的钟点时，保留它的偏移；时间框文字和时区没改过就按这个精确时刻保存，跟重复方式无关。 */
     val copiedFirstAt: ZonedDateTime? = null,
+    /** 提醒时附上今天的日程;任务计划恒为 None。 */
+    val reminderContext: ReminderContext = ReminderContext.None,
+    /** 点「去做」时:打开计划,或启动绑定的任务;任务计划恒为 OpenPlan。 */
+    val reminderLaunch: ReminderLaunch = ReminderLaunch.OpenPlan,
+    /** 绑定任务的 goal;仅提醒且 RunLinkedTask 时保存,任务计划恒为空。 */
+    val reminderLinkGoal: String = "",
 )
 
 private val EDIT_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
@@ -136,6 +144,9 @@ fun TriggerDefinition.toPlanDraft(): PlanDraft {
         windowStart = custom?.let { formatExecutionWindowMinute(it.startMinute) } ?: "22:00",
         windowEnd = custom?.let { formatExecutionWindowMinute(it.endMinute) } ?: "02:00",
         preauthorizedCallNumber = preauthorizedCallNumber.orEmpty(),
+        reminderContext = this.reminderContext,
+        reminderLaunch = this.reminderLaunch,
+        reminderLinkGoal = reminderLinkGoal.orEmpty(),
     )
 }
 
@@ -276,6 +287,8 @@ fun editedTrigger(
         minutes * 60_000
     } else null
     val reminderText = content.takeIf { draft.reminder }
+    // 任务计划一律清掉提醒专用设置,忽略表单残留;提醒模式才校验,且只有绑定任务模式保留 linkGoal。
+    val reminderFields = planReminderFields(draft.reminder, draft.reminderContext, draft.reminderLaunch, draft.reminderLinkGoal)
     val preauthorizedCallNumber = if (draft.reminder) null else draft.preauthorizedCallNumber.trim().ifEmpty { null }
         ?.let { normalizedCallNumber(it) ?: invalid(PlanValidation.InvalidCallNumber) }
     val base = original ?: TriggerDefinition(newId, newThreadId, content, nextAt, source = source)
@@ -287,6 +300,9 @@ fun editedTrigger(
         enabled = draft.enabled,
         idleOnly = draft.whenIdle,
         reminderText = reminderText,
+        reminderContext = reminderFields.context,
+        reminderLaunch = reminderFields.launch,
+        reminderLinkGoal = reminderFields.linkGoal,
         calendarTime = calendarTime,
         calendarZone = calendarZone,
         calendarDays = calendarDays,
@@ -298,6 +314,26 @@ fun editedTrigger(
         preauthorizedCallNumber = preauthorizedCallNumber,
     )
     return if (original == null) updated else updated.withConditionHistoryFrom(original)
+}
+
+/** 提醒专用字段落盘后的取值:任务计划一律 None/OpenPlan/null;提醒只保留 RunLinkedTask 的绑定任务。 */
+internal data class PlanReminderFields(val context: ReminderContext, val launch: ReminderLaunch, val linkGoal: String?)
+
+/**
+ * 编辑器([editedTrigger])与模型工具(ScheduleTask 新建)共用的提醒字段规则:
+ * 任务计划忽略残留;提醒先 trim,空白按 null,超 4000 字抛 [PlanValidation.InvalidReminderLink],
+ * 只有 RunLinkedTask 才保留 linkGoal(OpenPlan 时置 null)。
+ */
+internal fun planReminderFields(
+    reminder: Boolean,
+    context: ReminderContext,
+    launch: ReminderLaunch,
+    linkGoal: String?,
+): PlanReminderFields {
+    if (!reminder) return PlanReminderFields(ReminderContext.None, ReminderLaunch.OpenPlan, null)
+    val trimmed = linkGoal?.trim()?.ifEmpty { null }
+    if (trimmed != null && trimmed.length > 4_000) invalid(PlanValidation.InvalidReminderLink)
+    return PlanReminderFields(context, launch, trimmed?.takeIf { launch == ReminderLaunch.RunLinkedTask })
 }
 
 private fun invalid(reason: PlanValidation): Nothing = throw PlanValidationException(reason)

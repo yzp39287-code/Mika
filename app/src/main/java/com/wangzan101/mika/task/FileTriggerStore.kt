@@ -3,6 +3,8 @@ package com.wangzan101.mika.task
 import com.wangzan101.mika.core.trigger.ConditionNotify
 import com.wangzan101.mika.core.trigger.ExecutionWindow
 import com.wangzan101.mika.core.trigger.MemoryTriggerStore
+import com.wangzan101.mika.core.trigger.ReminderContext
+import com.wangzan101.mika.core.trigger.ReminderLaunch
 import com.wangzan101.mika.core.trigger.normalizedCallNumber
 import com.wangzan101.mika.core.trigger.TriggerDefinition
 import com.wangzan101.mika.core.trigger.TriggerSnapshot
@@ -39,6 +41,13 @@ private data class ConditionPlanState(
     val miniappFeed: String? = null,
     /** 建计划的渠道;旧版不认识,只能放在这里。 */
     val channelPeer: com.wangzan101.mika.core.run.ChannelPeer? = null,
+    /**
+     * 提醒专用字段(主动定时提醒 §2.2):旧版不认识,只能放在这里;仅 reminderText != null 时有意义,
+     * 切回任务计划(reminderText == null)时不写、读回时清空。未知枚举值由 CONDITION_JSON 回落默认。
+     */
+    val reminderContext: ReminderContext = ReminderContext.None,
+    val reminderLaunch: ReminderLaunch = ReminderLaunch.OpenPlan,
+    val reminderLinkGoal: String? = null,
 )
 
 @Serializable
@@ -57,7 +66,11 @@ private data class ConditionPlanSnapshot(
 @Serializable
 private data class ConditionPlanVersion(val primaryHash: String, val states: Map<String, ConditionPlanState>)
 
-private val CONDITION_JSON = Json { ignoreUnknownKeys = true }
+// 未知键忽略;未知枚举值(如新版写入的新状态)落到属性默认值,不让坏 sidecar 连累整份计划。
+private val CONDITION_JSON = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+/** 提醒绑定的任务目标最大长度,与 [TriggerDefinition] 的 init 校验保持一致。 */
+private const val MAX_REMINDER_LINK_GOAL = 4_000
 
 private fun ByteArray.sha256(): String =
     MessageDigest.getInstance("SHA-256").digest(this).joinToString("") { "%02x".format(it) }
@@ -65,6 +78,7 @@ private fun ByteArray.sha256(): String =
 private fun TriggerDefinition.conditionState() = ConditionPlanState(
     notifyWhen, cooldownMs, lastValue, baselineValue, baselineAtMs, lastFiredAtMs, calendarTimes, source,
     executionWindowZone, executionWindows, preauthorizedCallNumber, miniappId, miniappFeed, channelPeer,
+    reminderContext, reminderLaunch, reminderLinkGoal,
 )
 
 private fun TriggerSnapshot.conditionStates(): Map<String, ConditionPlanState> =
@@ -86,6 +100,10 @@ private fun TriggerDefinition.legacy() = copy(
     miniappId = null,
     miniappFeed = null,
     channelPeer = null,
+    // 提醒专用字段也只进 sidecar;主文件必须保持旧 schema,旧版才读得回整份计划。
+    reminderContext = ReminderContext.None,
+    reminderLaunch = ReminderLaunch.OpenPlan,
+    reminderLinkGoal = null,
 )
 
 private fun TriggerDefinition.withConditionState(state: ConditionPlanState?): TriggerDefinition {
@@ -97,6 +115,15 @@ private fun TriggerDefinition.withConditionState(state: ConditionPlanState?): Tr
         state.executionWindows.isNotEmpty() && state.executionWindows.all(::isValidExecutionWindow) &&
             runCatching { java.time.ZoneId.of(zone) }.isSuccess
     }
+    // 提醒专用字段:只有固定提醒才有意义。任务计划一律清空;绑定任务目标要非空且 ≤4000 字,
+    // 且只在显式 RunLinkedTask 时保留(与 PlanEditor 的写入口径一致),坏 sidecar 里的半截组合降级为默认。
+    val reminder = reminderText != null
+    val reminderLinkGoal = if (reminder && state.reminderLaunch == ReminderLaunch.RunLinkedTask) {
+        state.reminderLinkGoal?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_REMINDER_LINK_GOAL }
+    } else {
+        null
+    }
+    val reminderLaunch = if (reminderLinkGoal != null) ReminderLaunch.RunLinkedTask else ReminderLaunch.OpenPlan
     val plan = copy(
         source = state.source,
         calendarTimes = times,
@@ -108,6 +135,9 @@ private fun TriggerDefinition.withConditionState(state: ConditionPlanState?): Tr
         miniappId = state.miniappId?.takeIf { state.miniappFeed != null },
         miniappFeed = state.miniappFeed?.takeIf { state.miniappId != null },
         channelPeer = state.channelPeer,
+        reminderContext = if (reminder) state.reminderContext else ReminderContext.None,
+        reminderLaunch = reminderLaunch,
+        reminderLinkGoal = reminderLinkGoal,
     )
     if (conditionGoal == null) return plan
     return plan.copy(

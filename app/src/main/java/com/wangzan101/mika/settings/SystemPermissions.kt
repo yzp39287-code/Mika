@@ -78,7 +78,8 @@ object SystemPermissions {
                 else -> true
             }
             val lowered = if (p == SystemPermission.Notifications && level == PermissionLevel.On) {
-                listOf(status.attentionLowered, status.resultLowered).count { it }
+                // 提醒频道被关掉/调低也要算进来:固定提醒走它,不弹出时用户会以为提醒没生效
+                listOf(status.attentionLowered, status.resultLowered, reminderChannelBlockedOrSilent(context)).count { it }
             } else 0
             PermissionRow(p, level, used, lowered)
         }
@@ -86,6 +87,23 @@ object SystemPermissions {
 
     fun missing(context: Context, status: SystemStatus): List<SystemPermission> =
         read(context, status).filter { it.missing }.map { it.permission }
+
+    /**
+     * 提醒频道(task_reminder)有没有被关掉/调低到不弹出/所在分组被屏蔽。
+     * 频道还没建不算(首次发提醒时会按高优先级建);读不到系统服务时按没问题算,不误报。
+     */
+    fun reminderChannelBlockedOrSilent(context: Context): Boolean = runCatching {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val channel = manager.getNotificationChannel(reminderChannelId()) ?: return false
+        val groupBlocked = channel.group?.let { manager.getNotificationChannelGroup(it)?.isBlocked } == true
+        reminderChannelNeedsAttention(channel.importance, groupBlocked)
+    }.getOrDefault(false)
+
+    /** 纯判定:频道存在且重要程度低于「弹出」(含被关)或所在分组被屏蔽。 */
+    internal fun reminderChannelNeedsAttention(importance: Int?, groupBlocked: Boolean): Boolean =
+        importance != null && (importance < NotificationManager.IMPORTANCE_HIGH || groupBlocked)
+
+    private fun reminderChannelId(): String = com.wangzan101.mika.task.reminder.ReminderNotifier.CHANNEL_REMINDER
 
     fun notificationsOn(context: Context): Boolean = runCatching {
         val granted = Build.VERSION.SDK_INT < 33 ||

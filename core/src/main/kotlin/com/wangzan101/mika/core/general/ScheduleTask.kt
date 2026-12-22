@@ -25,11 +25,14 @@ import com.wangzan101.mika.core.trigger.PlanExecutionWindow
 import com.wangzan101.mika.core.trigger.PlanRepeat
 import com.wangzan101.mika.core.trigger.PlanValidation
 import com.wangzan101.mika.core.trigger.PlanValidationException
+import com.wangzan101.mika.core.trigger.ReminderContext
+import com.wangzan101.mika.core.trigger.ReminderLaunch
 import com.wangzan101.mika.core.trigger.TriggerDefinition
 import com.wangzan101.mika.core.trigger.customExecutionWindow
 import com.wangzan101.mika.core.trigger.editedTrigger
 import com.wangzan101.mika.core.trigger.nextCalendarAt
 import com.wangzan101.mika.core.trigger.normalizedCalendarTimes
+import com.wangzan101.mika.core.trigger.planReminderFields
 import com.wangzan101.mika.core.trigger.toPlanDraft
 import com.wangzan101.mika.core.trigger.upcoming
 import java.time.Instant
@@ -72,6 +75,10 @@ internal object ScheduleTask : AgentTool {
             listOf("becomes_met", "each_time_met")),
         "cooldownMinutes" to int("With condition: minimum minutes between goal runs. For edit, 0 clears the cooldown.", 0, 525600),
         "reminder" to str("Fixed reminder text, delivered without a model. For edit, an empty string switches back to a normal task."),
+        "with_today_agenda" to bool("Only with a fixed reminder: attach today's remaining calendar events (read-only, at most 5-6 lines) to the reminder notification. If calendar access is unavailable or the query fails, the reminder is still delivered without the agenda and no permission prompt appears."),
+        "reminder_launch" to str("Only with a fixed reminder: what the notification's Go action does. open_plan (default) only opens the plan in Work and starts no model or task; run_linked_task starts the task in reminder_link_goal when the user taps Go (set reminder_link_goal too, otherwise Go just opens the plan).",
+            listOf("open_plan", "run_linked_task")),
+        "reminder_link_goal" to str("Only with a fixed reminder: goal of the Work task started by reminder_launch=run_linked_task, up to 4000 characters. On edit, an empty string clears it. It is cleared when reminder_launch is open_plan or when switching back to a normal task; supplying reminder-only options without a fixed reminder is rejected."),
         "whenIdle" to bool("If true, run only while no foreground task is active; the watchdog retries while busy."),
         "executionWindow" to str("When model work may run: anytime (default), deepseek_off_peak, or custom. Due runs wait for the next opening; run_now and fixed reminders bypass it.", listOf("anytime", "deepseek_off_peak", "custom")),
         "executionStart" to str("With custom: local window start HH:mm. Windows may cross midnight."),
@@ -93,7 +100,12 @@ internal object ScheduleTask : AgentTool {
                     add(buildJsonObject {
                         put("id", plan.id); put("threadId", plan.threadId); put("goal", plan.goal); put("enabled", plan.enabled)
                         put("nextAtMs", plan.nextAtMs); put("nextAt", Instant.ofEpochMilli(plan.nextAtMs).toString())
-                        plan.reminderText?.let { put("reminder", it) }
+                        plan.reminderText?.let {
+                            put("reminder", it)
+                            put("with_today_agenda", plan.reminderContext == ReminderContext.TodayAgenda)
+                            put("reminder_launch", reminderLaunchWire(plan.reminderLaunch))
+                            plan.reminderLinkGoal?.let { link -> put("reminder_link_goal", link) }
+                        }
                         plan.intervalMs?.let { put("intervalMinutes", it / 60_000) }
                         if (plan.calendarTimes.isNotEmpty()) {
                             put("repeatTimes", buildJsonArray { plan.calendarClocks().forEach { add(JsonPrimitive(it)) } })
@@ -129,7 +141,12 @@ internal object ScheduleTask : AgentTool {
                     put("changed", true); put("triggerId", id); put("enabled", updated.enabled)
                     // 报出实际存下的内容,让模型能核对「改好了」是不是真的落了盘,而不是凭自己的回执臆断
                     put("goal", updated.goal)
-                    updated.reminderText?.let { put("reminder", it) }
+                    updated.reminderText?.let {
+                        put("reminder", it)
+                        put("with_today_agenda", updated.reminderContext == ReminderContext.TodayAgenda)
+                        put("reminder_launch", reminderLaunchWire(updated.reminderLaunch))
+                        updated.reminderLinkGoal?.let { link -> put("reminder_link_goal", link) }
+                    }
                     listOfNotNull(
                         stillOffNote(a.o["enabled"]?.takeIf { it !is JsonNull }?.let { a.bool("enabled", updated.enabled) }, updated.enabled),
                         // 固定提醒的卡片按 reminderText 显示:只改 goal、没改 reminder 时,用户看到的文字不会变
@@ -206,6 +223,23 @@ internal object ScheduleTask : AgentTool {
         if (reminder != null && condition != null) return ToolExecution(okObj {
             put("scheduled", false); put("reason", "reminder_and_condition_conflict")
         })
+        val withTodayAgenda = a.bool("with_today_agenda", false)
+        val launchRaw = a.str("reminder_launch")
+        val reminderLaunch = launchRaw?.let { parseReminderLaunch(it) ?: return ToolExecution(okObj {
+            put("scheduled", false); put("reason", "invalid_reminder_launch")
+        }) }
+        val linkGoalArg = a.str("reminder_link_goal", min = 0)?.trim()?.ifEmpty { null }
+        // with_today_agenda / reminder_launch=run_linked_task / reminder_link_goal 只属于固定提醒
+        if (reminder == null && (withTodayAgenda || reminderLaunch == ReminderLaunch.RunLinkedTask || linkGoalArg != null)) {
+            return ToolExecution(okObj { put("scheduled", false); put("reason", "reminder_option_without_reminder") })
+        }
+        // 和编辑器走同一套提醒字段规则(trim、≤4000、OpenPlan 清 linkGoal)
+        val requestedContext = if (reminder != null && withTodayAgenda) ReminderContext.TodayAgenda else ReminderContext.None
+        val reminderFields = try {
+            planReminderFields(reminder != null, requestedContext, reminderLaunch ?: ReminderLaunch.OpenPlan, linkGoalArg)
+        } catch (e: PlanValidationException) {
+            return ToolExecution(okObj { put("scheduled", false); put("reason", "invalid_reminder_link") })
+        }
         val execution = try { executionSpec(a) } catch (e: PlanValidationException) {
             return ToolExecution(okObj { put("scheduled", false); put("reason", "invalid_execution_window") })
         }
@@ -224,13 +258,19 @@ internal object ScheduleTask : AgentTool {
             calendarTime = clocks?.first(), calendarZone = if (clocks != null) zone else null, calendarDays = days,
             notifyWhen = notifyWhen, cooldownMs = cooldown, enabled = a.bool("enabled", true),
             calendarTimes = clocks?.takeIf { it.size > 1 }.orEmpty(),
-            executionWindowZone = execution.zone, executionWindows = execution.windows)
+            executionWindowZone = execution.zone, executionWindows = execution.windows,
+            reminderContext = reminderFields.context, reminderLaunch = reminderFields.launch, reminderLinkGoal = reminderFields.linkGoal)
         val create = ctx.config.scheduleTrigger ?: return ToolExecution(okObj {
             put("scheduled", false); put("reason", "unavailable")
         })
         val saved = create(trigger)
         return ToolExecution(committed = true, content = okObj {
             put("scheduled", true); put("triggerId", trigger.id); put("atMs", at)
+            if (reminder != null) {
+                put("with_today_agenda", reminderFields.context == ReminderContext.TodayAgenda)
+                put("reminder_launch", reminderLaunchWire(reminderFields.launch))
+                reminderFields.linkGoal?.let { put("reminder_link_goal", it) }
+            }
             reminderWarning(saved)
             if (!saved.onTime) {
                 put("exactAlarm", false)
@@ -307,11 +347,33 @@ internal object ScheduleTask : AgentTool {
         PlanExecutionWindow.Custom -> "custom"
     }
 
+    private fun parseReminderLaunch(raw: String): ReminderLaunch? = when (raw) {
+        "open_plan" -> ReminderLaunch.OpenPlan
+        "run_linked_task" -> ReminderLaunch.RunLinkedTask
+        else -> null
+    }
+
+    private fun reminderLaunchWire(launch: ReminderLaunch): String = when (launch) {
+        ReminderLaunch.OpenPlan -> "open_plan"
+        ReminderLaunch.RunLinkedTask -> "run_linked_task"
+    }
+
     /** 缺省字段保留；清空钟点/间隔、条件、提醒和冷却有显式的空值语义。验证与页面共用。 */
     private fun editedPlan(a: Args, original: TriggerDefinition): TriggerDefinition {
         val goal = a.str("goal", max = 4000) ?: original.goal
         val reminder = a.str("reminder", min = 0, max = 2000)?.trim()?.ifEmpty { null }
             .let { if (a.o["reminder"] == null || a.o["reminder"] is JsonNull) original.reminderText else it }
+        val agendaGiven = a.o["with_today_agenda"].let { it != null && it !is JsonNull }
+        val withTodayAgenda = a.bool("with_today_agenda", false)
+        val launchArg = a.str("reminder_launch")?.let {
+            parseReminderLaunch(it) ?: throw ArgError("reminder_launch", "must be open_plan or run_linked_task")
+        }
+        val linkGoalGiven = a.o["reminder_link_goal"].let { it != null && it !is JsonNull }
+        val linkGoalArg = a.str("reminder_link_goal", min = 0)?.trim()?.ifEmpty { null }
+        // 提醒专用选项不给任务计划:和新建一致直接拒绝,不悄悄忽略
+        if (reminder == null && (withTodayAgenda || launchArg == ReminderLaunch.RunLinkedTask || linkGoalArg != null)) {
+            throw ArgError("reminder", "with_today_agenda, reminder_launch=run_linked_task and reminder_link_goal require a fixed reminder")
+        }
         val condition = a.str("condition", min = 0, max = 2000)?.trim() ?: original.conditionGoal.orEmpty()
         val execution = executionSpec(a, original)
         if (reminder != null && a.str("executionWindow") != null && execution.mode != PlanExecutionWindow.Anytime) invalidWindow()
@@ -350,6 +412,15 @@ internal object ScheduleTask : AgentTool {
             cooldownMinutes = cooldown?.takeIf { it > 0 }?.toString() ?: if (cooldown == null) original.cooldownMs?.let { (it / 60_000).toString() }.orEmpty() else "",
             executionWindow = execution.mode, windowStart = execution.start, windowEnd = execution.end,
             executionZone = execution.zone ?: original.toPlanDraft().executionZone,
+            // 切回任务计划时提醒选项一律清掉;提醒计划按本次参数或原值保留,linkGoal 交给 editedTrigger 校验/清理
+            reminderContext = if (reminder != null) {
+                if (agendaGiven) { if (withTodayAgenda) ReminderContext.TodayAgenda else ReminderContext.None }
+                else original.reminderContext
+            } else ReminderContext.None,
+            reminderLaunch = if (reminder != null) launchArg ?: original.reminderLaunch else ReminderLaunch.OpenPlan,
+            reminderLinkGoal = if (reminder != null) {
+                if (linkGoalGiven) linkGoalArg.orEmpty() else original.reminderLinkGoal.orEmpty()
+            } else "",
         )
         val floor = if (clocks.isNotEmpty() && a.str("at") != null) {
             val first = runCatching { Instant.parse(at).toEpochMilli() }.getOrElse { throw ArgError("at", "must be ISO 8601 with timezone") }

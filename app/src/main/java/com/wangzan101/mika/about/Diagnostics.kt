@@ -42,6 +42,11 @@ data class DiagnosticsSnapshot(
     val recentLog: List<String> = emptyList(),
     /** 这个进程的冷启动耗时(主线程上各步);旧的调用处不给就不写这一段。 */
     val startup: com.wangzan101.mika.diag.StartupReport? = null,
+    /**
+     * 定时提醒的状态行(来自 [com.wangzan101.mika.task.reminder.ReminderDiagnostics.lines]):只有状态/时间/数量/ID/码,
+     * 不含提醒正文或日历内容;旧的调用处不给就不写这一段。
+     */
+    val reminders: List<String>? = null,
 ) {
     /** 一次崩溃:时间、类别(crash、anr、native、lowmemory)、哪个进程、一行标题(异常类名和消息)。 */
     data class Crash(val atMs: Long, val kind: String, val process: String, val headline: String)
@@ -202,6 +207,12 @@ object Diagnostics {
         m.accountLastFailure?.let { f ->
             line("account last sign-in failure", "${ago(s.generatedAtMs - f.atMs)}: ${f.kind}" +
                 (f.code?.let { " (code $it)" } ?: "") + f.detail.takeIf { it.isNotBlank() }?.let { " — ${it.take(MAX_ERROR)}" }.orEmpty())
+        }
+
+        // 定时提醒只列状态/时间/数量/ID/结果码,不列提醒正文或日历内容
+        s.reminders?.let { lines ->
+            section("Scheduled reminders")
+            if (lines.isEmpty()) appendLine("none") else lines.forEach { appendLine(it) }
         }
 
         s.speech?.let { v ->

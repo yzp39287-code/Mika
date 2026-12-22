@@ -9,6 +9,9 @@ import android.app.AlarmManager
 /**
  * 开机广播的入口:清单里登记的是这个全名;实现在手机能力里。
  * App 更新后([Intent.ACTION_MY_PACKAGE_REPLACED])和开机一样恢复附属服务,见 [BootRestoreHandler.isRestart]。
+ * 提醒/计划的闹钟恢复(开机、更新、改时间、换时区、精确闹钟权限变化)也走这里:先 [TriggerRuntime.rearm],
+ * 换时区时再 [TriggerRuntime.syncTimeZone](内部会按新时区重排);两处都只重新布置闹钟,不启动任何前台服务。
+ * 如果以后另拆 ScheduleRestoreReceiver,让清单只把调度广播投给其中一个,避免同一广播重复 rearm。
  */
 class BootRestoreReceiver : BootRestoreHandler() {
     override fun onReceive(context: Context, intent: Intent) {

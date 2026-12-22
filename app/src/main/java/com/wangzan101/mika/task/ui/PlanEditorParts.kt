@@ -211,4 +211,5 @@ internal fun planValidationText(reason: PlanValidation): String = tr(when (reaso
     PlanValidation.InvalidCooldown -> R.string.plans_error_cooldown
     PlanValidation.InvalidExecutionWindow -> R.string.plans_error_window
     PlanValidation.InvalidCallNumber -> R.string.plans_preauth_call_invalid
+    PlanValidation.InvalidReminderLink -> R.string.plans_error_reminder_link
 })

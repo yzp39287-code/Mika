@@ -1,47 +1,49 @@
 package com.wangzan101.mika.task.ui
 
-import com.wangzan101.mika.i18n.ClockFormat
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import com.wangzan101.mika.R
-import com.wangzan101.mika.i18n.tr
-import com.wangzan101.mika.i18n.trPlural
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.provider.Settings
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import com.wangzan101.mika.task.TaskService
-import com.wangzan101.mika.task.reminderNotificationsOn
-import com.wangzan101.mika.settings.SystemPermissions
-import com.wangzan101.mika.ui.components.NoticeBanner
-import com.wangzan101.mika.ui.components.TileTone
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import com.wangzan101.mika.chat.ConversationStore
-import com.wangzan101.mika.ui.components.MikaDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.delay
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.wangzan101.mika.R
+import com.wangzan101.mika.chat.ConversationStore
+import com.wangzan101.mika.chat.ui.draft
 import com.wangzan101.mika.core.trigger.CONDITION_COOLDOWN
 import com.wangzan101.mika.core.trigger.CONDITION_NOT_MET
 import com.wangzan101.mika.core.trigger.CONDITION_PLAN_DISABLED
 import com.wangzan101.mika.core.trigger.CONDITION_PLAN_EDITED
 import com.wangzan101.mika.core.trigger.ConditionNotify
+import com.wangzan101.mika.core.trigger.ReminderContext
+import com.wangzan101.mika.core.trigger.ReminderLaunch
 import com.wangzan101.mika.core.trigger.TriggerDefinition
 import com.wangzan101.mika.core.trigger.TriggerSnapshot
 import com.wangzan101.mika.core.trigger.TriggerWindow
@@ -49,54 +51,328 @@ import com.wangzan101.mika.core.trigger.TriggerWindowState
 import com.wangzan101.mika.core.trigger.canToggle
 import com.wangzan101.mika.core.trigger.toCopyPlanDraft
 import com.wangzan101.mika.core.trigger.upcoming
+import com.wangzan101.mika.i18n.ClockFormat
+import com.wangzan101.mika.i18n.tr
+import com.wangzan101.mika.i18n.trPlural
+import com.wangzan101.mika.i18n.uiLocale
+import com.wangzan101.mika.settings.ui.models.refresh
+import com.wangzan101.mika.task.INEXACT_ALARM_SKIPPED
+import com.wangzan101.mika.task.OccurrenceState
+import com.wangzan101.mika.task.ReminderOccurrences
+import com.wangzan101.mika.task.TEST_REMINDER_PREFIX
 import com.wangzan101.mika.task.TriggerRuntime
+import com.wangzan101.mika.task.reminder.BatteryState
+import com.wangzan101.mika.task.reminder.ExactAlarmState
+import com.wangzan101.mika.task.reminder.ReadinessLevel
+import com.wangzan101.mika.task.reminder.ReminderChannelState
+import com.wangzan101.mika.task.reminder.ReminderNotifier
+import com.wangzan101.mika.task.reminder.ReminderOemGuidance
+import com.wangzan101.mika.task.reminder.ReminderReadiness
+import com.wangzan101.mika.task.reminder.ReminderReadinessInput
 import com.wangzan101.mika.ui.components.ActionSheet
 import com.wangzan101.mika.ui.components.BarIconButton
 import com.wangzan101.mika.ui.components.EmptyNote
 import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
+import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
+import com.wangzan101.mika.ui.components.MikaDialog
 import com.wangzan101.mika.ui.components.MikaSwitch
+import com.wangzan101.mika.ui.components.NoticeBanner
+import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.SheetAction
 import com.wangzan101.mika.ui.components.SubPage
+import com.wangzan101.mika.ui.components.TileTone
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 import java.time.Instant
-import com.wangzan101.mika.i18n.uiLocale
 import java.time.ZoneId
-import com.wangzan101.mika.chat.ui.draft
-import com.wangzan101.mika.settings.ui.models.refresh
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** 编辑时就提示,从系统设置回来时刷新。已绑定的消息渠道仍可独立送达。 */
+/** 提醒顶部告警用哪一句、点了打开应用通知总页还是提醒频道设置。 */
+private enum class ReminderWarning(val messageRes: Int, val channelSettings: Boolean) {
+    Notifications(R.string.reminder_notifications_blocked, false),
+    ChannelOff(R.string.reminder_channel_off, true),
+    ChannelSilent(R.string.reminder_channel_silent, true),
+}
+
+/** 读提醒就绪度;读不出来按「未知」处理(不误报就绪)。 */
+private fun readReadiness(context: Context): ReminderReadiness =
+    runCatching { ReminderReadiness.read(context) }
+        .getOrElse { ReminderReadiness.compute(ReminderReadinessInput(unreadable = true)) }
+
+private fun warningFor(readiness: ReminderReadiness): ReminderWarning? = when {
+    !readiness.notificationPermission -> ReminderWarning.Notifications
+    readiness.channel == ReminderChannelState.Off || readiness.channel == ReminderChannelState.GroupBlocked ->
+        ReminderWarning.ChannelOff
+    readiness.channel == ReminderChannelState.Silent -> ReminderWarning.ChannelSilent
+    else -> null
+}
+
+/**
+ * 提醒发不出去或可能不弹出时的顶部告警:只查通知总开关与新的提醒频道(task_reminder),不再看结果频道。
+ * 点告警打开对应系统设置:通知总开关关→应用通知设置,频道被关/调低→提醒频道设置。编辑器和计划页共用。
+ */
 @Composable
 internal fun ReminderNotificationWarning() {
     val context = LocalContext.current
-    var blocked by remember { mutableStateOf(false) }
+    var warning by remember { mutableStateOf<ReminderWarning?>(null) }
     LifecycleResumeEffect(context) {
-        blocked = !reminderNotificationsOn(context)
+        warning = warningFor(readReadiness(context))
         onPauseOrDispose {}
     }
-    if (blocked) {
+    warning?.let { w ->
         NoticeBanner(
-            tr(R.string.reminder_notifications_off),
+            tr(w.messageRes),
             Modifier.padding(vertical = 8.dp).testTag("reminder-notifications-off").clickable {
-                val appSettings = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                val target = if (!SystemPermissions.notificationsOn(context)) appSettings else
-                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                        .putExtra(Settings.EXTRA_CHANNEL_ID, TaskService.CHANNEL_RESULT)
-                runCatching { context.startActivity(target) }.recoverCatching { context.startActivity(appSettings) }
+                openReminderNotificationSettings(context, channel = w.channelSettings)
             },
             tone = TileTone.Warn,
         )
     }
 }
 
+/** 提醒就绪度的缺口项(纯判定,方便单测):通知总开关、提醒频道被关/调低、精确闹钟、后台受限、勿扰。 */
+internal enum class ReminderGap { Notifications, ChannelOff, ChannelSilent, ExactAlarm, Battery, Dnd }
+
+internal fun reminderGaps(readiness: ReminderReadiness): List<ReminderGap> = buildList {
+    if (!readiness.notificationPermission) add(ReminderGap.Notifications)
+    when (readiness.channel) {
+        ReminderChannelState.Off, ReminderChannelState.GroupBlocked -> add(ReminderGap.ChannelOff)
+        ReminderChannelState.Silent -> add(ReminderGap.ChannelSilent)
+        else -> Unit
+    }
+    if (readiness.exactAlarm == ExactAlarmState.Denied) add(ReminderGap.ExactAlarm)
+    if (readiness.battery == BatteryState.Restricted) add(ReminderGap.Battery)
+    if (readiness.dndActive) add(ReminderGap.Dnd)
+}
+
+internal fun reminderGapText(gap: ReminderGap): String = tr(when (gap) {
+    ReminderGap.Notifications -> R.string.plans_readiness_gap_notifications
+    ReminderGap.ChannelOff -> R.string.plans_readiness_gap_channel_off
+    ReminderGap.ChannelSilent -> R.string.plans_readiness_gap_channel_silent
+    ReminderGap.ExactAlarm -> R.string.plans_readiness_gap_exact
+    ReminderGap.Battery -> R.string.plans_readiness_gap_battery
+    ReminderGap.Dnd -> R.string.plans_readiness_gap_dnd
+})
+
+/** 缺口那一行点了会做什么(显示在标题下的副标题里)。 */
+internal fun reminderGapAction(gap: ReminderGap): String = tr(when (gap) {
+    ReminderGap.Notifications -> R.string.plans_resolve_notifications
+    ReminderGap.ChannelOff, ReminderGap.ChannelSilent -> R.string.plans_resolve_channel
+    ReminderGap.ExactAlarm -> R.string.plans_resolve_exact
+    ReminderGap.Battery -> R.string.plans_resolve_battery
+    ReminderGap.Dnd -> R.string.plans_resolve_dnd
+})
+
+private fun readinessTitle(level: ReadinessLevel): String = tr(when (level) {
+    ReadinessLevel.Ready -> R.string.plans_readiness_ready
+    ReadinessLevel.Degraded -> R.string.plans_readiness_degraded
+    ReadinessLevel.Blocked -> R.string.plans_readiness_blocked
+    ReadinessLevel.Unknown -> R.string.plans_readiness_unknown
+})
+
+private fun readinessTone(level: ReadinessLevel): TileTone = when (level) {
+    ReadinessLevel.Ready -> TileTone.Ok
+    ReadinessLevel.Degraded -> TileTone.Warn
+    ReadinessLevel.Blocked -> TileTone.Bad
+    ReadinessLevel.Unknown -> TileTone.Neutral
+}
+
+/**
+ * 提醒就绪度卡片:一行整体状态与关键缺口(点开处理指引)、一行「发送 1 分钟测试提醒」、一行后台设置指引。
+ * 全部是整行可点的列表项,不堆按钮;具体修复动作和 OEM 手动步骤放进指引弹窗。
+ */
+@Composable
+private fun ReminderReadinessCard(
+    readiness: ReminderReadiness,
+    onOpenGuide: () -> Unit,
+    onTest: () -> Unit,
+) {
+    val gaps = reminderGaps(readiness)
+    val subtitle = if (gaps.isNotEmpty()) gaps.joinToString(" · ") { reminderGapText(it) }
+    else if (readiness.overall == ReadinessLevel.Unknown) tr(R.string.plans_readiness_unknown_sub)
+    else tr(R.string.plans_readiness_ok_sub)
+    GroupCard {
+        ListRow(
+            icon = when (readiness.overall) {
+                ReadinessLevel.Ready -> MikaIcons.Check
+                ReadinessLevel.Blocked -> MikaIcons.Bell
+                else -> MikaIcons.Info
+            },
+            title = readinessTitle(readiness.overall),
+            subtitle = subtitle,
+            first = true,
+            tone = readinessTone(readiness.overall),
+            onClick = onOpenGuide,
+            modifier = Modifier.testTag("plans-readiness"),
+        ) { RowChevron() }
+        ListRow(
+            icon = MikaIcons.Clock,
+            title = tr(R.string.plans_test_reminder_title),
+            subtitle = tr(R.string.plans_test_reminder_sub),
+            onClick = onTest,
+            modifier = Modifier.testTag("plans-test-reminder"),
+        ) { RowChevron() }
+        ListRow(
+            icon = MikaIcons.Gear,
+            title = tr(R.string.plans_guide_entry),
+            subtitle = tr(R.string.plans_guide_entry_sub),
+            onClick = onOpenGuide,
+            modifier = Modifier.testTag("plans-guide-entry"),
+        ) { RowChevron() }
+    }
+}
+
+/**
+ * 提醒处理指引:先列当前缺口(点了直接跳对应系统设置),再列厂商保活/频道/精确闹钟的手动检查步骤
+ * (ReminderOemGuidance 只给标准设置页,不猜 OEM 组件),并带「带今日日程的测试」入口。
+ */
+@Composable
+private fun ReminderGuideDialog(
+    context: Context,
+    readiness: ReminderReadiness,
+    onDismiss: () -> Unit,
+    onFixNotifications: () -> Unit,
+    onTestWithAgenda: () -> Unit,
+) {
+    val gaps = reminderGaps(readiness)
+    val steps = remember(context) { ReminderOemGuidance.steps(context) }
+    val c = MikaTheme.colors
+    MikaDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr(R.string.plans_guide_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(tr(R.string.plans_guide_intro), style = MikaType.Hint, color = c.ink3)
+                Spacer(Modifier.height(8.dp))
+                gaps.forEachIndexed { index, gap ->
+                    ListRow(
+                        icon = null,
+                        title = reminderGapText(gap),
+                        subtitle = reminderGapAction(gap),
+                        first = index == 0,
+                        onClick = {
+                            onDismiss()
+                            resolveReminderGap(context, gap, onFixNotifications)
+                        },
+                        modifier = Modifier.testTag("plans-guide-gap-${gap.name.lowercase()}"),
+                    ) { RowChevron() }
+                }
+                ListRow(
+                    icon = MikaIcons.Clock,
+                    title = tr(R.string.plans_test_reminder_with_agenda),
+                    subtitle = tr(R.string.plans_test_reminder_with_agenda_sub),
+                    first = gaps.isEmpty(),
+                    onClick = {
+                        onDismiss()
+                        onTestWithAgenda()
+                    },
+                    modifier = Modifier.testTag("plans-guide-test-agenda"),
+                ) { RowChevron() }
+                Text(
+                    tr(R.string.plans_guide_checks_title),
+                    Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp),
+                    style = MikaType.Label,
+                    color = c.ink3,
+                )
+                steps.forEachIndexed { index, step ->
+                    val intent = step.intent
+                    ListRow(
+                        icon = null,
+                        title = stringResource(step.titleRes),
+                        subtitle = stringResource(step.bodyRes),
+                        first = false,
+                        onClick = intent?.let { target ->
+                            {
+                                onDismiss()
+                                openFirstSettings(context, target)
+                            }
+                        },
+                        modifier = Modifier.testTag("plans-guide-step-${step.kind.name.lowercase()}"),
+                    ) {
+                        if (intent == null) Text(tr(R.string.plans_guide_manual), style = MikaType.Caption, color = c.ink3)
+                        else Text(tr(R.string.plans_guide_open), style = MikaType.Caption, color = c.ink2)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.plans_guide_close)) } },
+    )
+}
+
+/** 点缺口直接去对应设置页:通知权限先请求/去设置;提醒频道/精确闹钟/电池/勿扰走系统标准页。 */
+private fun resolveReminderGap(context: Context, gap: ReminderGap, onFixNotifications: () -> Unit) {
+    when (gap) {
+        ReminderGap.Notifications -> onFixNotifications()
+        ReminderGap.ChannelOff, ReminderGap.ChannelSilent -> openReminderNotificationSettings(context, channel = true)
+        ReminderGap.ExactAlarm -> openFirstSettings(
+            context, TriggerRuntime.exactAlarmSettings(context), appDetailsSettings(context),
+        )
+        ReminderGap.Battery -> openFirstSettings(
+            context,
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            appDetailsSettings(context),
+        )
+        ReminderGap.Dnd -> openFirstSettings(
+            context,
+            Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            appNotificationSettings(context),
+        )
+    }
+}
+
+private fun appNotificationSettings(context: Context) =
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+private fun appDetailsSettings(context: Context) =
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+/** 打开提醒专用频道的系统设置页;打不开退回应用通知总页。 */
+private fun openReminderNotificationSettings(context: Context, channel: Boolean) {
+    val app = appNotificationSettings(context)
+    if (!channel) {
+        openFirstSettings(context, app)
+        return
+    }
+    val channelPage = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .putExtra(Settings.EXTRA_CHANNEL_ID, ReminderNotifier.CHANNEL_REMINDER)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    openFirstSettings(context, channelPage, app)
+}
+
+/** 依次试,第一个能打开的系统页就用。 */
+private fun openFirstSettings(context: Context, vararg intents: Intent) {
+    for (intent in intents) {
+        try {
+            context.startActivity(intent)
+            return
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: SecurityException) {
+        }
+    }
+}
+
+/** 已到点但还没送出的推迟:算作「推迟中」的 triggerId(纯读取,不改账本)。 */
+private fun loadSnoozedTriggerIds(context: Context): Set<String> {
+    val now = System.currentTimeMillis()
+    return runCatching {
+        ReminderOccurrences.default(context).all()
+            .filter { it.state == OccurrenceState.Snoozed && (it.snoozeUntilMs ?: Long.MAX_VALUE) > now }
+            .mapTo(mutableSetOf()) { it.triggerId }
+    }.getOrDefault(emptySet())
+}
+
 /**
  * 已保存的定时任务:分「进行中」「已停用」两段,每条三行(做什么、什么时候与下次、上次结果),右边开关。
- * 点一行升起操作面板，可查看执行记录。右上角可手动新建；保存后让调度器重新布置系统闹钟。
+ * 顶部是提醒就绪度与测试/后台设置入口;点一行升起操作面板,可查看执行记录。右上角可手动新建；保存后让调度器重新布置系统闹钟。
  */
 @Composable
 fun PlansScreen(
@@ -106,22 +382,37 @@ fun PlansScreen(
 ) {
     BackHandler(onBack = onBack)
     var snapshot by remember { mutableStateOf(TriggerRuntime.snapshot(context)) }
+    var readiness by remember { mutableStateOf(readReadiness(context)) }
+    var snoozedIds by remember { mutableStateOf(loadSnoozedTriggerIds(context)) }
     var creating by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<TriggerDefinition?>(null) }
     var copying by remember { mutableStateOf<TriggerDefinition?>(null) }
     var deleting by remember { mutableStateOf<TriggerDefinition?>(null) }
     var acting by remember { mutableStateOf<TriggerDefinition?>(null) }
     var viewingHistory by remember { mutableStateOf<String?>(null) }
+    var guideOpen by remember { mutableStateOf(false) }
+    var testConfirm by remember { mutableStateOf(false) }
+    var testConfirmAgenda by remember { mutableStateOf(false) }
+    var pendingTestAgenda by remember { mutableStateOf(false) }
+    var testAfterPermission by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val deviceAccess = remember(context) {
         (context.applicationContext as? com.wangzan101.mika.MikaApp)?.deviceAccess?.settings
     }
-    // 从系统设置回来时重读
-    LifecycleResumeEffect(Unit) {
+    fun reloadReminderState() {
+        readiness = readReadiness(context)
+        snoozedIds = loadSnoozedTriggerIds(context)
+    }
+    fun refresh() {
         snapshot = TriggerRuntime.snapshot(context)
+        reloadReminderState()
+    }
+    // 从系统设置/通知动作回来时重读(就绪度、推迟状态、计划账本一起)
+    LifecycleResumeEffect(Unit) {
+        refresh()
         onPauseOrDispose {}
     }
-    fun refresh() { snapshot = TriggerRuntime.snapshot(context) }
     // 任务服务在后台写回执行状态。计划到点时重读，之后跟进「执行中」和「结果待确认」的窗口。
     LaunchedEffect(Unit) {
         val runs = PlanRunsInFlight()
@@ -135,6 +426,87 @@ fun PlansScreen(
             .onFailure { error = it.message ?: tr(R.string.op_failed) }
             .isSuccess
 
+    // 真跑一次测试提醒:顺着真实闹钟/通知链路;成功/可能延迟分开提示,结果马上在列表里看得到。
+    fun scheduleTest(withTodayAgenda: Boolean) {
+        val scheduled = runCatching { TriggerRuntime.scheduleTestReminder(context, withTodayAgenda) }
+            .onFailure { error = it.message ?: tr(R.string.op_failed) }
+        if (scheduled.isSuccess) {
+            error = null
+            val latest = readReadiness(context)
+            val mayBeLate = latest.exactAlarm == ExactAlarmState.Denied || latest.channel == ReminderChannelState.Silent ||
+                latest.battery == BatteryState.Restricted || latest.dndActive
+            Toast.makeText(
+                context,
+                tr(if (mayBeLate) R.string.plans_test_reminder_sent_late else R.string.plans_test_reminder_sent),
+                Toast.LENGTH_SHORT,
+            ).show()
+            refresh()
+        }
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        reloadReminderState()
+        if (granted) {
+            if (testAfterPermission) {
+                testAfterPermission = false
+                // 授权回来后再预检一次:提醒频道被关先修频道;精确闹钟未开仍弹「仍测试(可能延迟)」确认
+                val latest = readReadiness(context)
+                when {
+                    latest.channel == ReminderChannelState.Off || latest.channel == ReminderChannelState.GroupBlocked -> {
+                        Toast.makeText(context, tr(R.string.plans_test_reminder_need_channel), Toast.LENGTH_SHORT).show()
+                        openReminderNotificationSettings(context, channel = true)
+                    }
+                    latest.exactAlarm == ExactAlarmState.Denied -> {
+                        testConfirmAgenda = pendingTestAgenda
+                        testConfirm = true
+                    }
+                    else -> scheduleTest(pendingTestAgenda)
+                }
+            }
+        } else {
+            if (testAfterPermission) {
+                testAfterPermission = false
+                Toast.makeText(context, tr(R.string.plans_test_reminder_need_notifications), Toast.LENGTH_SHORT).show()
+            }
+            openReminderNotificationSettings(context, channel = false)
+        }
+    }
+    // 只请求/引导通知权限,不发测试;返回后由 LifecycleResumeEffect 刷新就绪度。
+    fun requestNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            testAfterPermission = false
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else openReminderNotificationSettings(context, channel = false)
+    }
+    // 发测试前的预检:没通知权限先请求/去设置;提醒频道被关先修频道;精确闹钟未授权时弹确认「仍测试(可能延迟)」。
+    fun beginTest(withTodayAgenda: Boolean) {
+        val r = readReadiness(context)
+        when {
+            !r.notificationPermission -> {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    pendingTestAgenda = withTodayAgenda
+                    testAfterPermission = true
+                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    Toast.makeText(context, tr(R.string.plans_test_reminder_need_notifications), Toast.LENGTH_SHORT).show()
+                    openReminderNotificationSettings(context, channel = false)
+                }
+            }
+            r.channel == ReminderChannelState.Off || r.channel == ReminderChannelState.GroupBlocked -> {
+                Toast.makeText(context, tr(R.string.plans_test_reminder_need_channel), Toast.LENGTH_SHORT).show()
+                openReminderNotificationSettings(context, channel = true)
+            }
+            r.exactAlarm == ExactAlarmState.Denied -> {
+                testConfirmAgenda = withTodayAgenda
+                testConfirm = true
+            }
+            else -> scheduleTest(withTodayAgenda)
+        }
+    }
+
     // 开着的(含正在跑的)在上一张卡,关着的和跑完没成功的一次性任务在下一张;拨开关只在原地变,不跳走。分法见 [planSection]
     val nowMs = System.currentTimeMillis()
     val sorted = snapshot.triggers.sortedBy { it.nextAtMs }
@@ -143,6 +515,8 @@ fun PlansScreen(
     // 小应用数据来源的计划标「属于 <名字>」:名字按 miniappId 现查(改名后也对),查不到用 id
     val miniAppNames = remember(snapshot) { miniAppNames(context, snapshot.triggers) }
     val feedTitles = remember(snapshot) { feedPlanTitles(context, snapshot.triggers) }
+    val hasTaskPlans = snapshot.triggers.any { it.reminderText == null }
+    val canExact = remember(readiness) { TriggerRuntime.canScheduleExactly(context) }
 
     SubPage(
         tr(R.string.drawer_plans), onBack,
@@ -154,6 +528,14 @@ fun PlansScreen(
     ) {
         error?.let { Text(it, Modifier.padding(bottom = 8.dp), style = MikaType.Caption, color = MikaTheme.colors.bad) }
         if (snapshot.triggers.any { it.reminderText != null }) ReminderNotificationWarning()
+        // 提醒就绪度 + 1 分钟测试 + 后台设置入口;没有计划时也给,第一次用就能验证通知/闹钟链路
+        GroupLabel(tr(R.string.plans_reminder_title))
+        ReminderReadinessCard(
+            readiness,
+            onOpenGuide = { guideOpen = true },
+            onTest = { beginTest(false) },
+        )
+        Spacer(Modifier.height(12.dp))
         if (snapshot.triggers.isEmpty()) {
             EmptyNote(tr(R.string.plans_empty))
         }
@@ -166,26 +548,71 @@ fun PlansScreen(
                     val canToggleHere = canTogglePlan(plan, snapshot.windows, nowMs)
                     PlanRow(plan, feedTitles[plan.id] ?: plan.reminderText ?: plan.goal, last, first = i == 0, canToggle = canToggleHere,
                         miniApp = plan.miniappId?.let { miniAppNames[it] ?: it },
+                        todayAgenda = plan.reminderText != null && plan.reminderContext == ReminderContext.TodayAgenda,
+                        snoozed = plan.id in snoozedIds,
+                        isTest = plan.id.startsWith(TEST_REMINDER_PREFIX),
+                        linked = plan.reminderText != null && plan.reminderLaunch == ReminderLaunch.RunLinkedTask,
                         onClick = { acting = plan }, onToggle = { on -> act { TriggerRuntime.setEnabled(context, plan.id, on) } })
                 }
             }
         }
+        // 未授予精确闹钟时任务计划不会自动启动,改为发通知;提醒也可能延迟。有任务计划且不可精确时写明。
+        if (hasTaskPlans && !canExact) FooterNote(tr(R.string.plans_inexact_hint), color = MikaTheme.colors.warn)
         // 熄屏、锁屏时有要处理的(精确闹钟、电池、自动解锁)才放一行,点了去手机操作处理
         if (deviceAccess != null) ScreenOffSummaryRow(deviceAccess, onOpenScreenOff)
         if (snapshot.triggers.isNotEmpty()) FooterNote(tr(R.string.plans_footer))
     }
 
+    if (guideOpen) {
+        ReminderGuideDialog(
+            context = context,
+            readiness = readiness,
+            onDismiss = { guideOpen = false },
+            onFixNotifications = { requestNotifications() },
+            onTestWithAgenda = { beginTest(true) },
+        )
+    }
+    if (testConfirm) {
+        MikaDialog(
+            onDismissRequest = { testConfirm = false },
+            title = { Text(tr(R.string.plans_test_reminder_exact_title)) },
+            text = { Text(tr(R.string.plans_test_reminder_exact_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val agenda = testConfirmAgenda
+                    testConfirm = false
+                    scheduleTest(agenda)
+                }) { Text(tr(R.string.plans_test_reminder_send_anyway)) }
+            },
+            dismissButton = { TextButton(onClick = { testConfirm = false }) { Text(tr(R.string.plans_test_reminder_cancel)) } },
+        )
+    }
+
     acting?.let { plan ->
         ActionSheet(
             feedTitles[plan.id] ?: plan.reminderText ?: plan.goal,
-            listOf(
-                SheetAction(tr(R.string.plans_open_chat)) { onOpenConversation(plan.threadId) },
+            listOfNotNull(
+                // 测试提醒没有来源对话,不提供「打开对话」
+                if (plan.id.startsWith(TEST_REMINDER_PREFIX)) null else
+                    SheetAction(tr(R.string.plans_open_chat)) { onOpenConversation(plan.threadId) },
                 SheetAction(tr(R.string.plans_run_history)) {
                     if (act()) viewingHistory = plan.id
                 },
                 SheetAction(tr(R.string.plans_run_now)) {
-                    if (act { TriggerRuntime.runNow(context, plan.id) }) {
-                        Toast.makeText(context, tr(R.string.plans_started_toast), Toast.LENGTH_SHORT).show()
+                    acting = null
+                    // 立即执行切到 IO:提醒带今日日程时要在后台查只读日历,不能卡主线程;任务计划起服务也照旧从可见页触发
+                    scope.launch {
+                        val run = withContext(Dispatchers.IO) {
+                            runCatching { TriggerRuntime.runNow(context.applicationContext, plan.id) }
+                        }
+                        val failure = run.exceptionOrNull()
+                        if (failure != null) {
+                            error = failure.message ?: tr(R.string.op_failed)
+                        } else {
+                            error = null
+                            Toast.makeText(context, tr(R.string.plans_started_toast), Toast.LENGTH_SHORT).show()
+                            refresh()
+                        }
                     }
                 },
                 SheetAction(tr(R.string.plans_edit_time)) { editing = plan },
@@ -275,7 +702,8 @@ private fun PlanRunHistoryDialog(snapshot: TriggerSnapshot, planId: String, onDi
 
 @Composable
 private fun PlanRow(plan: TriggerDefinition, title: String, last: TriggerWindow?, first: Boolean, canToggle: Boolean,
-    miniApp: String?, onClick: () -> Unit, onToggle: (Boolean) -> Unit) {
+    miniApp: String?, todayAgenda: Boolean, snoozed: Boolean, isTest: Boolean, linked: Boolean,
+    onClick: () -> Unit, onToggle: (Boolean) -> Unit) {
     val status = when (planRowStatus(plan, last)) {
         PlanRowStatus.Running -> tr(R.string.drawer_running)
         PlanRowStatus.RunningNow -> tr(R.string.plans_running_now)
@@ -290,7 +718,18 @@ private fun PlanRow(plan: TriggerDefinition, title: String, last: TriggerWindow?
     val subtitle = plan.conditionGoal?.let {
         tr(if (plan.notifyWhen == ConditionNotify.EachTimeMet) R.string.plans_condition_each else R.string.plans_condition, it, repeat)
     } ?: repeat
-    val shownSubtitle = listOfNotNull(miniApp?.let { tr(R.string.miniapp_plan_belongs, it) }, subtitle).joinToString(" · ")
+    // 提醒行在前面标出:测试 / 已附今日日程 / 推迟中 / 去做会启动关联任务;再接原来的条件或重复说明
+    val badges = buildList {
+        if (isTest) add(tr(R.string.plans_badge_test))
+        if (todayAgenda) add(tr(R.string.plans_badge_today_agenda))
+        if (snoozed) add(tr(R.string.plans_badge_snoozed))
+        if (linked) add(tr(R.string.plans_badge_linked))
+    }
+    val shownSubtitle = listOfNotNull(
+        miniApp?.let { tr(R.string.miniapp_plan_belongs, it) },
+        badges.takeIf { it.isNotEmpty() }?.joinToString(tr(R.string.list_sep)),
+        subtitle,
+    ).joinToString(" · ")
     val c = MikaTheme.colors
     val detailColor = when {
         last?.state == TriggerWindowState.Delivered -> c.ok
@@ -429,6 +868,8 @@ private fun windowLabel(w: TriggerWindow): String = when (w.state) {
         CONDITION_COOLDOWN -> tr(R.string.plans_cooldown)
         CONDITION_PLAN_EDITED -> tr(R.string.trace_cancelled)
         CONDITION_PLAN_DISABLED -> tr(R.string.trace_cancelled)
+        // 任务计划到点但精确闹钟不可用:没自动启动,改发了「该做计划了」通知
+        INEXACT_ALARM_SKIPPED -> tr(R.string.plans_inexact_alarm_skipped)
         else -> tr(R.string.plans_unchanged)
     }
     TriggerWindowState.Failed -> failedReason(w)?.let { tr(R.string.plans_failed_reason, it) } ?: tr(R.string.step_failed)

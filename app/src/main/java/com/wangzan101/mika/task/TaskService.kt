@@ -285,6 +285,8 @@ class TaskService : Service() {
             // 旧的结果频道建成了较低级别,App 调不高;换新 id,旧的删掉免得设置里多一项
             nm.deleteNotificationChannel(OLD_CHANNEL_RESULT)
             CHANNEL_IMPORTANCE.forEach { (id, importance) -> nm.createNotificationChannel(NotificationChannel(id, names.getValue(id), importance)) }
+            // 固定提醒/测试提醒的独立频道(task_reminder),提醒不依赖任务服务;已存在时不重建,不会把用户调低的级别改回去
+            com.wangzan101.mika.task.reminder.ReminderNotifier.ensureChannel(context)
         }
 
         /**

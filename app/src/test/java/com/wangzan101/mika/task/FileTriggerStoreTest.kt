@@ -4,6 +4,8 @@ import com.wangzan101.mika.core.trigger.ConditionNotify
 import com.wangzan101.mika.core.trigger.PlanDraft
 import com.wangzan101.mika.core.trigger.PlanExecutionWindow
 import com.wangzan101.mika.core.trigger.PlanRepeat
+import com.wangzan101.mika.core.trigger.ReminderContext
+import com.wangzan101.mika.core.trigger.ReminderLaunch
 import com.wangzan101.mika.core.trigger.TriggerDefinition
 import com.wangzan101.mika.core.trigger.TriggerEngine
 import com.wangzan101.mika.core.trigger.TriggerSnapshot
@@ -20,6 +22,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -536,5 +539,118 @@ class FileTriggerStoreTest {
         assertEquals(peer.withoutReplyReference(), store.get("ch-2")!!.channelPeer)
         assertTrue(store.edit(plan.copy(goal = "每天早上报天气和空气")))
         assertEquals(peer.withoutReplyReference(), FileTriggerStore(file).get("ch-2")!!.channelPeer)
+    }
+
+    // ── 主动定时提醒(§2.2):上下文 / 点击行为 / 绑定任务只进 sidecar,主文件保持旧 schema ──
+
+    @Test fun reminderContextLaunchAndLinkGoalRoundTripThroughTheSidecarOnly() {
+        val file = Files.createTempDirectory("trigger-reminder-fields").resolve("triggers.json").toFile()
+        val plan = TriggerDefinition(
+            "rem", "thread", "提醒", 1_000,
+            reminderText = "开会前准备材料", reminderContext = ReminderContext.TodayAgenda,
+            reminderLaunch = ReminderLaunch.RunLinkedTask, reminderLinkGoal = "把会议纪要写完",
+        )
+        FileTriggerStore(file).upsert(plan)
+
+        assertEquals(plan, FileTriggerStore(file).get("rem"))
+        // 主文件绝不出现新字段:旧版严格解码仍读得回整份计划。
+        val primary = file.readText()
+        assertFalse(primary.contains("reminderContext"))
+        assertFalse(primary.contains("reminderLaunch"))
+        assertFalse(primary.contains("reminderLinkGoal"))
+        assertFalse(primary.contains("TodayAgenda"))
+        assertFalse(primary.contains("RunLinkedTask"))
+        Json.decodeFromString<TriggerSnapshot>(primary)
+        // 新字段在 sidecar 里。
+        val sidecar = File(file.parentFile, file.name + ".conditions").readText()
+        assertTrue(sidecar.contains("TodayAgenda"))
+        assertTrue(sidecar.contains("RunLinkedTask"))
+        assertTrue(sidecar.contains("把会议纪要写完"))
+    }
+
+    @Test fun changingOnlyReminderOptionsCommitsWithoutRewritingThePrimaryFile() {
+        val file = Files.createTempDirectory("trigger-reminder-options").resolve("triggers.json").toFile()
+        val store = FileTriggerStore(file)
+        val original = TriggerDefinition("rem", "thread", "提醒", 1_000, reminderText = "开会")
+        store.upsert(original)
+        val primary = file.readText()
+        val edited = original.copy(
+            reminderContext = ReminderContext.TodayAgenda,
+            reminderLaunch = ReminderLaunch.RunLinkedTask,
+            reminderLinkGoal = "整理纪要",
+        )
+
+        assertTrue(store.edit(edited))
+        assertEquals(primary, file.readText())
+        assertEquals(edited, FileTriggerStore(file).get("rem"))
+    }
+
+    @Test fun reminderSidecarWithoutNewFieldsKeepsDefaultsForOldPlans() {
+        val file = Files.createTempDirectory("trigger-reminder-old-sidecar").resolve("triggers.json").toFile()
+        FileTriggerStore(file).upsert(TriggerDefinition("rem", "thread", "提醒", 1_000, reminderText = "喝水"))
+        // 旧版写的 sidecar:没有提醒专用字段。
+        File(file.parentFile, file.name + ".conditions").writeText("""{"states":{"rem":{"source":"User"}}}""")
+
+        val restored = FileTriggerStore(file).get("rem")!!
+        assertEquals(ReminderContext.None, restored.reminderContext)
+        assertEquals(ReminderLaunch.OpenPlan, restored.reminderLaunch)
+        assertEquals(null, restored.reminderLinkGoal)
+        assertEquals(TriggerSource.User, restored.source)
+    }
+
+    @Test fun reminderOptionsAreDroppedForTaskPlans() {
+        val file = Files.createTempDirectory("trigger-reminder-task").resolve("triggers.json").toFile()
+        FileTriggerStore(file).upsert(TriggerDefinition("task", "thread", "做事", 1_000))
+        File(file.parentFile, file.name + ".conditions").writeText(
+            """{"states":{"task":{"reminderContext":"TodayAgenda","reminderLaunch":"RunLinkedTask","reminderLinkGoal":"做某事"}}}""",
+        )
+
+        // 任务计划(reminderText == null)上的提醒专用字段一律清空,不能构造出违反 TriggerDefinition init 的组合。
+        val task = FileTriggerStore(file).get("task")!!
+        assertEquals(ReminderContext.None, task.reminderContext)
+        assertEquals(ReminderLaunch.OpenPlan, task.reminderLaunch)
+        assertEquals(null, task.reminderLinkGoal)
+        assertEquals(emptyList<File>(), file.corruptCopies())
+    }
+
+    @Test fun badOrUnknownReminderSidecarValuesFallBackWithoutQuarantine() {
+        val file = Files.createTempDirectory("trigger-reminder-bad-sidecar").resolve("triggers.json").toFile()
+        FileTriggerStore(file).upsert(TriggerDefinition("rem", "thread", "提醒", 1_000, reminderText = "开会"))
+        val sidecar = File(file.parentFile, file.name + ".conditions")
+
+        // 未知枚举(新版写的值)+ 未显式选 RunLinkedTask 的绑定目标:前两者回落默认,绑定目标被忽略。
+        sidecar.writeText(
+            """{"states":{"rem":{"reminderContext":"FutureContext","reminderLaunch":"FutureLaunch","reminderLinkGoal":"整理纪要"}}}""",
+        )
+        val unknown = FileTriggerStore(file).get("rem")!!
+        assertEquals(ReminderContext.None, unknown.reminderContext)
+        assertEquals(ReminderLaunch.OpenPlan, unknown.reminderLaunch)
+        assertEquals(null, unknown.reminderLinkGoal)
+        assertEquals(emptyList<File>(), file.corruptCopies())
+
+        // RunLinkedTask 但目标为空白:启动方式降级为 OpenPlan,目标清空。
+        sidecar.writeText("""{"states":{"rem":{"reminderLaunch":"RunLinkedTask","reminderLinkGoal":"   "}}}""")
+        val blank = FileTriggerStore(file).get("rem")!!
+        assertEquals(ReminderLaunch.OpenPlan, blank.reminderLaunch)
+        assertEquals(null, blank.reminderLinkGoal)
+
+        // 目标超过 4000 字符:同样降级,不抛异常、不弄坏整份计划。
+        sidecar.writeText(
+            """{"states":{"rem":{"reminderLaunch":"RunLinkedTask","reminderLinkGoal":"${"x".repeat(4001)}"}}}""",
+        )
+        val tooLong = FileTriggerStore(file).get("rem")!!
+        assertEquals(ReminderLaunch.OpenPlan, tooLong.reminderLaunch)
+        assertEquals(null, tooLong.reminderLinkGoal)
+        assertEquals("开会", tooLong.reminderText)
+
+        // 合法组合(目标带首尾空白)保留,并去掉空白。
+        sidecar.writeText(
+            """{"states":{"rem":{"reminderContext":"TodayAgenda","reminderLaunch":"RunLinkedTask","reminderLinkGoal":"  整理纪要  "}}}""",
+        )
+        val valid = FileTriggerStore(file).get("rem")!!
+        assertEquals(ReminderContext.TodayAgenda, valid.reminderContext)
+        assertEquals(ReminderLaunch.RunLinkedTask, valid.reminderLaunch)
+        assertEquals("整理纪要", valid.reminderLinkGoal)
+        assertEquals(emptyList<File>(), file.corruptCopies())
     }
 }

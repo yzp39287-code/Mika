@@ -120,6 +120,10 @@ object DiagnosticsCollector {
             // 收诊断的同时落一次盘,导出记录时带得上同一份
             recentLog = com.wangzan101.mika.diag.MikaLog.recent().takeLast(RECENT_LOG).also { com.wangzan101.mika.diag.MikaLog.flush() },
             startup = com.wangzan101.mika.diag.StartupReport.last,
+            // 只读提醒状态行(不含正文/日历内容);读不到就不写这一段
+            reminders = runCatching { com.wangzan101.mika.task.reminder.ReminderDiagnostics.lines(context) }
+                .onFailure { com.wangzan101.mika.diag.MikaLog.w("MikaDiagnostics", "could not collect reminder state", it) }
+                .getOrNull(),
         )
     }
 

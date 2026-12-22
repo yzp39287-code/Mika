@@ -11,6 +11,14 @@ import java.util.Locale
 @Serializable
 enum class TriggerSource { User, Model, External }
 
+/** 提醒里附带的日历上下文:None 只发固定提醒;TodayAgenda 附上今天剩余的日程。 */
+@Serializable
+enum class ReminderContext { None, TodayAgenda }
+
+/** 用户点提醒通知上的「去做」时:OpenPlan 只打开计划;RunLinkedTask 启动这个提醒绑定的任务。 */
+@Serializable
+enum class ReminderLaunch { OpenPlan, RunLinkedTask }
+
 @Serializable
 data class TriggerDefinition(
     val id: String,
@@ -28,6 +36,12 @@ data class TriggerDefinition(
     val lastConditionMet: Boolean? = null,
     /** 固定提醒原文；非空时到点直接送达，不启动模型。 */
     val reminderText: String? = null,
+    /** 提醒时附上今天的日程(CalendarComposer,最多 5–6 行);None 只发基础提醒。 */
+    val reminderContext: ReminderContext = ReminderContext.None,
+    /** 用户点通知上的「去做」时:只打开计划(OpenPlan),或显式启动这个提醒绑定的任务(RunLinkedTask)。 */
+    val reminderLaunch: ReminderLaunch = ReminderLaunch.OpenPlan,
+    /** 仅 reminderText != null 且 reminderLaunch=RunLinkedTask 时有意义;≤4000 字符,空白视为 null。 */
+    val reminderLinkGoal: String? = null,
     /** 按指定时区的当地钟点重复；空表示使用固定毫秒间隔或只运行一次。 */
     val calendarTime: String? = null,
     val calendarZone: String? = null,
@@ -72,6 +86,14 @@ data class TriggerDefinition(
         require(executionWindows.isEmpty() || (executionWindowZone != null &&
             runCatching { ZoneId.of(executionWindowZone) }.isSuccess && executionWindows.all(::isValidExecutionWindow)))
         require(executionWindows.isNotEmpty() || executionWindowZone == null)
+        // 提醒专用字段只在固定提醒上有意义;切回任务计划必须清掉,避免旧值被带到下一次提醒。
+        require(reminderLinkGoal == null || (reminderLinkGoal.isNotBlank() && reminderLinkGoal.length <= 4_000)) {
+            "reminderLinkGoal must be non-blank and at most 4000 characters"
+        }
+        require(reminderText != null || (reminderContext == ReminderContext.None &&
+            reminderLaunch == ReminderLaunch.OpenPlan && reminderLinkGoal == null)) {
+            "reminderContext, reminderLaunch and reminderLinkGoal require reminderText"
+        }
     }
 
     fun calendarClocks(): List<String> = calendarTimes.ifEmpty { listOfNotNull(calendarTime) }
