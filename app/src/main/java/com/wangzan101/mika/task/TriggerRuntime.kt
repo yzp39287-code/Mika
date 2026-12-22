@@ -75,6 +75,18 @@ private const val CALENDAR_BUDGET_MS = 2_000L
 object TriggerRuntime {
     private var recovered = false
 
+    /**
+     * 当前是否主线程:[composeReminderBody] 在主线程上不等只读日历查询。
+     * 纯 JVM 单测没有 mock android.os.Looper 会抛 "not mocked",这里兜底为 false 并允许单测注入;
+     * 安卓运行时正常返回 Looper.getMainLooper() 上的判定。
+     */
+    internal var isMainThread: () -> Boolean = {
+        runCatching {
+            val main = Looper.getMainLooper()
+            main != null && Looper.myLooper() == main
+        }.getOrDefault(false)
+    }
+
     /** 存下并布置闹钟;系统没准许准时闹钟(到点可能不准时或起不来)时引导用户去开一次,结果里照实说有没有提示到。 */
     @Synchronized fun schedule(context: Context, definition: TriggerDefinition, original: TriggerDefinition? = null): Scheduled {
         val store = store(context)
@@ -586,7 +598,7 @@ object TriggerRuntime {
         if (reminderContext != ReminderContext.TodayAgenda) return base
         // 主线程上不能等日历查询(启动恢复/工具误在主线程立即执行等):发基础提醒,不卡界面;
         // 正常提醒路径在闹钟广播的 IO 协程、Plans 页立即执行也已切到 IO,仍会附上今日日程。
-        if (Looper.myLooper() == Looper.getMainLooper()) return base
+        if (isMainThread()) return base
         val app = context.applicationContext as? MikaApp ?: return base
         return runCatching {
             runBlocking(Dispatchers.IO) {

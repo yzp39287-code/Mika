@@ -34,6 +34,11 @@
         <exclude domain="file" path="settings/skydive.bin" />
         <!-- 通知原文,最多留两天,加密的缓存 -->
         <exclude domain="file" path="proactive/journal.bin" />
+        <!-- 单次提醒账本与提醒诊断状态:只服务本机,换机不带 -->
+        <exclude domain="file" path="reminder-occurrences.json" />
+        <exclude domain="sharedpref" path="reminder-state.xml" />
+        <!-- 隐私对话只在本机 noBackupFilesDir/privacy(系统本就不备份),这里再显式排除一遍 -->
+        <exclude domain="file" path="privacy/" />
         <!-- 通话录音:加密、体积大 -->
         <exclude domain="file" path="call-recordings/" />
         <!-- Linux 环境:体积大,换机重装 -->
@@ -84,6 +89,11 @@
         <exclude domain="file" path="settings/skydive.bin" />
         <!-- 通知原文,最多留两天,加密的缓存 -->
         <exclude domain="file" path="proactive/journal.bin" />
+        <!-- 单次提醒账本与提醒诊断状态:只服务本机,换机不带 -->
+        <exclude domain="file" path="reminder-occurrences.json" />
+        <exclude domain="sharedpref" path="reminder-state.xml" />
+        <!-- 隐私对话只在本机 noBackupFilesDir/privacy(系统本就不备份),这里再显式排除一遍 -->
+        <exclude domain="file" path="privacy/" />
         <!-- 通话录音:加密、体积大 -->
         <exclude domain="file" path="call-recordings/" />
         <!-- Linux 环境:体积大,换机重装 -->

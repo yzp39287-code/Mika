@@ -37,6 +37,23 @@ import java.time.ZoneId
 class TriggerRuntimeTest {
     @get:Rule val tmp = TemporaryFolder()
 
+    // ---- 主线程探测:纯 JVM 单测未 mock Looper 也不能抛 not mocked;且可按需注入 ----
+
+    @Test fun mainThreadProbeIsSafeInPlainJvmAndInjectable() {
+        val original = TriggerRuntime.isMainThread
+        try {
+            // 不注入时:纯 JVM 单测里没有 android.os.Looper,探测本身不能抛异常
+            runCatching { TriggerRuntime.isMainThread() }.getOrThrow()
+            // 可注入:模拟“正在主线程”,供需要覆盖主线程分支的单测使用
+            TriggerRuntime.isMainThread = { true }
+            assertTrue(TriggerRuntime.isMainThread())
+            TriggerRuntime.isMainThread = { false }
+            assertFalse(TriggerRuntime.isMainThread())
+        } finally {
+            TriggerRuntime.isMainThread = original
+        }
+    }
+
     // ---- 日历上下文:只读、只列今天还没结束的;没权限/读不到/超时都回退基础提醒 ----
 
     @Test fun composeReminderTextUsesTodayAgendaAndFallsBackToBase() {
