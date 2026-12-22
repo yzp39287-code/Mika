@@ -1,5 +1,7 @@
 package com.wangzan101.mika.capsule
 
+import com.wangzan101.mika.AppForeground
+
 import android.animation.ValueAnimator
 import android.content.ComponentCallbacks
 import android.content.Context

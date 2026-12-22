@@ -17,7 +17,6 @@ import com.wangzan101.mika.cap.sandbox.WorkspaceKey
 import com.wangzan101.mika.cap.web.SiteRegistry
 import com.wangzan101.mika.cap.web.WebOwner
 import com.wangzan101.mika.cap.web.cdp.WebDevtools
-import com.wangzan101.mika.capsule.AppForeground
 import com.wangzan101.mika.capsule.CapsuleController
 import com.wangzan101.mika.chat.ConversationDeleter
 import com.wangzan101.mika.chat.ConversationStore

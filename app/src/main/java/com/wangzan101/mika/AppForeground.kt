@@ -1,4 +1,4 @@
-package com.wangzan101.mika.capsule
+package com.wangzan101.mika
 
 import android.app.Activity
 import android.app.Application

@@ -1,5 +1,7 @@
 package com.wangzan101.mika.cap.web
 
+import com.wangzan101.mika.media.UploadStaging
+
 import com.wangzan101.mika.cap.sandbox.JVM_GATE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
