@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 隐私对话(P4):只写 values / values-zh / values-b+zh+Hant 三个目录。 -->
+    <string name="privacy_title">隐私对话</string>
+    <string name="privacy_setup_title">设置隐私密码</string>
+    <string name="privacy_setup_sub">至少 8 位；忘记后无法找回。隐私对话不备份，换机也不会带走。</string>
+    <string name="privacy_password">隐私密码</string>
+    <string name="privacy_confirm">再输一次</string>
+    <string name="privacy_set">设密并进入</string>
+    <string name="privacy_unlock">解锁</string>
+    <string name="privacy_locked_title">隐私对话已锁定</string>
+    <string name="privacy_wrong_password">密码不正确</string>
+    <string name="privacy_too_short">密码至少 8 位</string>
+    <string name="privacy_mismatch">两次输入不一致</string>
+    <string name="privacy_locked_out">%1$d 秒后再试</string>
+    <string name="privacy_key_unavailable_title">隐私密钥不可用</string>
+    <string name="privacy_key_unavailable_body">锁状态或设备密钥读不出来。内容保持锁定，只能手动重置清空。</string>
+    <string name="privacy_reset">重置隐私空间</string>
+    <string name="privacy_reset_confirm_title">重置隐私空间？</string>
+    <string name="privacy_reset_confirm_body">这里的所有隐私对话、密钥和设置都会被清空，无法恢复。</string>
+    <string name="privacy_chats">对话</string>
+    <string name="privacy_new_chat">新建隐私对话</string>
+    <string name="privacy_empty">还没有隐私对话</string>
+    <string name="privacy_back">返回</string>
+    <string name="privacy_settings">隐私模型</string>
+    <string name="privacy_leave">离开隐私</string>
+    <string name="privacy_leave_confirm_title">离开隐私对话？</string>
+    <string name="privacy_leave_confirm_body">会回到普通 Mika；隐私对话的内容不会复制到普通对话，也不会在普通对话里显示。</string>
+    <string name="privacy_send">发送</string>
+    <string name="privacy_input_hint">输入隐私消息</string>
+    <string name="privacy_need_model">请先配置隐私模型</string>
+    <string name="privacy_cloud_ack">我已知晓：消息会发给该云端或中转，可能被留存</string>
+    <string name="privacy_cloud_relay_warning">第三方中转：提示与回复对中转可见，不是端到端加密。</string>
+    <string name="privacy_local_hint">本地 Ollama 例：http://192.168.1.20:11434/v1（仅私网）。电脑上请设 OLLAMA_HOST=0.0.0.0。</string>
+    <string name="privacy_mode_title">模型来源</string>
+    <string name="privacy_mode_local">本地（私网）</string>
+    <string name="privacy_mode_cloud">云端（需确认）</string>
+    <string name="privacy_base_url">地址</string>
+    <string name="privacy_model">模型</string>
+    <string name="privacy_api_key">API Key（仅云端）</string>
+    <string name="privacy_reasoning">思考档位（可选）</string>
+    <string name="privacy_save">保存</string>
+    <string name="privacy_cancel">取消</string>
+    <string name="privacy_confirm_action">确认</string>
+    <string name="privacy_delete">删除</string>
+    <string name="privacy_thinking">正在回复…</string>
+    <string name="privacy_error_model">模型请求失败（%1$s）</string>
+    <string name="privacy_error_cloud_ack">请先勾选云端/中转可见确认</string>
+    <string name="privacy_error_unavailable">隐私存储不可用。请在锁屏页解锁或重置。</string>
+    <string name="privacy_model_saved">隐私模型已保存</string>
+    <string name="privacy_save_failed">保存失败</string>
+    <string name="privacy_reset_unavailable">隐私密钥不可用</string>
+</resources>

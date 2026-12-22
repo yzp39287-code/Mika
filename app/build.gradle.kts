@@ -145,6 +145,10 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
 
 dependencies {
     implementation(project(":core"))
+    constraints {
+        // Tink/DataStore 传递依赖的 protobuf-javalite 统一到现有 4.36.2(不额外引入别的 protobuf 运行时)
+        implementation("com.google.protobuf:protobuf-javalite:${libs.versions.protobuf.get()}")
+    }
     implementation(libs.protobuf.lite)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -154,6 +158,12 @@ dependencies {
     implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
+    // 隐私对话(P4):Tink 信封加密、datastore-tink 加密锁状态、SQLCipher 加密数据库;不引入 EncryptedSharedPreferences 旧库、旧 SQLCipher、tink-java
+    implementation(libs.tink.android)
+    implementation(libs.androidx.datastore)
+    implementation(libs.androidx.datastore.tink)
+    implementation(libs.sqlcipher.android)
+    implementation(libs.androidx.sqlite)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.xz)
     implementation(libs.commonmark)

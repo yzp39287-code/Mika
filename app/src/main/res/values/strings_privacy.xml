@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 隐私对话(P4):只写 values / values-zh / values-b+zh+Hant 三个目录。 -->
+    <string name="privacy_title">Private chat</string>
+    <string name="privacy_setup_title">Set a privacy password</string>
+    <string name="privacy_setup_sub">At least 8 characters. It can’t be recovered if forgotten; private chats aren’t backed up or moved to a new phone.</string>
+    <string name="privacy_password">Privacy password</string>
+    <string name="privacy_confirm">Confirm password</string>
+    <string name="privacy_set">Set password and enter</string>
+    <string name="privacy_unlock">Unlock</string>
+    <string name="privacy_locked_title">Private chat is locked</string>
+    <string name="privacy_wrong_password">Wrong password</string>
+    <string name="privacy_too_short">Use at least 8 characters</string>
+    <string name="privacy_mismatch">Passwords don’t match</string>
+    <string name="privacy_locked_out">Try again in %1$d seconds</string>
+    <string name="privacy_key_unavailable_title">Privacy key unavailable</string>
+    <string name="privacy_key_unavailable_body">Lock data or the device key can’t be read. Content stays locked; only a manual reset can clear this space.</string>
+    <string name="privacy_reset">Reset privacy space</string>
+    <string name="privacy_reset_confirm_title">Reset privacy space?</string>
+    <string name="privacy_reset_confirm_body">All private chats, keys and settings in this space will be erased. This can’t be undone.</string>
+    <string name="privacy_chats">Chats</string>
+    <string name="privacy_new_chat">New private chat</string>
+    <string name="privacy_empty">No private chats yet</string>
+    <string name="privacy_back">Back</string>
+    <string name="privacy_settings">Private model</string>
+    <string name="privacy_leave">Leave privacy</string>
+    <string name="privacy_leave_confirm_title">Leave private chat?</string>
+    <string name="privacy_leave_confirm_body">You’ll return to normal Mika. Nothing from this private chat is copied to or shown in normal chats.</string>
+    <string name="privacy_send">Send</string>
+    <string name="privacy_input_hint">Write a private message</string>
+    <string name="privacy_need_model">Configure a private model first</string>
+    <string name="privacy_cloud_ack">I understand messages go to this cloud or relay and may be retained</string>
+    <string name="privacy_cloud_relay_warning">Third-party relay: prompts and replies are visible to that relay. This is not end-to-end encrypted.</string>
+    <string name="privacy_local_hint">Local Ollama example: http://192.168.1.20:11434/v1 (private network only). Set OLLAMA_HOST=0.0.0.0 on the computer.</string>
+    <string name="privacy_mode_title">Model source</string>
+    <string name="privacy_mode_local">Local (private network)</string>
+    <string name="privacy_mode_cloud">Cloud (explicit)</string>
+    <string name="privacy_base_url">Base URL</string>
+    <string name="privacy_model">Model</string>
+    <string name="privacy_api_key">API key (cloud only)</string>
+    <string name="privacy_reasoning">Reasoning effort (optional)</string>
+    <string name="privacy_save">Save</string>
+    <string name="privacy_cancel">Cancel</string>
+    <string name="privacy_confirm_action">Confirm</string>
+    <string name="privacy_delete">Delete</string>
+    <string name="privacy_thinking">Thinking…</string>
+    <string name="privacy_error_model">Model request failed (%1$s)</string>
+    <string name="privacy_error_cloud_ack">Confirm that this cloud or relay can see messages first</string>
+    <string name="privacy_error_unavailable">Private storage unavailable. Unlock or reset from the lock screen.</string>
+    <string name="privacy_model_saved">Private model saved</string>
+    <string name="privacy_save_failed">Couldn’t save</string>
+    <string name="privacy_reset_unavailable">Privacy key unavailable</string>
+</resources>

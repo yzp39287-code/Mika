@@ -71,7 +71,9 @@ class ConversationSearch(
     fun titleMatches(query: String, candidates: List<ConversationSummary>): List<ConversationHit> {
         val terms = termsOf(query)
         if (terms.isEmpty()) return emptyList()
-        val chats = candidates.filter { zoneOf(it.id) == CONVERSATION_ZONE_CHAT }
+        val chats = candidates.filter {
+            zoneOf(it.id) == CONVERSATION_ZONE_CHAT && !com.wangzan101.mika.privacy.PrivacyId.isPrivacyId(it.id)
+        }
         val hits = chats.mapNotNull { c ->
             val inTitle = terms.map { c.title.contains(it, ignoreCase = true) }
             if (inTitle.any { !it }) return@mapNotNull null
@@ -87,7 +89,9 @@ class ConversationSearch(
     suspend fun search(query: String, candidates: List<ConversationSummary>): SearchResult {
         val terms = termsOf(query)
         if (terms.isEmpty()) return SearchResult(emptyList())
-        val chats = candidates.filter { zoneOf(it.id) == CONVERSATION_ZONE_CHAT }
+        val chats = candidates.filter {
+            zoneOf(it.id) == CONVERSATION_ZONE_CHAT && !com.wangzan101.mika.privacy.PrivacyId.isPrivacyId(it.id)
+        }
         val hits = ArrayList<ConversationHit>(chats.size)
         val alive = HashSet<String>(chats.size)
         for (c in candidates) {

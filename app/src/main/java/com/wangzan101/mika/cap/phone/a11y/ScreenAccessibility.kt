@@ -204,6 +204,8 @@ open class ScreenAccessibility : AccessibilityService() {
      * 太快时等一秒再截一次。画面是软件位图(可以读像素、编码)。
      */
     suspend fun takeMainScreenshot(): MainShot {
+        // 隐私对话解锁期间(PrivacySession.active)一律不截屏:返回 Secure,调用方按防截屏处理,不拿画面
+        if (com.wangzan101.mika.privacy.PrivacySession.active) return MainShot.Secure
         val first = screenshotOnce()
         if (first !is MainShot.Failed || first.code != ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) return first
         kotlinx.coroutines.delay(SCREENSHOT_INTERVAL_MS)

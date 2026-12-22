@@ -332,6 +332,13 @@ fun SettingsScreen(
             searchQuery = searchQuery, onSearchQuery = { searchQuery = it },
             searchAvailable = searchAvailable, onOpenSearchResult = openSearchResult,
             scrollState = pageScrolls.of(SettingsPage.Home),
+            onOpenPrivacy = {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(context, com.wangzan101.mika.privacy.PrivacyChatActivity::class.java),
+                    )
+                }
+            },
         )
         SettingsPage.Advanced -> AdvancedSettingsContent(
             proxy = proxy, proxyNote = proxy?.let { NetProxyCopy.subtitle(it, browserProxy) }, onOpenProxy = { editingProxy = true },
@@ -576,6 +583,8 @@ internal fun SettingsContent(
     onOpenSearchResult: (SettingsDestination) -> Unit = {},
     /** 这一页的滚动状态;切页的一方给进来,从子页回来才停得住。 */
     scrollState: ScrollState = rememberScrollState(),
+    /** 隐私对话入口(P4):打开密码锁独立的 PrivacyChatActivity;不给就不显示这一行。 */
+    onOpenPrivacy: (() -> Unit)? = null,
 ) {
     val check = Prerequisites.check(status, hasMainModel = mainModel != null)
     if (searchQuery.isNotEmpty()) BackHandler { onSearchQuery("") }
@@ -594,6 +603,15 @@ internal fun SettingsContent(
             ListRow(MikaIcons.Spark, stringResource(R.string.settings_model), first = true, onClick = onOpenModels) {
                 RowValue(mainModel ?: stringResource(R.string.settings_not_set))
                 RowChevron()
+            }
+            onOpenPrivacy?.let { open ->
+                ListRow(
+                    MikaIcons.Lock, stringResource(R.string.privacy_title), onClick = open,
+                    modifier = Modifier.testTag("settings-privacy"),
+                ) {
+                    RowValue(stringResource(R.string.privacy_settings))
+                    RowChevron()
+                }
             }
             // 网页搜索的入口在「模型」页里(设置搜索照样能直接搜到)
         }

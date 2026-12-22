@@ -198,6 +198,18 @@
             </intent-filter>
         </activity>
 
+        <!-- 隐私对话(P4):密码锁独立窗口,不导出、无 intent-filter、不接外部 extras;
+             excludeFromRecents 不进最近任务列表,FLAG_SECURE/禁最近任务截图在 Activity 里加;taskAffinity 独立任务栈。 -->
+        <activity
+            android:name=".privacy.PrivacyChatActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.privacy"
+            android:theme="@style/Theme.Mika"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".self.SelfNotificationActivity"
             android:excludeFromRecents="true"

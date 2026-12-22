@@ -94,6 +94,9 @@ object Licenses {
         Entry("Tailscale(tsnet)及其 Go 依赖", "BSD-3-Clause", tr(R.string.licenses_note_tailscale,
             "v1.106.4. Copyright (c) 2020 Tailscale Inc & contributors. https://github.com/tailscale/tailscale")),
         Entry("models.dev", "MIT", tr(R.string.licenses_note_models_dev, "Copyright (c) 2025 models.dev. https://models.dev")),
+        Entry("Tink", "Apache-2.0", "tink-android 1.24.0. https://github.com/tink-crypto/tink-java"),
+        Entry("DataStore", "Apache-2.0", "datastore / datastore-tink 1.3.0. https://github.com/androidx/androidx/tree/androidx-main/datastore"),
+        Entry("SQLCipher for Android", "BSD-3-Clause", "4.22.0. Copyright (c) 2008-2025 Zetetic LLC. https://github.com/sqlcipher/sqlcipher-android"),
     )
 }
 

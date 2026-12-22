@@ -288,13 +288,14 @@ internal class OverlayShow(private val apply: (visible: Boolean) -> Unit) {
     val visible: Boolean get() = wanted && !concealed
 
     fun want(visible: Boolean) {
-        wanted = visible
+        // 隐私对话解锁期间隐藏 Mika 自己的浮层(避免被无障碍读屏/截图/录屏看到,也不盖住隐私窗口)
+        wanted = visible && !com.wangzan101.mika.privacy.PrivacySession.active
         apply(this.visible)
     }
 
     fun setConcealed(concealed: Boolean) {
         this.concealed = concealed
-        apply(visible)
+        apply(visible && !com.wangzan101.mika.privacy.PrivacySession.active)
     }
 }
 

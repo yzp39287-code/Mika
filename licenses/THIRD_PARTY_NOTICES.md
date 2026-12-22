@@ -658,3 +658,21 @@ IN THE SOFTWARE.
 - Project: https://github.com/tesseract-ocr/tessdata_fast
 - Artifact: `uig.traineddata`(未修改;放在 `app/src/main/assets/tessdata/`)
 - License: Apache-2.0
+
+## Tink
+
+- Source: https://github.com/tink-crypto/tink-java (`com.google.crypto.tink:tink-android`, tink-android 1.24.0)
+- License: Apache-2.0
+- Usage: privacy chat key envelope wrapping and `datastore-tink` `AeadSerializer` (privacy lock state only).
+
+## DataStore
+
+- Source: https://github.com/androidx/androidx/tree/androidx-main/datastore (`androidx.datastore:datastore`, `androidx.datastore:datastore-tink`, 1.3.0)
+- License: Apache-2.0
+- Usage: encrypted privacy lock state (`noBackupFilesDir/privacy/lock.datastore`) only; not used for global settings.
+
+## SQLCipher for Android
+
+- Source: https://github.com/sqlcipher/sqlcipher-android (`net.zetetic:sqlcipher-android`, 4.22.0)
+- License: BSD-3-Clause (see `app/src/main/assets/licenses/SQLCipher.txt`)
+- Usage: encrypted privacy chat database (`noBackupFilesDir/privacy/chat.db`) only; not backed up.

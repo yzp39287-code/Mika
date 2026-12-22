@@ -86,6 +86,8 @@ import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.settings.Prerequisites
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.settings.SystemStatusMonitor
+import com.wangzan101.mika.privacy.PrivacyChatActivity
+import com.wangzan101.mika.privacy.PrivacyId
 import com.wangzan101.mika.task.TaskService
 import com.wangzan101.mika.task.OccurrenceState
 import com.wangzan101.mika.task.ReminderOccurrences
@@ -220,7 +222,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             (application as MikaApp).chat.cancelPendingSharedDraft()
         }
-        requestedConversation = intent.getStringExtra(EXTRA_OPEN_CONVERSATION)
+        requestedConversation = intent.getStringExtra(EXTRA_OPEN_CONVERSATION)?.takeUnless { PrivacyId.isPrivacyId(it) }
         requestedCalls = intent.getBooleanExtra(EXTRA_OPEN_CALLS, false)
         requestedCallHistoryId = intent.getStringExtra(EXTRA_CALL_HISTORY_ID)
         takeVoiceCall(intent)
@@ -281,7 +283,8 @@ class MainActivity : ComponentActivity() {
         }
         val app = application as MikaApp
         shareJob?.cancel()
-        requestedConversation = intent.getStringExtra(EXTRA_OPEN_CONVERSATION)
+        // 隐私对话编号(pv_)绝不进全局对话区/干事区:入口就忽略,不打开、不取消草稿
+        requestedConversation = intent.getStringExtra(EXTRA_OPEN_CONVERSATION)?.takeUnless { PrivacyId.isPrivacyId(it) }
         requestedCalls = intent.getBooleanExtra(EXTRA_OPEN_CALLS, false)
         requestedCallHistoryId = intent.getStringExtra(EXTRA_CALL_HISTORY_ID)
         if (requestedConversation != null || intent.getBooleanExtra(EXTRA_OPEN_TEACH, false)) {
@@ -820,8 +823,11 @@ private fun MikaRoot(
             chatNav.reset()
         }
     }
-    /** 隐私对话入口(P4 才接独立的 PrivacyChatActivity):本阶段只给一句「即将开放」,不打开任何页面。 */
-    val privacySoon: () -> Unit = { Toast.makeText(context, R.string.work_privacy_soon, Toast.LENGTH_SHORT).show() }
+    /** 隐私对话入口(P4):打开密码锁独立的 PrivacyChatActivity;不传任何 extras,不与主界面/全局对话共享状态。 */
+    val openPrivacy: () -> Unit = {
+        runCatching { context.startActivity(Intent(context, PrivacyChatActivity::class.java)) }
+            .onFailure { error -> com.wangzan101.mika.diag.MikaLog.w("MikaMain", "could not open privacy chat", error) }
+    }
     /** 从任务/结果卡/内部请求来的页压进当前区的栈(设置、技能、教 Mika、浏览器等在两区都能到)。 */
     fun pushActive(route: Route) {
         if (zone == Zone.Work) workNav.push(route) else chatNav.push(route)
@@ -1084,7 +1090,7 @@ private fun MikaRoot(
                 onOpenPlans = { nav.push(Route.Plans) },
                 onOpenRun = { id -> runId = id; nav.push(Route.Run) },
                 onAskMika = { text -> askMika(text) },
-                onOpenPrivacy = privacySoon, // P4: startActivity(PrivacyChatActivity)
+                onOpenPrivacy = openPrivacy,
                 state = workUi,
             )
         }
@@ -1163,7 +1169,7 @@ private fun MikaRoot(
                                 handoverError = null
                                 handoverDraft = HandoverDraft(text, paths)
                             },
-                            onOpenPrivacy = privacySoon, // P4: startActivity(PrivacyChatActivity)
+                            onOpenPrivacy = openPrivacy,
                         )
                     }
                     var installUpdate by remember { mutableStateOf<ReleaseInfo?>(null) }

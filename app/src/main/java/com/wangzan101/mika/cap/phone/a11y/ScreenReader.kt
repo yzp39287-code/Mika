@@ -53,6 +53,13 @@ internal object ScreenReader {
             .firstNotNullOfOrNull { it.root?.packageName?.toString() }
 
     fun read(windows: List<AccessibilityWindowInfo>, width: Int, height: Int): ScreenRead {
+        // 隐私对话解锁期间不读无障碍树(不把隐私窗口文字交给屏幕理解/任务/日志)
+        if (com.wangzan101.mika.privacy.PrivacySession.active) {
+            return ScreenRead(
+                entries = emptyList(), hash = 0L, texts = emptyList(), passwordField = true,
+                hasAppWindow = false, topPackage = null,
+            )
+        }
         val content = contentWindows(windows)
         val entries = mutableListOf<NodeEntry>()
         val texts = mutableListOf<String>()

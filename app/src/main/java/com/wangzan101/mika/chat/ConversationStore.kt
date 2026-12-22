@@ -62,6 +62,12 @@ class ConversationStore private constructor(
 
     constructor(context: Context) : this(File(context.filesDir, "conversations"), KeptFiles.history(context))
 
+    /**
+     * 隐私对话(P4)编号 `pv_` 绝不进全局对话库:读写/改名/删除/分区全部拒绝,不创建任何 conversation 文件;
+     * 全局列表/搜索/标题服务也据此过滤,隐私内容只存在 noBackupFilesDir/privacy 的加密库里。
+     */
+    private fun reserved(id: String?): Boolean = com.wangzan101.mika.privacy.PrivacyId.isPrivacyId(id)
+
     fun newConversation(): String = UUID.randomUUID().toString()
 
     // Separate invalidation: model requests must not reload the transcript, reorder chats or reset auto-archive.
@@ -198,11 +204,12 @@ class ConversationStore private constructor(
         synchronized(this) {
             val idx = metas!!
             val unsaved = pending.asSequence()
+                .filterNot { reserved(it.id) }
                 .filter { p -> zoneOf(idx[safe(p.id)]) == zone }
                 .filter { p -> idx[safe(p.id)]?.let { withBody(safe(p.id), it) }?.first == null }
                 .filter { includeArchived || idx[safe(it.id)]?.archivedAt == null }
                 .filterNot { hiddenIn(idx, it.id) }
-            val saved = idx.entries.filter { it.value.saved && zoneOf(it.value) == zone }.map { it.key to it.value }
+            val saved = idx.entries.filter { it.value.saved && zoneOf(it.value) == zone && !reserved(it.key) }.map { it.key to it.value }
                 .sortedWith(compareByDescending<Pair<String, Meta>> { it.second.updatedAt }.thenBy { "${it.first}.json" })
                 .asSequence().mapNotNull { (id, stat) ->
                     // 正文摘要(首句)只在走到这一项时才读,读过记在表里;冷启动翻第一页只读这一页
@@ -315,6 +322,7 @@ class ConversationStore private constructor(
 
     /** 写入后就地更新摘要表里这一项(须在锁内调用);表还没加载就记下,加载完再重读。 */
     private fun touch(id: String, change: (Meta) -> Meta) {
+        if (reserved(id)) return
         val key = safe(id)
         touchedWhileLoading?.add(key)
         val map = metas ?: return
@@ -330,19 +338,23 @@ class ConversationStore private constructor(
 
     /** 对话起好的标题(见 [ConversationTitler]);没有、读不到为 null。标题放在对话文件旁边的 `.title` 文件里,不动对话文件的格式。 */
     @Synchronized
-    fun title(conversationId: String): String? =
-        runCatching { titleFile(conversationId).takeIf { it.isFile }?.readText()?.trim() }.getOrNull()?.takeIf(String::isNotEmpty)
+    fun title(conversationId: String): String? {
+        if (reserved(conversationId)) return null
+        return runCatching { titleFile(conversationId).takeIf { it.isFile }?.readText()?.trim() }.getOrNull()?.takeIf(String::isNotEmpty)
+    }
 
     /**
      * 这个对话所属的区(见 [CONVERSATION_ZONE_CHAT]/[CONVERSATION_ZONE_WORK]):写在 `<id>.zone` 里;
      * 旧数据没有标记、或值读不懂时按对话区算。删掉的对话不改动。
      */
     @Synchronized
-    fun zone(conversationId: String): String = zoneRaw(conversationId) ?: CONVERSATION_ZONE_CHAT
+    fun zone(conversationId: String): String =
+        if (reserved(conversationId)) CONVERSATION_ZONE_CHAT else zoneRaw(conversationId) ?: CONVERSATION_ZONE_CHAT
 
     /** 记下这个对话属于哪个区([zone] 为合法区名);只在 chat/work 之间选,写进去了返回 true。删掉的对话不动。 */
     @Synchronized
     fun setZone(conversationId: String, zone: String): Boolean {
+        if (reserved(conversationId)) return false
         val value = zone.trim()
         if (value != CONVERSATION_ZONE_CHAT && value != CONVERSATION_ZONE_WORK) return false
         if (safe(conversationId) in deleted) return false
@@ -410,6 +422,7 @@ class ConversationStore private constructor(
      */
     @Synchronized
     fun delete(conversationId: String) {
+        if (reserved(conversationId)) return
         // 先推进代次再删文件(同一把锁内):文件删到一半失败时主文件还在(它最后删);
         // 反过来的顺序则可能出现历史已经没了、代次还是旧的,旧任务的补写就能把对话写回来
         if (!writeEpoch(conversationId, readEpoch(conversationId) + 1)) {
@@ -499,6 +512,7 @@ class ConversationStore private constructor(
     fun titleByModel(conversationId: String): Boolean = autoTitleFile(conversationId).isFile
 
     private fun writeTitle(conversationId: String, title: String): Boolean {
+        if (reserved(conversationId)) return false
         val t = title.trim()
         if (t.isEmpty() || safe(conversationId) in deleted) return false
         dir.mkdirs()
@@ -973,11 +987,12 @@ class ConversationStore private constructor(
 
     /** 这个对话存过内容(有对话文件);空编号、读不到为 false。 */
     @Synchronized
-    fun exists(conversationId: String): Boolean = file(conversationId).isFile
+    fun exists(conversationId: String): Boolean = !reserved(conversationId) && file(conversationId).isFile
 
     /** 每一轮连同这一轮导出的文件(文件卡片)。 */
     @Synchronized
     fun records(conversationId: String): List<Pair<Turn, List<SharedFile>>> {
+        if (reserved(conversationId)) return emptyList()
         val f = file(conversationId)
         if (!f.isFile) return emptyList()
         return read(f).orEmpty()
@@ -1034,6 +1049,7 @@ class ConversationStore private constructor(
      */
     @Synchronized
     fun append(conversationId: String, turn: Turn, files: List<SharedFile> = emptyList(), runEpoch: Long? = null): Boolean {
+        if (reserved(conversationId)) return false
         if (runEpoch != null && runEpoch != readEpoch(conversationId)) return false
         bumpArchiveVersion(conversationId)
         deleted -= safe(conversationId)

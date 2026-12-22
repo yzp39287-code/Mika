@@ -30,6 +30,8 @@ class RemoteConversationReader(
         }
 
     override fun conversation(id: String, from: Int, limit: Int): RemoteConversationPage? {
+        // 隐私对话(pv_)不进控制台/远程伴读:入口显式拒绝,不读库、不返回标题或内容
+        if (com.wangzan101.mika.privacy.PrivacyId.isPrivacyId(id)) return null
         if (!store.exists(id)) return null
         val all = store.turns(id)
         val title = store.title(id) ?: all.firstOrNull()?.userText ?: id

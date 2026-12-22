@@ -48,19 +48,27 @@ internal object MainScreenCapture {
 
     /** 截图(调用方已把浮层藏好)。读树要在截图的同一时刻:截完马上读。 */
     suspend fun shoot(service: ScreenAccessibility): Pair<ScreenAccessibility.MainShot, ScreenRead?> {
+        if (com.wangzan101.mika.privacy.PrivacySession.active) return ScreenAccessibility.MainShot.Secure to null
         val shot = service.takeMainScreenshot()
         val read = runCatching { readTree(service) }.getOrNull()
         return shot to read
     }
 
-    /** 只读树、不截图:画面由别处给(默认数字助理拿到的截图),再交给 [build]。 */
-    fun read(service: ScreenAccessibility): ScreenRead? = runCatching { readTree(service) }.getOrNull()
+    /** 只读树、不截图:画面由别处给(默认数字助理拿到的截图),再交给 [build];隐私解锁期间不读树。 */
+    fun read(service: ScreenAccessibility): ScreenRead? {
+        if (com.wangzan101.mika.privacy.PrivacySession.active) return null
+        return runCatching { readTree(service) }.getOrNull()
+    }
 
     /** 截下的画面和树整理成一屏(在后台:编码、认字);[topInset]/[bottomInset] 是状态栏、导航条占掉的像素。 */
     suspend fun build(
         service: ScreenAccessibility, shot: ScreenAccessibility.MainShot, read: ScreenRead?,
         topInset: Int, bottomInset: Int, appLabel: (String) -> String,
     ): Result = withContext(Dispatchers.Default) {
+        if (com.wangzan101.mika.privacy.PrivacySession.active) {
+            (shot as? ScreenAccessibility.MainShot.Ok)?.bitmap?.recycle()
+            return@withContext Result.Self
+        }
         val pkg = read?.topPackage
         if (pkg == service.packageName) {
             (shot as? ScreenAccessibility.MainShot.Ok)?.bitmap?.recycle()

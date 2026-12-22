@@ -13,6 +13,12 @@ import com.wangzan101.mika.capsule.CapsuleController.Companion.TAG
 // 胶囊:按状态渲染窗口、显隐同步与复位
 internal fun CapsuleController.render(s: Snapshot) {
     last = s
+    // 隐私对话解锁期间隐藏所有 Mika 浮层(胶囊/卡片/扇形/语音面板);不采集、不显示,退出隐私后下一帧自动恢复
+    if (com.wangzan101.mika.privacy.PrivacySession.active) {
+        hide(clearLastLook = false)
+        view = null
+        return
+    }
     val service = s.service
     if (windowOn != null && windowOn !== service) {
         regionSession.end()
