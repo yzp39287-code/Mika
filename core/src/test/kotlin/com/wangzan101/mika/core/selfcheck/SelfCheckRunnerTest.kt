@@ -58,8 +58,8 @@ class SelfCheckRunnerTest {
         assertEquals(SelfCheck.HELPER, s.of(SelfCheck.VIRTUAL_DISPLAY).blockedBy)
         assertEquals("needs helper (fail)", s.of(SelfCheck.VIRTUAL_DISPLAY).detail)
         assertEquals(SelfCheck.VIRTUAL_DISPLAY, s.of(SelfCheck.APP_LAUNCH).blockedBy)
-        // 不靠助手的照跑
-        for (c in listOf(SelfCheck.PERMISSIONS, SelfCheck.APP_COPIES)) assertEquals(c.name, CheckStatus.Pass, s.of(c).status)
+        // 不靠助手的照跑(DEVICE、PERMISSIONS;APP_COPIES 依赖 HELPER,已被跳过)
+        for (c in listOf(SelfCheck.PERMISSIONS)) assertEquals(c.name, CheckStatus.Pass, s.of(c).status)
     }
 
     @Test

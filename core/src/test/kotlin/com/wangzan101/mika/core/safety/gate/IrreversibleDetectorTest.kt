@@ -457,7 +457,8 @@ class IrreversibleDetectorTest {
     }
 
     @Test fun browserInteractKeysAndDrags() {
-        val tool = "web_interact"
+        // web_interact 随浏览器能力删除;Interact 目标的判定逻辑仍在,这里直接按目标测
+        val tool = GateTarget.Interact
         val s = snap(
             el("@e1", "留言", listOf(0, 100, 999, 200), editable = true, focused = true),
             el("@e2", "删除", listOf(800, 900, 990, 990)),
@@ -492,7 +493,8 @@ class IrreversibleDetectorTest {
     }
 
     @Test fun browserInteractSelectionKeysJudgedByTheControl() {
-        val tool = "web_interact"
+        // web_interact 随浏览器能力删除;Interact 目标的判定逻辑仍在,这里直接按目标测
+        val tool = GateTarget.Interact
         fun ui(ref: String, role: String, name: String, b: List<Int>, focused: Boolean = false) =
             UiElement(ref, role, name, 0, 0, b, null, true, false, false, focused = focused)
         val list = snap(
@@ -520,7 +522,8 @@ class IrreversibleDetectorTest {
     }
 
     @Test fun browserInteractCommandKeys() {
-        val tool = "web_interact"
+        // web_interact 随浏览器能力删除;Interact 目标的判定逻辑仍在,这里直接按目标测
+        val tool = GateTarget.Interact
         fun ui(ref: String, name: String, b: List<Int>, focused: Boolean = false, keys: List<String> = emptyList()) =
             UiElement(ref, "button", name, 0, 0, b, null, true, false, false, focused = focused, keyShortcuts = keys)
         fun hit(k: String, s: ScreenSnapshot) = d.classify(tool, args("""{"action":"key","key":"$k"}"""), s)
@@ -554,7 +557,8 @@ class IrreversibleDetectorTest {
     }
 
     @Test fun browserInteractDragsAndSelects() {
-        val tool = "web_interact"
+        // web_interact 随浏览器能力删除;Interact 目标的判定逻辑仍在,这里直接按目标测
+        val tool = GateTarget.Interact
         val s = snap(
             el("@e1", "留言", listOf(0, 100, 999, 200), editable = true, focused = true),
             el("@e2", "删除", listOf(800, 900, 990, 990)),

@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.wangzan101.mika.core.testing.verb
+import com.wangzan101.mika.core.tool.Verb
 
 class RedactorTest {
     /** Google 新格式的认证 Key(AQ. 开头)和旧的 AIza 一样,经 Redactor 的每条路都遮住。 */
@@ -59,7 +60,8 @@ class RedactorTest {
 
     private fun scriptCode(code: String): String {
         val args = """{"code":${kotlinx.serialization.json.JsonPrimitive(code)}}"""
-        return Json.parseToJsonElement(Redactor.args(verb("web_script"), args, secretField = false)).jsonObject["code"]!!.jsonPrimitive.content
+        // web_script 随浏览器能力删除;脚本源码里的字面量一律打码这条规则仍在,直接按 Verb.Script 测
+        return Json.parseToJsonElement(Redactor.args(Verb.Script, args, secretField = false)).jsonObject["code"]!!.jsonPrimitive.content
     }
 
     @Test fun scriptStringLiteralsAllMasked() {

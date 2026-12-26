@@ -27,11 +27,12 @@ class SelfCheckReportTest {
         assertEquals("Mika self-check 0.1.21 (build abc1234)", lines[0])
         assertEquals("Device: Acme Phone 7, Android 14 (SDK 34), arm64-v8a, RAM 12.0 GB, 1224x2700", lines[1])
         assertEquals("Wireless debugging: present", lines[2])
-        assertEquals("Result: 10 pass, 1 partial, 1 fail, 0 skipped in 62 s", lines[3])
+        assertEquals("Result: 8 pass, 1 partial, 1 fail, 0 skipped in 62 s", lines[3])
         assertEquals("", lines[4])
         assertTrue(text.contains("2 permissions: PARTIAL — accessibility on (bound), notifications blocked\n"))
         assertTrue(text.contains("8 stays alive: FAIL — frames stopped after 6 s\n"))
-        assertTrue(text.endsWith("12 app copies: PASS — ok\n"))
+        // 个人精简版 10 项(浏览器、沙箱两项已随能力删除):app copies 现在是第 10 项
+        assertTrue(text.endsWith("10 app copies: PASS — ok\n"))
         assertEquals(5 + SelfCheck.entries.size, lines.size - 1)
     }
 
@@ -68,7 +69,7 @@ class SelfCheckReportTest {
         val long = "line one\nline two " + "x".repeat(400)
         val line = SelfCheckReport.line(CheckResult(SelfCheck.SCREEN_READING, CheckStatus.Fail, long, Advice.ReadFailed))
         assertFalse(line.contains('\n'))
-        assertTrue(line.startsWith("10 browser: FAIL — line one line two x"))
+        assertTrue(line.startsWith("6 screen reading: FAIL — line one line two x"))
         assertTrue(line.length < 260)
     }
 

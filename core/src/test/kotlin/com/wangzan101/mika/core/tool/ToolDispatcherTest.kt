@@ -430,16 +430,17 @@ class ToolDispatcherTest {
         val sites = d.execute(call("knowledge_search", """{"query":"知乎","kind":"site"}""")).content["matches"]!!.jsonArray
         assertTrue(sites.isNotEmpty() && sites.all { it.jsonObject.s("kind") == "site" })
         assertEquals("invalid_arguments", d.execute(call("knowledge_search", """{"query":"x","kind":"skill"}""")).content.s("error"))
-        val skills = d.execute(call("skill_search", """{"query":"文档"}""")).content["matches"]!!.jsonArray
+        // 个人精简版保留的内置技能:messaging(发消息)、configure-mika、skill-authoring、app-functions
+        val skills = d.execute(call("skill_search", """{"query":"发消息"}""")).content["matches"]!!.jsonArray
         assertTrue(skills.isNotEmpty() && skills.all { it.jsonObject.s("kind") in setOf("skill", "personal") })
         val view = d.execute(call("knowledge_read", """{"name":"app:xianyu"}""")).content
         assertTrue(view["ok"]!!.jsonPrimitive.boolean)
         assertTrue(view.s("content").contains("com.taobao.idlefish"))
-        assertTrue(d.execute(call("skill_read", """{"name":"documents"}""")).content["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(d.execute(call("skill_read", """{"name":"messaging"}""")).content["ok"]!!.jsonPrimitive.boolean)
         val wrongGroup = d.execute(call("skill_read", """{"name":"app:xianyu"}""")).content
         assertEquals("skill_not_found", wrongGroup.s("error"))
         assertTrue(wrongGroup.s("message"), "knowledge_read" in wrongGroup.s("message"))
-        val skillAsKnowledge = d.execute(call("knowledge_read", """{"name":"documents"}""")).content
+        val skillAsKnowledge = d.execute(call("knowledge_read", """{"name":"messaging"}""")).content
         assertEquals("knowledge_not_found", skillAsKnowledge.s("error"))
         assertTrue(skillAsKnowledge.s("message"), "skill_read" in skillAsKnowledge.s("message"))
         assertEquals("knowledge_not_found", d.execute(call("knowledge_read", """{"name":"nope"}""")).content.s("error"))
@@ -494,7 +495,7 @@ class ToolDispatcherTest {
         assertTrue(o.s("hint"), "Start with phone_launch_app" in o.s("hint"))
         for (r in listOf(d.execute(call("phone_tap", """{"x":500,"y":500}""")), d.execute(call("phone_back")))) {
             assertEquals("no_app_open", r.content.s("error"))
-            assertTrue(r.content.s("message"), "Open an app or a page first" in r.content.s("message"))
+            assertTrue(r.content.s("message"), "Open an app first" in r.content.s("message"))
         }
     }
 

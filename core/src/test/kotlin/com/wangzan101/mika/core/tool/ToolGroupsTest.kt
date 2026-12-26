@@ -102,7 +102,7 @@ class ToolGroupsTest {
         // 设闹钟、计时器单用就够:不展开手机一组
         d.execute(call("phone_set_alarm", """{"hour":9,"minute":40}"""))
         d.execute(call("phone_set_timer", """{"seconds":600}"""))
-        d.execute(call("phone_data_read", """{"kind":"system_setting"}"""))
+        // phone_data_read 是手机数据一组的入口,调用会展开该组,不在此列(见 entryCallExpandsItsGroup)
         assertEquals(emptySet<String>(), d.expanded)
         assertEquals(emptySet<String>(), d.used)
         assertEquals(chatOnly, names(d.offeredNow()))
@@ -152,9 +152,9 @@ class ToolGroupsTest {
         assertFalse("do_steps" in names(d.offeredNow(listOf(batch))))
         d.expand("phone")
         val now = names(d.offeredNow(listOf(batch)))
-        // 排在有屏的通用工具一组的末尾,后面就是手机一组(收着,只有入口)
+        // 排在有屏的通用工具一组的末尾,后面就是已展开的手机一组(第一件是 phone_observe)
         assertEquals(now.indexOf("handle_obstacle") + 1, now.indexOf("do_steps"))
-        assertEquals("phone_system_command", now[now.indexOf("do_steps") + 1])
+        assertEquals("phone_observe", now[now.indexOf("do_steps") + 1])
     }
 
     @Test fun preloadRules() {

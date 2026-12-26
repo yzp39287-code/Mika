@@ -82,10 +82,11 @@ class ToolNamesInTextTest {
     private val called = Regex("(?<![A-Za-z0-9_.`])([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\\(")
 
     @Test fun legacyTableFollowsTheRule() {
-        assertEquals(listOf("phone_tap", "web_tap"), legacy.replacements("tap"))
+        // 个人精简版只剩手机一块屏:旧名只映射到手机工具,网页的旧名不再对应任何保留工具
+        assertEquals(listOf("phone_tap"), legacy.replacements("tap"))
         assertEquals(listOf("phone_launch_app"), legacy.replacements("launch_app"))
-        assertEquals(listOf("web_navigate"), legacy.replacements("browser_navigate"))
-        assertEquals(listOf("web_wait_for"), legacy.replacements("browser_wait"))
+        assertTrue(legacy.replacements("browser_navigate").isEmpty())
+        assertTrue(legacy.replacements("browser_wait").isEmpty())
         // 名字没变的不在表里
         assertTrue(legacy.replacements("finish").isEmpty() && legacy.replacements("run_command").isEmpty())
         // 每个旧名都对得上现在的工具,同一个旧名对上的工具做同一件事;拆成知识、技能两个的除外
@@ -99,8 +100,9 @@ class ToolNamesInTextTest {
     }
 
     @Test fun rewriteChangesOnlyToolMentions() {
-        assertEquals("用 `phone_launch_app` 打开,再 `phone_tap` / `web_tap` 按钮;tap 一下", legacy.rewrite("用 `launch_app` 打开,再 `tap` 按钮;tap 一下"))
-        assertEquals("先 web_navigate 再 phone_type_text / web_type_text", legacy.rewrite("先 browser_navigate 再 type_text"))
+        assertEquals("用 `phone_launch_app` 打开,再 `phone_tap` 按钮;tap 一下", legacy.rewrite("用 `launch_app` 打开,再 `tap` 按钮;tap 一下"))
+        // browser_navigate 是已删除的网页工具旧名,不再改写;type_text 仍映射到手机工具
+        assertEquals("先 browser_navigate 再 phone_type_text", legacy.rewrite("先 browser_navigate 再 type_text"))
         assertEquals("not_a_tool 与 phone_tap 不动", legacy.rewrite("not_a_tool 与 phone_tap 不动"))
     }
 }
