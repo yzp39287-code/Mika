@@ -245,7 +245,7 @@ fun CalendarScreen(
                                                 first = i == 0,
                                                 use24Hour = use24Hour,
                                                 onAskMika = { onAskMika(eventQuestion(it)) },
-                                                onSetReminder = onSetReminder,
+                                                onSetReminder = { onSetReminder() },
                                             )
                                         }
                                     }

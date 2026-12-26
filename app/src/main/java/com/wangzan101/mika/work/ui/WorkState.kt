@@ -147,6 +147,9 @@ class WorkUiState(threadId: String? = null, calendar: Boolean = false) {
         calendar = false
     }
 
+    /** 关掉线程详情或日历,回到「今天」首页。 */
+    fun closeDetail() = openToday()
+
     companion object {
         private const val CALENDAR_MARK = "calendar"
 
@@ -201,7 +204,7 @@ internal fun rememberWorkRunRows(center: WorkCenter): List<WorkRunRow> {
             runKey = run.key,
             goal = run.shownGoal,
             state = state,
-            queued = state is TaskState.Held && state.reason.queued,
+            queued = (state as? TaskState.Held)?.reason?.queued == true,
             runId = runId,
         )
     }
