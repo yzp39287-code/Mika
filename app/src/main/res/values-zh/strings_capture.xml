@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_share_channel_name">屏幕捕获兜底</string>
+    <string name="screen_share_channel_desc">只在用户把屏幕共享给 Mika 时抓一帧，抓完立即停止。</string>
+    <string name="screen_share_running_title">正在抓取一帧…</string>
+    <string name="screen_share_running_text">Mika 只抓一帧，马上停止。</string>
+    <string name="capture_guide_title">保活与厂商设置</string>
+    <string name="capture_share_section">屏幕捕获兜底</string>
+    <string name="capture_share_title">单帧屏幕共享兜底</string>
+    <string name="capture_share_sub">只在系统无障碍截图被限制时使用；需要你在这里点开并同意，只抓一帧就停。</string>
+    <string name="capture_share_granted">本次会话已允许；每次只抓一帧，抓完即停。</string>
+</resources>

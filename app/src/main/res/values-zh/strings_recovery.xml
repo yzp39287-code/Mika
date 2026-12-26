@@ -3,4 +3,12 @@
     <string name="rec_hint_oplus">OPPO、一加、realme 手机：请到开发者选项里打开「禁止权限监控」，再回来重试。</string>
     <string name="rec_hint_xiaomi">小米、Redmi、POCO 手机：请到开发者选项里打开「USB 调试（安全设置）」，再回来重试。</string>
     <string name="rec_hint_generic">请到开发者选项里找找和 USB 调试、权限监控相关的安全开关（例如「USB 调试（安全设置）」「禁止权限监控」），改成允许调试授权后再试。</string>
+    <string name="rec_hint_vivo">vivo、iQOO 手机：请到开发者选项里打开「USB 调试（安全设置）」并允许权限监控，再回来重试。</string>
+    <string name="rec_hint_oplus_restricted">OPPO、一加、realme 手机如果还拦住了侧载应用的「受限设置」：到应用信息右上角菜单（或系统设置 › 安全）里，信任这个安装包后为 Mika 允许受限设置。</string>
+    <string name="rec_hint_vivo_restricted">vivo、iQOO 手机如果安装或启用侧载应用被拦：先到应用信息或系统设置里为 Mika 允许受限设置，再回来配对。</string>
+    <string name="rec_keep_oplus_autostart">OPPO / 一加 / realme：在应用信息里允许自启动，并在电池 › 应用耗电管理里允许后台活动。</string>
+    <string name="rec_keep_oplus_battery">OPPO / 一加 / realme：把耗电管理设为「允许后台活动」，并在最近任务里给 Mika 加锁，避免被系统清掉。</string>
+    <string name="rec_keep_vivo_autostart">vivo / iQOO：在电池设置里为 Mika 允许后台高耗电与自启动，并在最近任务里加锁。</string>
+    <string name="rec_keep_vivo_battery">vivo / iQOO：把 Mika 设为「允许后台高耗电」并关闭电池优化，提醒和任务才能继续跑。</string>
+    <string name="rec_keep_generic">在系统电池设置里允许 Mika 后台运行并加入电池优化白名单，熄屏后提醒才能照常响。</string>
 </resources>

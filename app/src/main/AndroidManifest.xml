@@ -204,6 +204,12 @@
                 android:value="Runs a user-requested phone task on the app's own virtual display and shows its progress" />
         </service>
 
+        <!-- 屏幕截图兜底(P6):只在用户前台同意后抓一帧主屏,抓完立即停止;隐私对话进行时拒绝。 -->
+        <service
+            android:name=".cap.phone.a11y.MediaProjectionService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
         <!-- 用 ChatGPT 登录期间:用户在浏览器里登录时撑住进程,本机回调才有人接;登录一结束就停 -->
         <service
             android:name=".settings.ChatGptSignInService"

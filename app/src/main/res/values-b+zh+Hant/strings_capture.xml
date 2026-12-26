@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_share_channel_name">螢幕擷取備援</string>
+    <string name="screen_share_channel_desc">只在使用者把螢幕分享給 Mika 時擷取一格，擷完立即停止。</string>
+    <string name="screen_share_running_title">正在擷取一格…</string>
+    <string name="screen_share_running_text">Mika 只擷取一格，馬上停止。</string>
+    <string name="capture_guide_title">保活與廠商設定</string>
+    <string name="capture_share_section">螢幕擷取備援</string>
+    <string name="capture_share_title">單格螢幕分享備援</string>
+    <string name="capture_share_sub">只在系統無障礙截圖被限制時使用；需要你在這裡點開並同意，只擷取一格就停。</string>
+    <string name="capture_share_granted">本次工作階段已允許；每次只擷取一格，擷完即停。</string>
+</resources>

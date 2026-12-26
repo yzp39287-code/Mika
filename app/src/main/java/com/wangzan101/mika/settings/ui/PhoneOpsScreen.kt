@@ -1,5 +1,7 @@
 package com.wangzan101.mika.settings.ui
 
+import com.wangzan101.mika.cap.phone.a11y.ScreenCaptureGuide
+
 import com.wangzan101.mika.ui.components.MikaSwitch
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -104,6 +106,7 @@ fun PhoneOpsScreen(
             operatingPace.takeIf { modern }, onOpenPace, modern && pocketAvailable,
         )
         screenOff?.invoke()
+        ScreenCaptureGuide()
         // 不常改的几项合成一张卡,不另起组标题
         val splash = if (modern) onSplashSkip else null
         if (splash != null || modern) GroupCard(Modifier.padding(top = 12.dp)) {

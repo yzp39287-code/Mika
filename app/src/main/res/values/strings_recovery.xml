@@ -3,4 +3,12 @@
     <string name="rec_hint_oplus">On OPPO, OnePlus and realme phones: in Developer options, turn on “Disable permission monitoring”, then try again.</string>
     <string name="rec_hint_xiaomi">On Xiaomi, Redmi and POCO phones: in Developer options, turn on “USB debugging (Security settings)”, then try again.</string>
     <string name="rec_hint_generic">In Developer options, look for a security switch related to USB debugging or permission monitoring (such as “USB debugging (Security settings)” or “Disable permission monitoring”), set it to allow debugging to grant permissions, then try again.</string>
+    <string name="rec_hint_vivo">On vivo and iQOO phones: in Developer options, turn on “USB debugging (Security settings)” and allow permission monitoring, then try again.</string>
+    <string name="rec_hint_oplus_restricted">On OPPO, OnePlus and realme phones, Android may also block “restricted settings” for sideloaded apps: open App info › the three-dot menu (or Settings › Security) and allow restricted settings for Mika if you trust this build.</string>
+    <string name="rec_hint_vivo_restricted">On vivo and iQOO phones, if Android blocks installing or enabling sideloaded apps, allow restricted settings for Mika in App info or System settings before pairing.</string>
+    <string name="rec_keep_oplus_autostart">OPPO / OnePlus / realme: allow Mika to start automatically (App info › Auto-launch, and Battery › App battery management › Allow background activity).</string>
+    <string name="rec_keep_oplus_battery">OPPO / OnePlus / realme: set battery usage to “Allow background activity” and lock Mika in the recent-tasks menu so the system does not stop it.</string>
+    <string name="rec_keep_vivo_autostart">vivo / iQOO: allow background high power usage and auto-start for Mika in Battery settings, and lock it in the recent-tasks menu.</string>
+    <string name="rec_keep_vivo_battery">vivo / iQOO: set Mika to “Allow background high power usage” and disable battery optimization so reminders and tasks keep running.</string>
+    <string name="rec_keep_generic">In system battery settings, allow Mika to run in the background and exclude it from battery optimization so reminders keep working after the screen turns off.</string>
 </resources>

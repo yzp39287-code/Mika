@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_share_channel_name">Screen capture fallback</string>
+    <string name="screen_share_channel_desc">One-frame screen capture while you are sharing your screen with Mika (stops right after one frame).</string>
+    <string name="screen_share_running_title">Capturing one frame…</string>
+    <string name="screen_share_running_text">Mika captures a single frame and stops right away.</string>
+    <string name="capture_guide_title">Keep alive &amp; vendor settings</string>
+    <string name="capture_share_section">Screen capture fallback</string>
+    <string name="capture_share_title">One-frame screen share fallback</string>
+    <string name="capture_share_sub">Used only when the accessibility screenshot is blocked on this phone. You approve it here; it captures one frame and stops.</string>
+    <string name="capture_share_granted">Allowed for this session. It captures one frame at a time and stops right after.</string>
+</resources>

@@ -1,5 +1,7 @@
 package com.wangzan101.mika.settings.ui
 
+import com.wangzan101.mika.cap.phone.a11y.ScreenCaptureGuide
+
 import com.wangzan101.mika.cap.phone.setup.PhoneSetupCopy
 import com.wangzan101.mika.R
 import androidx.compose.ui.res.stringResource
@@ -18,6 +20,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
@@ -569,6 +572,8 @@ fun PhoneSetupContent(
                                 }
                             }
                         }
+                        Spacer(Modifier.height(12.dp))
+                        ScreenCaptureGuide()
                     }
                 }
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)) {

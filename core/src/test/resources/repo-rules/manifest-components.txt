@@ -15,5 +15,6 @@ receiver	com.wangzan101.mika.task.ScheduleRestoreReceiver
 receiver	com.wangzan101.mika.task.TriggerAlarmReceiver
 receiver	com.wangzan101.mika.task.reminder.ReminderActionReceiver
 service	com.wangzan101.mika.a11y.MikaAccessibilityService
+service	com.wangzan101.mika.cap.phone.a11y.MediaProjectionService
 service	com.wangzan101.mika.settings.ChatGptSignInService
 service	com.wangzan101.mika.task.TaskService
