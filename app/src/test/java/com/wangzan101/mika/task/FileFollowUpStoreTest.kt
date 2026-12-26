@@ -6,6 +6,7 @@ import com.wangzan101.mika.core.run.RunOrigin
 import com.wangzan101.mika.core.run.RunProvenance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
@@ -47,10 +48,8 @@ class FileFollowUpStoreTest {
             val restored = FollowUpQueue(FileFollowUpQueueStore(file)).changes.value.single()
 
             assertEquals(item, restored)
-            val authorized = taskUnlockAuthorization(restored.provenance.origin, restored.channelPeer, unlockEnabled = { true }) { channelId ->
-                { candidate: com.wangzan101.mika.core.run.ChannelPeer -> candidate == peer }.takeIf { channelId == peer.channelId }
-            }
-            assertTrue(requireNotNull(authorized).invoke())
+            // 精简版不再保留消息渠道:渠道来源的排队任务拿不到锁屏解锁授权,但记录本身仍按旧格式保留。
+            assertNull(taskUnlockAuthorization(restored.provenance.origin, unlockEnabled = { true }))
         } finally {
             dir.deleteRecursively()
         }

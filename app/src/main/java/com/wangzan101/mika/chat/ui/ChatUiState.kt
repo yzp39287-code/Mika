@@ -7,7 +7,6 @@ import com.wangzan101.mika.chat.SharedDraft
 import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.cap.sandbox.AttachmentFailure
 import com.wangzan101.mika.core.agent.QuoteMessage
-import com.wangzan101.mika.core.agent.NoticeTurn
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.learn.memory.MemoryNote
 import com.wangzan101.mika.core.run.record.RunEvent
@@ -18,7 +17,6 @@ import com.wangzan101.mika.task.REMINDER_RUN_PREFIX
 import com.wangzan101.mika.task.SteerNote
 import com.wangzan101.mika.task.SteerState
 import com.wangzan101.mika.task.QueuedFollowUp
-import com.wangzan101.mika.core.agent.AttachedPage
 import com.wangzan101.mika.core.screen.user.UserScreenMessage
 
 enum class StepState { Ok, Run, Wait, Dim }
@@ -112,16 +110,8 @@ data class Exchange(
     val usedMemory: List<String> = emptyList(),
     /** 结果卡片下的技能提示(学会了 / 最近不灵先停用了)。 */
     val skillNotes: List<SkillNote> = emptyList(),
-    /** 这一轮导出到「下载/Mika」的文件,显示成文件卡片。 */
+    /** 这一轮导出的文件,显示成文件卡片。 */
     val files: List<SharedFile> = emptyList(),
-    /** 这一轮 Mika 生成并留在工作区里的音频,显示成音频卡片。 */
-    val audios: List<com.wangzan101.mika.core.agent.GeneratedAudio> = emptyList(),
-    /** 这一轮 Mika 生成并留在工作区里的图,显示成照片格子。 */
-    val photos: List<com.wangzan101.mika.core.agent.GeneratedPhoto> = emptyList(),
-    /** 这一轮 Mika 生成并留在工作区里的视频,显示成视频卡片。 */
-    val videos: List<com.wangzan101.mika.core.agent.GeneratedVideo> = emptyList(),
-    /** 这一轮 Mika 存的小应用、往小应用里写的几批,显示成小应用卡片和「已记进…」那一行。 */
-    val miniapps: List<com.wangzan101.mika.core.miniapp.MiniAppMark> = emptyList(),
     /** 这次打开 App 后开始跟的时刻(毫秒);不知道时为 0。 */
     val startedAt: Long = 0L,
     /** 结束时算出的用时;没结束或不知道开始时刻时为 null。 */
@@ -136,10 +126,6 @@ data class Exchange(
     val seatHolder: String? = null,
     /** 任务进行中用户在这里插的话和它们的去向。 */
     val steers: List<SteerNote> = emptyList(),
-    /** 这一轮结束后留在后台运行的那一页的站点(见 [Turn.keptPage]);没留为 null。 */
-    val keptPage: String? = null,
-    /** 那一页后来关掉的原因([Turn.keptPageClosed]);还开着或不知道为 null。 */
-    val keptPageClosed: String? = null,
     val edited: Boolean = false,
     val editHistory: List<String> = emptyList(),
     /**
@@ -160,12 +146,12 @@ data class Exchange(
 )
 
 /**
- * 有运行记录可看的那次运行。通知提醒([NoticeTurn])和固定提醒都是 Mika 直接写进对话的,没跑过任务,它的编号只是用来认它的:
+ * 有运行记录可看的那次运行。固定提醒等 Mika 直接写进对话、没跑过任务,它的编号只是用来认它的:
  * 界面上「查看过程」、来源、重新开始都按这个给,那一轮就都没有(不然点进去只会说「记录已过期」)。
  * 认轮次、和存下的那份对上([ChatViewModel] 里按 [Exchange.runId])照旧用原来的编号。
  */
 val Exchange.recordedRun: String? get() = runId?.takeUnless {
-    it.startsWith(NoticeTurn.RUN_PREFIX) || it.startsWith(DeskChatOps.RUN_PREFIX) || it.startsWith(REMINDER_RUN_PREFIX)
+    it.startsWith(DeskChatOps.RUN_PREFIX) || it.startsWith(REMINDER_RUN_PREFIX)
 }
 
 /**
@@ -191,10 +177,10 @@ fun steerLabel(state: SteerState, paused: Boolean = false): String? = when (stat
 }
 
 /**
- * 插话能不能取回编辑。悬浮胶囊插的带着屏幕、浏览器页上选了字插的带着页面说明,取回来时输入框开头是
- * `[[screen:…]]` 那一行或几行页面说明原文,删掉就丢了屏幕和页面,改坏就认不出页面,这两种不给编辑。
+ * 插话能不能取回编辑。悬浮胶囊插的带着屏幕,取回来时输入框开头是 `[[screen:…]]` 那一行,
+ * 删掉就丢了屏幕,不给编辑。
  */
-internal fun editableSteer(text: String): Boolean = !UserScreenMessage.has(text) && AttachedPage.parse(text).page == null
+internal fun editableSteer(text: String): Boolean = !UserScreenMessage.has(text)
 
 /**
  * 选好、等着随下一句话发出去的附件:内容地址([uri])、名字和大小;发送时才复制进对话工作区。

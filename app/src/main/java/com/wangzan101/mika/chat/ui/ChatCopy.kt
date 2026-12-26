@@ -1,9 +1,7 @@
 package com.wangzan101.mika.chat.ui
 
 import com.wangzan101.mika.core.agent.QuoteMessage
-import com.wangzan101.mika.core.agent.AttachedPage
 import com.wangzan101.mika.R
-import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.i18n.uiLocale
 import com.wangzan101.mika.i18n.trPlural
@@ -99,7 +97,7 @@ object ChatCopy {
      * 只取第一行。
      */
     fun plainTitle(text: String): String =
-        ScreenCopy.plain(AttachmentMessage.plain(QuoteMessage.words(AttachedPage.words(PageValues.plain(text))))).lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        ScreenCopy.plain(AttachmentMessage.plain(QuoteMessage.words(text))).lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
 
     /**
      * 分支的标题:源标题(或第一句话)后面加本地化后缀,总长不超过 [max] 字。

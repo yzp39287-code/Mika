@@ -378,7 +378,7 @@ class ShellParityDeviceTest {
         assertNull(shell.packageOfTask(Int.MAX_VALUE))
     }
 
-    // ---- getAudioMode / setAudioMode / setAudioMuted ----
+    // ---- getAudioMode / setAudioMode (setAudioMuted 随任务静音移除,不再改模式) ----
 
     // 不假设起始模式:新装的包多半是 default,设成与默认相同的 allow 后 appops 也报 default。一律与基线比
 
@@ -410,29 +410,6 @@ class ShellParityDeviceTest {
         assertFalse(shell.setAudioMode(SETTINGS, "ignore; echo x"))
         assertFalse(shell.setAudioMode(SETTINGS, "IGNORE"))
         assertEquals(baseline, ParityAudio.mode(SETTINGS))
-    }
-
-    @Test
-    fun setAudioMutedIgnoresThenRestoresOriginalMode() {
-        val baseline = ParityAudio.mode(SETTINGS)
-        assertTrue(shell.setAudioMuted(SETTINGS, true))
-        assertEquals(AudioMuteLedger.MUTED_MODE, ParityAudio.mode(SETTINGS))
-        assertTrue(shell.setAudioMuted(SETTINGS, false))
-        assertEquals(baseline, ParityAudio.mode(SETTINGS))
-    }
-
-    @Test
-    fun setAudioMutedTwiceStillRestoresModeBeforeFirstMute() {
-        val baseline = ParityAudio.mode(SETTINGS)
-        assertTrue(shell.setAudioMuted(SETTINGS, true))
-        assertTrue(shell.setAudioMuted(SETTINGS, true))
-        assertTrue(shell.setAudioMuted(SETTINGS, false))
-        assertEquals(baseline, ParityAudio.mode(SETTINGS))
-    }
-
-    @Test
-    fun setAudioMutedFailsForUnknownPackage() {
-        assertFalse(shell.setAudioMuted(NO_SUCH_APP, true))
     }
 
     // ---- setClipText / restoreClip / savedClipText / restoreClipText ----

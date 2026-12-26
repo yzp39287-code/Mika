@@ -60,7 +60,6 @@ import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
-import com.wangzan101.mika.voice.model.VoiceModelRef
 
 class ProviderDetailActions(
     val refresh: () -> Unit = {},
@@ -83,8 +82,6 @@ class ProviderDetailActions(
     val showAll: () -> Unit = {},
     /** 测试用户确认的模型。 */
     val retestModel: (String) -> Unit = {},
-    /** 这家服务商名下的语音模型能力引用;删除前预览哪些语音模型会一并删掉。 */
-    val voiceUsage: (String) -> List<VoiceModelRef> = { emptyList() },
     /** 用账号登录的服务商(ChatGPT、xAI、OpenRouter):再登录、退出登录、打开对方的用量或账号页。 */
     val signIn: () -> Unit = {},
     val signOut: () -> Unit = {},
@@ -483,7 +480,7 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
         MikaDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(ModelsCopy.deleteTitle(ModelsCopy.providerName(p))) },
-            text = { Text(ModelsCopy.deleteBody(ui.rolesOf(p), actions.voiceUsage(p.id), ui.usedForThink(p.id))) },
+            text = { Text(ModelsCopy.deleteBody(ui.rolesOf(p))) },
             confirmButton = {
                 TextButton({
                     confirmDelete = false

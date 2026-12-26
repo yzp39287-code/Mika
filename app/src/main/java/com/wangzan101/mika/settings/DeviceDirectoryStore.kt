@@ -2,7 +2,7 @@ package com.wangzan101.mika.settings
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.wangzan101.mika.core.cap.sandbox.FolderFiles
+import com.wangzan101.mika.cap.sandbox.FolderFiles
 import com.wangzan101.mika.core.workspace.SandboxError
 import java.util.WeakHashMap
 import kotlinx.coroutines.channels.awaitClose

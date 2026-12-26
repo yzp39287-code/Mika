@@ -1,8 +1,6 @@
 package com.wangzan101.mika.chat.ui
 
 import com.wangzan101.mika.core.agent.QuoteMessage
-import com.wangzan101.mika.core.agent.AttachedPage
-import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.screen.user.UserScreenMessage
 
 /**
@@ -50,33 +48,32 @@ data class BranchRetry(
 internal fun retryableTurn(exchanges: List<Exchange>, key: String, blocked: Boolean): Int? =
     turnOf(key, "u")?.takeIf { canRetryAt(exchanges, it, blocked) }
 
-/** 原来那句话里能重新问的文字:去掉网页说明、引用、附件行和屏幕行;只发了附件/屏幕时为空。 */
+/** 原来那句话里能重新问的文字:去掉引用、附件行和屏幕行;只发了附件/屏幕时为空。 */
 internal fun retryText(raw: String): String =
-    UserScreenMessage.parse(AttachmentMessage.parse(QuoteMessage.words(AttachedPage.words(PageValues.plain(raw)))).words).words.trim()
+    UserScreenMessage.parse(AttachmentMessage.parse(QuoteMessage.words(raw)).words).words.trim()
 
 /** 原话带了附件或屏幕:重新问时不会自动带上,界面据此提示重新添加。 */
 internal fun needsReattach(raw: String): Boolean {
-    val attached = AttachmentMessage.parse(QuoteMessage.words(AttachedPage.words(raw)))
+    val attached = AttachmentMessage.parse(QuoteMessage.words(raw))
     return attached.hasAttachments || UserScreenMessage.parse(attached.words).hasScreen
 }
 
 /**
  * Decomposes a sent user message `goal` into its editable text + quote and any attached
- * web-page / attachment / screen metadata that must be preserved across in-place edits.
+ * attachment / screen metadata that must be preserved across in-place edits.
  */
 internal data class EditableMessageParts(
-    val page: AttachedPage.Page?,
     val quote: QuoteMessage.Quote?,
     val files: List<Pair<String, String>>,
     val screens: List<String>,
     val words: String,
 ) {
     val hasNonTextPayload: Boolean
-        get() = page != null || files.isNotEmpty() || screens.isNotEmpty()
+        get() = files.isNotEmpty() || screens.isNotEmpty()
 
     fun canSave(newWords: String): Boolean = newWords.trim().isNotEmpty() || hasNonTextPayload
 
-    /** 改好的话按原样拼回网页、引用、附件、屏幕;改的字和输入框发送一样去掉小应用页面值的标记(见 [PageValues])。 */
+    /** 改好的话按原样拼回引用、附件、屏幕。 */
     fun compose(newWords: String, newQuote: QuoteMessage.Quote?): String =
         composeWithQuotes(newWords, newQuote?.let { QuoteMessage.Quotes(it.from, listOf(QuoteMessage.AnnotatedQuote(it.text))) })
 
@@ -85,10 +82,9 @@ internal data class EditableMessageParts(
      * 存下的话才读得回来;只有一段、没有批注时和单条的写法逐字节一致。
      */
     fun composeWithQuotes(newWords: String, newQuotes: QuoteMessage.Quotes?): String {
-        var body = screens.foldRight(PageValues.plain(newWords).trim()) { id, acc -> UserScreenMessage.compose(id, acc) }
+        var body = screens.foldRight(newWords.trim()) { id, acc -> UserScreenMessage.compose(id, acc) }
         if (files.isNotEmpty()) body = com.wangzan101.mika.core.agent.AttachmentLines.compose(body, files)
         body = if (newQuotes != null) QuoteMessage.compose(newQuotes, body) else body
-        if (page != null) body = AttachedPage.compose(page, body)
         return body
     }
 
@@ -99,16 +95,14 @@ internal data class EditableMessageParts(
         fun canSave(rawGoal: String, newWords: String): Boolean = parse(rawGoal).canSave(newWords)
 
         fun parse(raw: String): EditableMessageParts {
-            val paged = AttachedPage.parse(raw)
-            val quoted = QuoteMessage.parse(paged.words)
+            val quoted = QuoteMessage.parse(raw)
             val attached = com.wangzan101.mika.core.agent.AttachmentLines.parse(quoted.words)
             val screened = UserScreenMessage.parse(attached.words)
             return EditableMessageParts(
-                page = paged.page,
                 quote = quoted.quote,
                 files = attached.files,
                 screens = screened.screens,
-                words = PageValues.plain(screened.words),
+                words = screened.words,
             )
         }
     }

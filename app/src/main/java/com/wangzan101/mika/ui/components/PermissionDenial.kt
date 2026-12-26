@@ -5,7 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
-import com.wangzan101.mika.browser.ui.findActivity
+import com.wangzan101.mika.ui.findActivity
 
 /**
  * 运行时权限被拒过的记号，和「系统不再弹框、只能去 App 信息页打开」的判定，各入口通用（麦克风、相机、照片……）。

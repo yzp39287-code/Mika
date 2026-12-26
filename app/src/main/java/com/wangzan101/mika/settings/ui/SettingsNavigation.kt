@@ -1,7 +1,7 @@
 package com.wangzan101.mika.settings.ui
 
-/** 设置里能进入的子页面;[Home] 是设置首页,[Advanced] 只放扩展和排查、调试用的入口。 */
-enum class SettingsPage { Home, Advanced, AppAccess, PhoneOps, MessagingChannels, Wechat, Telegram, Discord, Slack, AppPace, Capsule, CapsuleEntries, Language, Recommendations, Sandbox, Plugins, EnvVars, SelfCheck, ComputerAccess, McpServers, Root, Developer, DeviceDirectories, RunStats, Proactive, ProactiveDiag, Backup, WebSearch, Permissions }
+/** 设置里能进入的子页面;[Home] 是设置首页,[Advanced] 只放排查、调试用的入口。 */
+enum class SettingsPage { Home, Advanced, AppAccess, PhoneOps, AppPace, Language, Recommendations, SelfCheck, Developer, DeviceDirectories, RunStats, Backup, Permissions }
 
 /**
  * 子页的上一层。顶栏返回按钮和系统返回键都按这张表走,不要在各子页各记一遍——
@@ -10,17 +10,11 @@ enum class SettingsPage { Home, Advanced, AppAccess, PhoneOps, MessagingChannels
 internal fun SettingsPage.parent(): SettingsPage = when (this) {
     SettingsPage.Home -> SettingsPage.Home
     SettingsPage.Advanced, SettingsPage.PhoneOps,
-    SettingsPage.MessagingChannels, SettingsPage.Capsule,
     SettingsPage.Language, SettingsPage.Recommendations,
-    SettingsPage.Proactive, SettingsPage.Backup, SettingsPage.WebSearch,
-    SettingsPage.ComputerAccess, SettingsPage.McpServers, SettingsPage.Permissions -> SettingsPage.Home
-    SettingsPage.Wechat, SettingsPage.Telegram, SettingsPage.Discord, SettingsPage.Slack -> SettingsPage.MessagingChannels
-    SettingsPage.CapsuleEntries -> SettingsPage.Capsule
-    SettingsPage.Sandbox, SettingsPage.Plugins,
-    SettingsPage.Root, SettingsPage.Developer -> SettingsPage.Advanced
-    SettingsPage.EnvVars -> SettingsPage.Plugins
+    SettingsPage.Backup, SettingsPage.Permissions -> SettingsPage.Home
+    SettingsPage.Developer -> SettingsPage.Advanced
     SettingsPage.DeviceDirectories, SettingsPage.AppAccess, SettingsPage.SelfCheck, SettingsPage.AppPace -> SettingsPage.PhoneOps
-    SettingsPage.RunStats, SettingsPage.ProactiveDiag -> SettingsPage.Developer
+    SettingsPage.RunStats -> SettingsPage.Developer
 }
 
 /**
@@ -34,7 +28,7 @@ internal fun SettingsPage.backTo(entry: SettingsPage?, jump: SettingsJump? = nul
 }
 
 /**
- * 设置里从一页跳到另一棵子树里的页(比如 手机操作 › 内置助手 里点 root 去 高级 › root):
+ * 设置里从一页跳到另一棵子树里的页(比如 手机操作 › 熄屏和锁屏时 里点权限去 权限页):
  * 在 [to] 上返回回到 [from],不按 [parent] 退到别的分支。
  */
 internal data class SettingsJump(val from: SettingsPage, val to: SettingsPage)

@@ -2,11 +2,8 @@ package com.wangzan101.mika.core.agent
 
 import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.learn.memory.MemoryContext
-import com.wangzan101.mika.core.miniapp.IndexApp
-import com.wangzan101.mika.core.miniapp.MiniAppIndex
 import com.wangzan101.mika.core.model.TokenEstimate
 import com.wangzan101.mika.core.learn.knowledge.KnowledgeEntry
-import com.wangzan101.mika.core.learn.knowledge.SiteCommandFile
 import com.wangzan101.mika.core.learn.knowledge.Surface
 import com.wangzan101.mika.core.model.Author
 import com.wangzan101.mika.core.screen.observation.Place
@@ -45,7 +42,7 @@ enum class Trust(val label: String) {
 enum class ContextKind(val wire: String, val layer: ContextLayer, val trust: Trust, val pinned: Boolean) {
     PriorTurns("prior_turns", ContextLayer.Task, Trust.Record, pinned = true),
     Memory("memory", ContextLayer.Task, Trust.UserMemory, pinned = true),
-    /** 从通知里得来的那一段(见 [com.wangzan101.mika.core.proactive.ObservedContext]):和用户的记忆分开放,各有各的可信度说明。 */
+    /** 上下文种类里为已删的通知类上下文保留的线值(旧对话文件仍能读出来)。 */
     Observed("observed", ContextLayer.Task, Trust.Observed, pinned = true),
     /** 前台派活时写的背景和整理(前台补充):是 Mika 写给模型的说明,不是用户原话;压缩时保留。 */
     DeskNote("desk_note", ContextLayer.Task, Trust.Mika, pinned = true),
@@ -55,7 +52,7 @@ enum class ContextKind(val wire: String, val layer: ContextLayer, val trust: Tru
     SiteKnowledge("site_knowledge", ContextLayer.Knowledge, Trust.Reference, pinned = true),
     /** 某 App 的屏图(页面结构,见 [com.wangzan101.mika.core.screenmap]);和 APP.md 一样是参考资料,折叠时保留。 */
     ScreenMap("screen_map", ContextLayer.Knowledge, Trust.Reference, pinned = true),
-    /** 小应用索引(见 [com.wangzan101.mika.core.miniapp.MiniAppIndex]):每个小应用一行,任务内不改;任务层,压缩时保留。 */
+    /** 小应用索引(已删;保留线值以读旧记录):每个小应用一行,任务内不改;任务层,压缩时保留。 */
     MiniApps("miniapps", ContextLayer.Task, Trust.Reference, pinned = true),
     SkillsIndex("skills_index", ContextLayer.Skills, Trust.Reference, pinned = true),
     Channel("channel", ContextLayer.Runtime, Trust.Runtime, pinned = true),
@@ -118,7 +115,7 @@ class ContextBuilder(
     private val screenMapped = mutableSetOf<String>()
 
     /**
-     * 开局:之前几轮、记忆、任务原话、可用渠道、参考资料、小应用索引、知识与技能索引,按这个顺序。
+     * 开局:之前几轮、记忆、任务原话、可用渠道、参考资料、知识与技能索引,按这个顺序。
      * 超预算时先裁 L2,L5 不丢;索引([skillsIndex])是模型知道有哪些技能的唯一入口,也整份给、不截不丢。
      * 原话带着用户此刻的屏幕时,截图([taskImages],主模型看得到图时才有)接在原话里,屏幕的详情([screens]:来源 → 正文)紧跟在原话后面。
      */
@@ -126,8 +123,6 @@ class ContextBuilder(
         task: String,
         priorTurns: String? = null,
         memory: String? = null,
-        /** 主动能力从通知里攒下、够格带进任务的那一段(已经限过长);没有就不带。 */
-        observed: String? = null,
         /** 前台派活时附的补充说明;不是用户原话,套 Mika 的外壳。没有就不带。 */
         deskNote: String? = null,
         /** 任务从哪来的一句说明(见 [ContextKind.TaskSource]);用户当场说的不带。 */
@@ -136,8 +131,6 @@ class ContextBuilder(
         knowledge: List<KnowledgeEntry> = emptyList(),
         knowledgeNote: String = "",
         withLinks: Boolean = false,
-        /** 小应用索引(已经限过长,见 MiniAppIndex);没有小应用就不带。 */
-        miniapps: String? = null,
         skillsIndex: String? = null,
         taskImages: List<Part> = emptyList(),
         screens: List<Pair<String, String>> = emptyList(),
@@ -145,21 +138,16 @@ class ContextBuilder(
         val pieces = mutableListOf<Piece>()
         priorTurns?.let { pieces += Piece(ContextKind.PriorTurns, "earlier turns of this conversation", body = it, clip = Int.MAX_VALUE) }
         memory?.let { pieces += Piece(ContextKind.Memory, "memory", body = it) }
-        // 不给 clip:这一段自己已经限过长(ObservedContext.MAX_TOKENS),而且里面是一对对不可信标记,从中间截会丢掉结束标记。
-        // 任务层的东西不丢,所以它整段进;代价是记忆和之前几轮很多时,后面的 App 知识最多少 600 token 的额度
-        observed?.let { pieces += Piece(ContextKind.Observed, "notifications", body = it) }
         // 前台的说明和任务原话一起是这次要办的事,任务层整段进,不截
         deskNote?.let { pieces += Piece(ContextKind.DeskNote, "Mika's notes", body = it) }
         taskSource?.let { pieces += Piece(ContextKind.TaskSource, "how this task arrived", body = it) }
         channel?.let { pieces += Piece(ContextKind.Channel, "installed apps and websites", body = it) }
         val fresh = knowledge.filter { it.body != null && injected.size < budget.maxKnowledge && injected.add(it.name to it.surface) }
         fresh.forEach { pieces += knowledgePiece(it, knowledgeNote, withLinks) }
-        // 不给 clip:索引自己已经限过长(600 token),而且别人写的那段套着不可信标记,从中间截会丢掉结束标记
-        miniapps?.let { pieces += Piece(ContextKind.MiniApps, MINIAPPS_SOURCE, body = it) }
         skillsIndex?.let { pieces += Piece(ContextKind.SkillsIndex, "knowledge and skills index", body = it) }
 
         val kept = fit(pieces)
-        // 任务原话不进外壳;放在之前几轮、记忆、通知、前台说明、来源说明之后,其余上下文之前
+        // 任务原话不进外壳;放在之前几轮、记忆、前台说明、来源说明之后,其余上下文之前
         val at = kept.indexOfFirst { it.kind !in BEFORE_TASK }
             .let { if (it < 0) kept.size else it }
         val messages = kept.map { it.message() }.toMutableList()
@@ -224,7 +212,7 @@ class ContextBuilder(
     private fun knowledgePiece(e: KnowledgeEntry, note: String, withLinks: Boolean): Piece {
         val links = e.links.takeIf { withLinks && it.isNotEmpty() }?.joinToString("\n", "\n\n$LINKS_HEADER\n") { l ->
             "- ${l.name}: ${l.uri}" + (l.packageName?.let { " (package $it)" } ?: "")
-        }.orEmpty() + webLinksLine(e, withLinks) + e.commands.takeIf { it.isNotEmpty() }?.joinToString("\n", "\n\n$COMMANDS_HEADER\n") { SiteCommandFile.line(it) }.orEmpty()
+        }.orEmpty() + webLinksLine(e, withLinks)
         val where = (e.packages.firstOrNull() ?: e.domains.firstOrNull())?.let { " · $it" }.orEmpty()
         val kind = if (e.surface == Surface.Web) ContextKind.SiteKnowledge else ContextKind.AppKnowledge
         return Piece(kind, e.display + where, head = note.takeIf { it.isNotEmpty() }?.let { "$it\n" }.orEmpty(), body = e.body.orEmpty(),
@@ -282,7 +270,6 @@ class ContextBuilder(
     }
 
     companion object {
-        const val COMMANDS_HEADER = "Site commands for this site (they run read-only on the current page; call one by name with web_run_site_command; if the page is not the right one, open that page first):"
         /** App 自家站点的网页链接可以直接交给它打开;接不接由系统判断。 */
         const val WEB_LINKS = "Web links: an https link on {{domains}} (the service's own website) can open straight in this app with " +
             "phone_open_link and package {{package}}, written the way the website itself shows it, e.g. its search, item, profile or channel page. " +
@@ -304,16 +291,6 @@ class ContextBuilder(
             return if (flat.length <= EXCERPT_CHARS) flat else flat.takeWhole(EXCERPT_CHARS).trimEnd() + "…"
         }
         private val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-
-        /** 开局上下文里小应用索引那段的来源名。 */
-        const val MINIAPPS_SOURCE = "mini apps"
-
-        /**
-         * 开局的小应用索引([MiniAppIndex.render]),预算连这段在请求里的外壳一起算:有了这段,请求最多多出
-         * [MiniAppIndex.BUDGET_TOKENS]。App 侧和测试都从这里拿,和真发出去的是同一个样子。
-         */
-        fun miniAppIndex(apps: List<IndexApp>, task: String, nowMs: Long, bound: String? = null): String? =
-            MiniAppIndex.render(apps, task, nowMs, bound = bound, wrap = { envelope(ContextKind.MiniApps, MINIAPPS_SOURCE, it) })
 
         /** 统一外壳。正文里的结束标签转义掉,外壳不会被正文提前合上。 */
         fun envelope(kind: ContextKind, source: String, body: String): String =

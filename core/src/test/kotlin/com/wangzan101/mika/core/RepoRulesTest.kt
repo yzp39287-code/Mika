@@ -31,17 +31,17 @@ class RepoRulesTest {
 
     // ── 目录 ──
 
-    /** 仓库根：交付给用户的配套程序放 companions/，开发脚本放 tools/，设计稿放 docs/design/。新的顶层目录或文件要先想清楚归哪。 */
+    /** 仓库根：开发脚本放 tools/，设计稿放 docs/design/。新的顶层目录或文件要先想清楚归哪。 */
     @Test fun repoRootHoldsOnlyKnownEntries() {
         val allowed = setOf(
             ".gitattributes", ".github", ".gitignore", "LICENSE", "NOTICE", "README.en.md", "README.md",
             "REFACTOR_PLAN.md", "REFACTOR_PLAN_FILES.csv",
-            "app", "build.gradle.kts", "companions", "core", "docs", "eval", "gradle", "gradle.properties",
-            "gradlew", "gradlew.bat", "licenses", "openspec", "plugins", "settings.gradle.kts", "tools",
+            "app", "build.gradle.kts", "core", "docs", "gradle", "gradle.properties",
+            "gradlew", "gradlew.bat", "licenses", "openspec", "settings.gradle.kts", "tools",
         )
         val tracked = gitFiles() ?: return
         val bad = tracked.map { it.substringBefore('/') }.toSet() - allowed
-        assertTrue("仓库根出现了新条目 $bad：配套程序放 companions/，开发脚本放 tools/，设计稿、计划、原型放 docs/design/", bad.isEmpty())
+        assertTrue("仓库根出现了新条目 $bad：开发脚本放 tools/，设计稿、计划、原型放 docs/design/", bad.isEmpty())
     }
 
     @Test fun designDocsUseKnownFolders() {
@@ -54,11 +54,7 @@ class RepoRulesTest {
 
     /** 页面（@Composable 的 XxxScreen）放在所属功能包的 ui/ 子包里，不放功能包根目录，也不平铺在全局 ui/ 根目录。 */
     @Test fun pagesLiveInFeatureUiPackages() {
-        val baseline = setOf(
-            "capsule/CapsuleCardParts.kt",
-            "proactive/ProactiveLearnScreen.kt",
-            "proactive/ProactiveScreen.kt",
-        )
+        val baseline = emptySet<String>()
         val page = Regex("""fun\s+[A-Z]\w*Screen\s*\(""")
         val bad = kt(app).filter { f ->
             val r = f.relativeTo(app).invariantSeparatorsPath
@@ -99,10 +95,7 @@ class RepoRulesTest {
      * 统一组件自己用原件实现,所以 ui/components/ 不查。
      */
     @Test fun pagesUseMikaComponents() {
-        val baseline = setOf(
-            // 拨号盘的圆形按键,MikaButton 没有这种形状
-            "calls/ui/CallDialPad.kt",
-        )
+        val baseline = emptySet<String>()
         val raw = Regex("""(?<![\w.])(AlertDialog|ModalBottomSheet|OutlinedTextField|TextField|OutlinedButton|Button|FilledTonalButton|ElevatedButton)\(""")
         val bad = kt(app).filter { f ->
             val r = f.relativeTo(app).invariantSeparatorsPath
@@ -214,7 +207,7 @@ class RepoRulesTest {
         val origin = Regex("""(?i)(copyright(?!.*mika authors)|(adapted|ported|derived|copied) from|\bportions\b|仿照|移植自|源自)""")
         val comment = Regex("""^\s*(\*|//|#|/\*)""")
         val exts = setOf("kt", "java", "py", "go", "c", "h", "cpp", "js", "ts", "sh", "rs")
-        val bad = listOf("app/src", "core/src/main", "companions", "tools", "plugins").map { File(root, it) }.filter { it.isDirectory }
+        val bad = listOf("app/src", "core/src/main", "tools").map { File(root, it) }.filter { it.isDirectory }
             .flatMap { dir -> dir.walkTopDown().onEnter { it.name != "build" && it.name != "node_modules" }.filter { it.isFile && it.extension in exts }.toList() }
             .filter { f -> f.useLines { ls -> ls.take(25).any { comment.containsMatchIn(it) && origin.containsMatchIn(it) } } }
             .map { rel(it) }
@@ -224,7 +217,7 @@ class RepoRulesTest {
 
     @Test fun noticesPointAtRealFiles() {
         val notices = File(root, "licenses/THIRD_PARTY_NOTICES.md").readText()
-        val roots = listOf("app/", "core/", "companions/", "tools/", "plugins/", "licenses/", "docs/")
+        val roots = listOf("app/", "core/", "tools/", "licenses/", "docs/")
         val bad = Regex("`([^`\\s]+)`").findAll(notices).map { it.groupValues[1] }
             .filter { p -> roots.any { p.startsWith(it) } }.filterNot { File(root, it).exists() }.toList()
         assertTrue("THIRD_PARTY_NOTICES.md 里的路径不存在（文件挪过？）：\n" + bad.joinToString("\n"), bad.isEmpty())

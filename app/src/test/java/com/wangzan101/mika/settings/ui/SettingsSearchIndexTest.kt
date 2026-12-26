@@ -50,22 +50,23 @@ class SettingsSearchIndexTest {
         assertEquals(entries.map { it.id }.toSet(), all)
         for (e in entries) assertEquals(e.id, e.requires == null, e.id in none)
         for (id in listOf(
-            "developer", "run_stats", "root", "sandbox", "sandbox_network", "sandbox_usage", "sandbox_reset",
-            "self_check", "mcp_servers", "personas", "memory", "skills",
-            "usage", "voice_stt", "voice_tts", "call_mode", "voice_services", "image_model", "video_model",
-            "live_task_updates", "shizuku", "helper",
+            "developer", "run_stats", "self_check", "personas", "memory", "skills", "usage", "helper",
         )) {
             assertFalse("$id 不该无条件出现", id in none)
         }
         // 文件夹在手机操作里,所有版本都有
         assertTrue("device_directories" in none)
         val devOnly = SettingsSearchIndex.available(setOf(SettingsRequirement.Developer)).map { it.id }
-        assertTrue("developer" in devOnly && "run_stats" in devOnly && "root" !in devOnly)
+        assertTrue("developer" in devOnly && "run_stats" in devOnly && "self_check" !in devOnly)
         val modelOnly = SettingsSearchIndex.available(setOf(SettingsRequirement.ModelSubPages)).map { it.id }
-        assertTrue("usage" in modelOnly && "voice_tts" in modelOnly && "live_task_updates" !in modelOnly)
+        assertTrue("usage" in modelOnly && "developer" !in modelOnly)
+        // 已删功能(语音/通话/看图出图/视频/MCP/Shizuku/沙箱)不再进搜索
+        for (gone in listOf("root", "sandbox", "mcp_servers", "shizuku", "voice_tts", "voice_stt", "call_mode", "image_model", "video_model", "live_task_updates")) {
+            assertTrue("$gone 已随功能删除", entries.none { it.id == gone })
+        }
     }
 
-    /** 13 种界面语言里,每个条目都按该语言的标题和同义词找得到;不靠英文关键词。 */
+    /** 保留的 3 种界面语言里,每个条目都按该语言的标题和同义词找得到;不靠英文关键词。 */
     @Test
     fun everyEntryIsFoundByItsLocalizedTitleInEveryLanguage() {
         for ((folder, locale) in LANGUAGES) {
@@ -94,13 +95,12 @@ class SettingsSearchIndexTest {
         assertTrue(entries.none { it.id == "task_token_budget" || it.id == "show_task_cost" })
         assertEquals("helper", SettingsSearch.search(items, "无线调试").first().item.entry.id)
         assertEquals("helper", SettingsSearch.search(items, "内置助手").first().item.entry.id)
-        assertEquals("voice_tts", SettingsSearch.search(items, "朗读").first().item.entry.id)
         assertEquals("lock_screen_credential", SettingsSearch.search(items, "锁屏").first().item.entry.id)
         assertTrue(SettingsSearch.search(items, "锁屏").any { it.item.entry.id == "lock_screen_tasks" })
         assertTrue(SettingsSearch.search(items, "Scheduled").isEmpty())
-        // 子页带着它在哪:沙盒在「高级 › 运行环境」下面
-        val sandbox = items.single { it.entry.id == "sandbox" }
-        assertTrue(sandbox.path.startsWith(ResFileTexts.chinese.strings.getValue("settings_advanced")))
+        // 网络代理在「高级」下面
+        val proxy = items.single { it.entry.id == "proxy" }
+        assertTrue(proxy.path.startsWith(ResFileTexts.chinese.strings.getValue("settings_advanced")))
     }
 
     /** 自主模式、操作节奏搜到后打开手机操作并定位;口袋模式不再是设置,搜不到。 */
@@ -118,15 +118,14 @@ class SettingsSearchIndexTest {
     fun permissionsLiveInPermissionsPage() {
         for (key in listOf(
             SettingsFocusKey.ACCESSIBILITY, SettingsFocusKey.PERM_NOTIFICATIONS, SettingsFocusKey.SCREEN_OFF_BATTERY,
-            SettingsFocusKey.SCREEN_OFF_ALARM, SettingsFocusKey.PERM_NOTIFICATION_ACCESS, SettingsFocusKey.PERM_PHONE,
-            SettingsFocusKey.PERM_CONTACTS, SettingsFocusKey.PERM_CALENDAR,
+            SettingsFocusKey.SCREEN_OFF_ALARM, SettingsFocusKey.PERM_CALENDAR,
         )) assertEquals(key, SettingsDestination.Page(SettingsPage.Permissions, key), entries.single { it.id == key }.destination)
     }
 
     /** 侧栏格子里的功能不在设置里;搜索照样找得到,位置写「侧栏」,不写一个设置里找不到的分组。 */
     @Test
     fun sidebarFeaturesAreFoundUnderTheSidebar() {
-        val sidebar = listOf("plans", "miniapps", "files", "recommendations")
+        val sidebar = listOf("plans", "files", "recommendations")
         for (id in sidebar) {
             val e = entries.single { it.id == id }
             assertEquals(id, com.wangzan101.mika.R.string.settings_path_sidebar, e.path.first())
@@ -149,16 +148,6 @@ class SettingsSearchIndexTest {
             "values" to Locale.ENGLISH,
             "values-zh" to Locale.SIMPLIFIED_CHINESE,
             "values-b+zh+Hant" to Locale.TRADITIONAL_CHINESE,
-            "values-ja" to Locale.JAPANESE,
-            "values-ko" to Locale.KOREAN,
-            "values-es" to Locale("es"),
-            "values-pt" to Locale("pt"),
-            "values-ru" to Locale("ru"),
-            "values-tr" to Locale("tr"),
-            "values-vi" to Locale("vi"),
-            "values-in" to Locale("in"),
-            "values-ar" to Locale("ar"),
-            "values-fa" to Locale("fa"),
         )
     }
 }

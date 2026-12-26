@@ -32,7 +32,6 @@ import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.core.safety.gate.ConfirmationRequest
 import com.wangzan101.mika.core.safety.gate.IrrevAction
 import com.wangzan101.mika.core.agent.Turn
-import com.wangzan101.mika.core.remote.RemoteTaskService
 import com.wangzan101.mika.core.run.record.RunEvent
 import com.wangzan101.mika.settings.AccessibilityState
 import com.wangzan101.mika.settings.ModelChoice
@@ -46,7 +45,6 @@ import com.wangzan101.mika.task.SteerState
 import com.wangzan101.mika.task.QueuedFollowUp
 import com.wangzan101.mika.task.QueuedSource
 import com.wangzan101.mika.chat.ui.PipPhysics.Corner
-import com.wangzan101.mika.core.agent.AttachedPage
 import com.wangzan101.mika.core.screen.user.UserScreenMessage
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
@@ -77,50 +75,6 @@ class ChatViewModelTest {
     @get:Rule val texts = ChineseTexts()
 
     @get:Rule val tmp = TemporaryFolder()
-
-    @Test fun readAloudReportsFailureAndAllowsRetry() = runTest {
-        val errors = mutableListOf<String>()
-        var attempts = 0
-        val media = com.wangzan101.mika.media.ChatMedia(com.wangzan101.mika.MikaApp())
-        val vm = ChatViewModel(backgroundScope, state, stage, actions, ConversationStore(tmp.newFolder()),
-            speakText = { text -> media.speak(text) { if (++attempts == 1) throw java.io.IOException("offline") } },
-            voiceFailed = errors::add, shownTask = shown, activeConversations = active)
-        vm.speak("你好")
-        runCurrent()
-        assertEquals(1, errors.size)
-        assertTrue(errors.single().contains("offline"))
-        vm.speak("再试一次")
-        runCurrent()
-        assertEquals(2, attempts)
-        assertEquals(1, errors.size)
-    }
-
-    @Test fun workspaceAudioReportsPlaybackFailureButNotCancellation() = runTest {
-        val errors = mutableListOf<String>()
-        var attempts = 0
-        val vm = ChatViewModel(backgroundScope, state, stage, actions, ConversationStore(tmp.newFolder()),
-            playAudio = { _, _ ->
-                if (++attempts == 1) throw java.io.IOException("cannot play audio")
-                throw kotlinx.coroutines.CancellationException("stopped")
-            },
-            voiceFailed = errors::add, shownTask = shown, activeConversations = active)
-        repeat(2) {
-            vm.playAudio("/workspace/out/audio/line.wav", "child")
-            runCurrent()
-        }
-        assertEquals(2, attempts)
-        assertTrue(errors.single().contains("cannot play audio"))
-    }
-
-    @Test fun readAloudCancellationDoesNotBecomeAPlaybackError() = runTest {
-        val errors = mutableListOf<String>()
-        val vm = ChatViewModel(backgroundScope, state, stage, actions, ConversationStore(tmp.newFolder()),
-            speakText = { throw kotlinx.coroutines.CancellationException("stopped") },
-            voiceFailed = errors::add, shownTask = shown, activeConversations = active)
-        vm.speak("你好")
-        runCurrent()
-        assertTrue(errors.isEmpty())
-    }
 
     private val state = MutableStateFlow<TaskState>(TaskState.Idle)
     private val stage = MutableStateFlow(Takeover.Stage.None)
@@ -202,31 +156,6 @@ class ChatViewModelTest {
         acts.value = acts.value + RunEvent.Activity(0, step, kind, tool, target, effect, title = title, failed = failed)
         runCurrent()
     }
-
-    // 通知提醒那一轮(Mika 直接写进对话的,没跑过任务):没有用户气泡,也没有运行记录可看;同一天点开两次就有两轮,各是各的
-    @Test fun noticeTurnsHaveNoUserBubbleAndNoRunToOpen() = runTest {
-        val store = ConversationStore(tmp.newFolder())
-        store.append("talk", Turn("", "我从通知里挑出 1 条", "succeeded", runId = "notice:n1"))
-        store.append("talk", Turn("帮我回一下", "已回复", "succeeded", runId = "run-1"))
-        val vm = ChatViewModel(backgroundScope, MutableStateFlow(TaskState.Idle), stage, actions, store, sandboxReady = MutableStateFlow(true), io = testIo(), shownTask = shown, activeConversations = active)
-        runCurrent()
-        vm.openConversation("talk")
-        runCurrent()
-        val (notice, reply) = vm.ui.value.exchanges
-        assertEquals("", notice.goal)
-        assertEquals("notice:n1", notice.runId)
-        assertNull(notice.recordedRun)
-        assertEquals("我从通知里挑出 1 条", (notice.status as ExchangeStatus.Done).answer)
-        assertEquals("run-1", reply.recordedRun)
-        // 页面上的行数和画出来的对得上:最前面一行时间,提醒那一轮只有回答那一行,普通的一轮是原话、收起的任务那一行、回答三行
-        assertEquals(1 + 1 + 3, chatItemCount(vm.ui.value.exchanges, kept = null, phoneSetupRow = null, hasBlocked = false))
-        // 对话开着的时候又写进一轮提醒:接在后面,前面的不动、不合并
-        store.append("talk", Turn("", "我从通知里挑出 2 条", "succeeded", runId = "notice:n2"))
-        runCurrent()
-        assertEquals(listOf("notice:n1", "run-1", "notice:n2"), vm.ui.value.exchanges.map { it.runId })
-        assertEquals(listOf("我从通知里挑出 1 条", "已回复", "我从通知里挑出 2 条"), vm.ui.value.exchanges.map { (it.status as ExchangeStatus.Done).answer })
-    }
-
 
     @Test fun draftsStayWithTheirConversation() = runTest {
         val vm = ChatViewModel(backgroundScope, MutableStateFlow(TaskState.Idle), stage, actions,
@@ -2794,22 +2723,19 @@ class ChatViewModelTest {
         assertEquals(SteerState.Received, vm.ui.value.exchanges.single().steers.last().state)
     }
 
-    // 悬浮胶囊带着屏幕、浏览器页带着页面说明插的话也显示在对话里:取回编辑会把标记原文放进输入框,只给撤回,不给编辑
-    @Test fun steersWithAScreenOrAPageCanOnlyBeWithdrawn() = runTest {
+    // 悬浮胶囊带着屏幕插的话也显示在对话里:取回编辑会把标记原文放进输入框,只给撤回,不给编辑
+    @Test fun steersWithAScreenCanOnlyBeWithdrawn() = runTest {
         val vm = vm()
         vm.send("当前任务", ok)
         emit(TaskState.Running(1, "在做"))
         val screen = UserScreenMessage.compose("s1", "这个按钮是干什么的")
-        val page = AttachedPage.compose(AttachedPage.Page("https://example.com/a", "标题", "选中的一段"), "这段什么意思")
-        steerFlow.value = listOf(SteerNote("s", screen, SteerState.Received), SteerNote("p", page, SteerState.Received))
+        steerFlow.value = listOf(SteerNote("s", screen, SteerState.Received))
         runCurrent()
         assertEquals("s", withdrawableSteer(vm.ui.value.exchanges, "m0-s")?.id)
         assertFalse(editableSteer(screen))
-        assertFalse(editableSteer(page))
         assertNull(vm.editSteer("s"))
-        assertNull(vm.editSteer("p"))
         assertFalse(calls.any { it.startsWith("withdraw:") })
-        assertTrue(vm.withdrawSteer("p"))
+        assertTrue(vm.withdrawSteer("s"))
         assertEquals(listOf(SteerState.Received, SteerState.Withdrawn), vm.ui.value.exchanges.single().steers.map { it.state })
         // 只有字和引用的照旧能编辑
         assertTrue(editableSteer("改这句话"))
@@ -3565,7 +3491,7 @@ class ChatViewModelTest {
     }
 
     @Test fun deletingABranchAfterResendingKeepsTheOriginalRemoteTaskFile() = runTest {
-        val source = RemoteTaskService.newConversation()
+        val source = java.util.UUID.randomUUID().toString()
         val kept = KeptFiles.History(tmp.newFolder(), "mika.attachfiles")
         val store = ConversationStore(tmp.newFolder(), kept)
         val card = SharedFile("report.txt", uri = "content://mika.attachfiles/kept/$source/3fb01ee9-222e-4e8d-a145-5eb6e6fce2eb/report.txt")

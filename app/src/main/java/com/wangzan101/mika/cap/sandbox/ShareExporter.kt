@@ -10,7 +10,7 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import com.wangzan101.mika.core.workspace.GatedFile
 import com.wangzan101.mika.core.workspace.SandboxError
-import com.wangzan101.mika.core.cap.sandbox.ShareRules
+import com.wangzan101.mika.cap.sandbox.ShareRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive

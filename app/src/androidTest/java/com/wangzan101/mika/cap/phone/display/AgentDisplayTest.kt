@@ -1,6 +1,5 @@
 package com.wangzan101.mika.cap.phone.display
 
-import com.wangzan101.mika.cap.phone.shell.AudioMuteLedger
 import android.hardware.display.DisplayManager
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
@@ -18,11 +17,6 @@ import com.wangzan101.mika.shell.IMikaShell
 import com.wangzan101.mika.cap.phone.PhoneServices
 import com.wangzan101.mika.cap.phone.shell.BuiltinShellConnection
 import com.wangzan101.mika.cap.phone.shell.ShellService
-import com.wangzan101.mika.task.AppMuter
-import com.wangzan101.mika.task.AudioMute
-import com.wangzan101.mika.task.MarkerStore
-import com.wangzan101.mika.task.PrefsMarker
-import com.wangzan101.mika.task.ShellAudio
 import com.wangzan101.mika.core.screen.uistate.ActionResult
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -252,7 +246,6 @@ class AgentDisplayTest {
             nearColor(frame.getPixel(frame.width / 4, frame.height * 3 / 4), Color.BLUE) &&
             nearColor(frame.getPixel(frame.width * 3 / 4, frame.height * 3 / 4), Color.YELLOW)
 
-    private fun normalizedAudioMode(mode: String?): String? = if (mode == "default") "allow" else mode
 
     // Surface 合成和 GPU 转屏可能把通道的 255 变为 254;容许量化误差,仍严格区分四个象限。
     private fun nearColor(actual: Int, expected: Int): Boolean =
@@ -312,75 +305,6 @@ class AgentDisplayTest {
         assertNotNull("BACK had no visible effect on the virtual display", afterBack)
 
         assertEquals("main screen top task changed", mainTop, shell.topTaskId(Display.DEFAULT_DISPLAY))
-    }
-
-    @Test
-    fun mutesAndRestoresAudio() {
-        val before = shell.getAudioMode(SETTINGS)
-        assertNotNull(before)
-        assertTrue(shell.setAudioMuted(SETTINGS, true))
-        assertEquals(AudioMuteLedger.MUTED_MODE, shell.getAudioMode(SETTINGS))
-        assertTrue(shell.setAudioMuted(SETTINGS, false))
-        assertEquals(normalizedAudioMode(before), normalizedAudioMode(shell.getAudioMode(SETTINGS)))
-    }
-
-    @Test
-    fun appMuterLeavesAnUnrelatedPackageUntouchedAcrossTasks() {
-        val other = DeviceSupport.TEST_PACKAGE
-        val targetBefore = shell.getAudioMode(SETTINGS)
-        val otherBefore = shell.getAudioMode(other)
-        assertNotNull(targetBefore)
-        assertNotNull(otherBefore)
-        try {
-            repeat(2) {
-                // 与真实任务一致:每一轮都有新的 AppMuter、AudioMute 和独立记录,不能跨任务复用内存里的 muted 集。
-                var values: Map<String, String?>? = null
-                val store = object : MarkerStore {
-                    override fun load() = values
-                    override fun save(v: Map<String, String?>) { values = v }
-                    override fun clear() { values = null }
-                }
-                val audio = AudioMute(ShellAudio(shell), store)
-                val muter = AppMuter(audio, mutable = { true }, onMainScreen = { _, _ -> false }, failed = {})
-                muter.beforeOpen(SETTINGS, null)
-                muter.opened(SETTINGS, null)
-                assertEquals("target was not muted", AudioMuteLedger.MUTED_MODE, shell.getAudioMode(SETTINGS))
-                assertEquals("unrelated package changed while target was muted", otherBefore, shell.getAudioMode(other))
-                assertTrue(audio.restoreAll())
-                assertEquals("target was not restored", normalizedAudioMode(targetBefore), normalizedAudioMode(shell.getAudioMode(SETTINGS)))
-                assertEquals("unrelated package changed after cleanup", otherBefore, shell.getAudioMode(other))
-            }
-        } finally {
-            if (targetBefore != null) shell.setAudioMode(SETTINGS, targetBefore)
-        }
-    }
-
-    /** 浮层动作最终经过的真实音频路径：恢复原值，而且本次任务不再自动静音。 */
-    @Test
-    fun manualUnmuteRestoresRealAudioAndSkipsLaterAutomaticMutes() {
-        val prefs = context.getSharedPreferences("manual-unmute-device-test", 0)
-        prefs.edit().clear().commit()
-        val record = AudioMute(ShellAudio(shell), PrefsMarker(prefs, "audio"))
-        val muter = AppMuter(
-            record,
-            mutable = { it == SETTINGS },
-            onMainScreen = { _, _ -> false },
-            failed = { error("unexpected audio mute failure for $it") },
-        )
-        val before = shell.getAudioMode(SETTINGS)
-        assertNotNull(before)
-        try {
-            muter.opened(SETTINGS, null)
-            assertEquals(AudioMuteLedger.MUTED_MODE, shell.getAudioMode(SETTINGS))
-            assertTrue(muter.unmute(SETTINGS, null))
-            assertEquals(normalizedAudioMode(before), normalizedAudioMode(shell.getAudioMode(SETTINGS)))
-            muter.opened(SETTINGS, null)
-            assertEquals(normalizedAudioMode(before), normalizedAudioMode(shell.getAudioMode(SETTINGS)))
-        } finally {
-            record.restoreAll()
-            shell.setAudioMode(SETTINGS, before)
-            prefs.edit().clear().commit()
-        }
     }
 
     /** 助手进程被杀后,看门狗重起助手,连接拿到可用的新服务。 */

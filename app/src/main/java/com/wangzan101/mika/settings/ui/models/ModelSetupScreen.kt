@@ -4,7 +4,6 @@ import com.wangzan101.mika.R
 import com.wangzan101.mika.core.model.chatgpt.ChatGptAuth
 import com.wangzan101.mika.core.model.oauth.OpenRouterAuth
 import com.wangzan101.mika.MikaApp
-import com.wangzan101.mika.voice.SystemSpeech
 import com.wangzan101.mika.settings.ChatGptSignIns
 import com.wangzan101.mika.i18n.tr
 import androidx.compose.ui.res.stringResource
@@ -44,13 +43,9 @@ import com.wangzan101.mika.settings.ModelOption
 import com.wangzan101.mika.settings.ModelOptions
 import com.wangzan101.mika.settings.ProviderConfig
 import com.wangzan101.mika.settings.ProviderStore
-import com.wangzan101.mika.settings.VoiceChoice
-import com.wangzan101.mika.voice.model.VoiceCatalogSnapshot
-import com.wangzan101.mika.settings.VoiceSettings
 import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.RowValue
-import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.ButtonKind
@@ -62,17 +57,13 @@ import com.wangzan101.mika.ui.components.ProgressDots
 import com.wangzan101.mika.ui.components.TopBar
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
-import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.settings.ui.JevSettingsScreen
 import com.wangzan101.mika.settings.ui.UsageCopy
 import com.wangzan101.mika.setup.ui.Onboarding
 import com.wangzan101.mika.setup.ui.OnboardingStep
 import com.wangzan101.mika.ui.NavSlide
 import com.wangzan101.mika.ui.rememberPageStates
-import com.wangzan101.mika.ui.Route
 import com.wangzan101.mika.ui.openInBrowser
-import com.wangzan101.mika.voice.ui.VoiceHubSection
-import com.wangzan101.mika.voice.ui.voiceState
 
 /**
  * 配置模型:用途(主模型、看图模型、轻量模型)和服务商两块。首次上手时 [onboarding] 为真
@@ -83,49 +74,18 @@ import com.wangzan101.mika.voice.ui.voiceState
 @Composable
 fun ModelSetupScreen(
     store: ProviderStore, onboarding: Boolean, onBack: () -> Unit, onDone: () -> Unit,
-    /** 设置里点「语音转文字」卡片去选择页;上手流程不传,卡片就不出现。 */
-    onOpenSpeech: (() -> Unit)? = null,
-    /** 设置里点「声音模型」卡片去设置页;上手流程不传,卡片就不出现。 */
-    onOpenVoice: (() -> Unit)? = null,
-    /** 设置里点「图片模型」卡片去设置页;上手流程不传,卡片就不出现。 */
-    onOpenImage: (() -> Unit)? = null,
-    /** 设置里点「视频模型」卡片去设置页;上手流程不传,卡片就不出现。 */
-    onOpenVideo: (() -> Unit)? = null,
     /** 设置里查看 Token 用量;上手流程不传。 */
     onOpenUsage: (() -> Unit)? = null,
-    /** 设置里打开统一语音模型目录;上手流程不传。 */
-    onOpenVoiceCatalog: (() -> Unit)? = null,
-    /** 设置里打开「语音通话」选择页;上手流程不传。 */
-    onOpenCallMode: (() -> Unit)? = null,
-    /** 打开「网页搜索」;为 null 时模型页不显示这一行(上手流程)。 */
-    onOpenWebSearch: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val vm = remember {
         val signIns = (context.applicationContext as? MikaApp)?.chatGptSignIn ?: ChatGptSignIns(scope)
-        val voiceModels = com.wangzan101.mika.voice.model.VoiceModelEnvironment.get(context.applicationContext)
-        val voiceAccounts = voiceModels.credentialStore?.let {
-            com.wangzan101.mika.voice.model.VoiceAccountManager(voiceModels.catalog, it)
-        }
         ModelSetupViewModel(
             store, scope, browser = AndroidSignInBrowser(context.applicationContext), signIns = signIns,
-            speech = (context.applicationContext as? MikaApp)?.speech,
-            systemSpeech = {
-                val silent = (context.applicationContext as? MikaApp)?.speech?.systemSilent?.value ?: false
-                SystemSpeech.capability(context.applicationContext, silent)
-            },
-            voiceAccounts = voiceAccounts,
         )
     }
     val ui by vm.state.collectAsState()
-    val voiceSettings = if (onOpenVoice != null) (context.applicationContext as? VoiceSettings.Owner)?.voiceSettings else null
-    val voiceState = voiceSettings?.state?.collectAsState()?.value
-    val voiceChoice = voiceState?.choice
-    // 子页里改了朗读/通话的选择,回到这页要马上看到,所以直接跟目录走,不等 vm 下次同步
-    val liveVoiceCatalog = if (onOpenCallMode != null) {
-        remember { com.wangzan101.mika.voice.model.VoiceModelEnvironment.get(context) }.catalog.state.collectAsState().value
-    } else null
     var picking by rememberSaveable { mutableStateOf<ModelRole?>(null) }
     var pickingFallbackRole by rememberSaveable { mutableStateOf<ModelRole?>(null) }
     var pickingFallbackSlot by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -148,21 +108,6 @@ fun ModelSetupScreen(
     }
     // 「用账号登录」:目录底部点开的小面板,列三家
     var accountsSheet by rememberSaveable { mutableStateOf(false) }
-    // 别的页(图片、视频)要求打开目录并筛好:直接到服务商页的目录
-    val requested by VendorDirectoryRequest.pending.collectAsState()
-    LaunchedEffect(requested) {
-        val ask = requested ?: return@LaunchedEffect
-        VendorDirectoryRequest.pending.value = null
-        if (onOpenImage == null) return@LaunchedEffect
-        showProviders = true
-        val v = com.wangzan101.mika.settings.Vendors.byId(ask.vendor)
-        if (v != null && v.presets.isNotEmpty()) {
-            providersFilter = null
-            openKeyForm(v.presets, v.presets.first())
-        } else {
-            providersFilter = VendorFilter.of(ask.ability)
-        }
-    }
     // 从服务商页的目录添加成功(服务商多了一家):在选择页/上手流程里打开的服务商页收起来,回到原来那页;
     // 从设置里进的留在服务商页看新加的这家
     var providerCount by remember { mutableStateOf(ui.providers.size) }
@@ -181,7 +126,6 @@ fun ModelSetupScreen(
     // 表单关上(存好或返回)时忘掉「只给这一家」
     var formWasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(ui.formOpen) { if (formWasOpen && !ui.formOpen) formOnly = null; formWasOpen = ui.formOpen }
-    val searchSettings = remember { if (onOpenWebSearch != null) com.wangzan101.mika.settings.WebSearchSettings.get(context) else null }
     // 「高级设置」开着时,从它进去的各页返回落回它
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
     // 账号登录的面板:在添加表单和服务商详情里都能打开,登录中关掉也不打断登录
@@ -209,17 +153,14 @@ fun ModelSetupScreen(
 
     val provider = openProvider?.let { id -> ui.providers.firstOrNull { it.id == id } }
     val role = picking
-    // 目录里点了一家去哪:已经接了的开详情;有聊天预设的去填 Key 页(目录留着,返回落回目录);
-    // 只有语音的去语音账号,只有搜索的去网页搜索,只做视频的(可灵)去视频页
+    // 目录里点了一家去哪:已经接了的开详情;有聊天预设的去填 Key 页(目录留着,返回落回目录)
     val directoryActions = VendorDirectoryActions(
         pick = { v ->
             val connected = ui.providers.firstOrNull { com.wangzan101.mika.settings.Vendors.of(it) == v }
             when {
                 connected != null -> { openProvider = connected.id; allModels = false }
                 v.presets.isNotEmpty() -> openKeyForm(v.presets, v.presets.first())
-                v.voice != null -> onOpenVoiceCatalog?.invoke()
-                v.search != null -> onOpenWebSearch?.invoke()
-                else -> { VideoVendorRequest.pending.value = v.id; onOpenVideo?.invoke() }
+                else -> Unit
             }
         },
         signIn = { accountsSheet = true },
@@ -247,11 +188,9 @@ fun ModelSetupScreen(
         openProviders = { providersFilter = null; showProviders = true },
         openGroups = { groupsOpen = true },
         openFallbacks = { fallbacksOpen = true },
-        next = onDone, openSpeech = onOpenSpeech,
-        openVoice = onOpenVoice, openImage = onOpenImage, openVideo = onOpenVideo, openUsage = onOpenUsage,
-        openVoiceCatalog = onOpenVoiceCatalog, openCallMode = onOpenCallMode,
+        next = onDone, openUsage = onOpenUsage,
         openDecision = { openDecision = true }, openSignIn = { signInSheet = it },
-        openAdvanced = { advancedOpen = true }, openWebSearch = onOpenWebSearch,
+        openAdvanced = { advancedOpen = true },
         setReasoningEffort = vm::setReasoningEffort, setModelContext = vm::setModelContext,
     )
     // 内部子页:标识稳定(换数据不重演动画)、带着层级(决定滑动方向)
@@ -333,7 +272,6 @@ fun ModelSetupScreen(
                     setServiceTier = { model, tier -> vm.setModelServiceTier(p.id, model, tier) },
                     showAll = { allModels = true },
                     retestModel = { model -> vm.retestModel(p.id, model) },
-                    voiceUsage = vm::providerVoiceUsage,
                     // ChatGPT 照旧直接去浏览器登录;xAI、OpenRouter 先打开说明面板
                     signIn = { if (accountKind != null) signInSheet = accountKind else vm.signInWithChatGpt() },
                     signOut = { if (accountKind != null) vm.signOutAccount(p.id) else vm.signOutChatGpt(p.id) },
@@ -367,18 +305,6 @@ fun ModelSetupScreen(
             BackHandler { fallbacksOpen = false }
             Page(stringResource(R.string.models_fallbacks), onBack = { fallbacksOpen = false }) {
                 for (r in ModelRole.entries) FallbackSection(ui, r, actions.pickRoleFallback, actions.clearFallback, actions.moveFallback)
-                // 语音输入、朗读出错时换用的模型也放在这里(两个用途页只管选哪个)
-                (liveVoiceCatalog?.takeIf { it.legacyMigrationComplete } ?: ui.sttCatalog)?.let { voiceCatalog ->
-                    val voiceVm = com.wangzan101.mika.voice.ui.rememberVoiceCatalogViewModel(
-                        remember { com.wangzan101.mika.voice.model.VoiceModelEnvironment.get(context) },
-                    )
-                    com.wangzan101.mika.voice.ui.VoiceFallbackSection(
-                        com.wangzan101.mika.voice.model.VoiceCapability.STT, voiceCatalog, ui.providers, voiceVm,
-                    )
-                    com.wangzan101.mika.voice.ui.VoiceFallbackSection(
-                        com.wangzan101.mika.voice.model.VoiceCapability.TTS, voiceCatalog, ui.providers, voiceVm,
-                    )
-                }
             }
         }
         is ModelSubPage.Groups -> {
@@ -404,7 +330,7 @@ fun ModelSetupScreen(
             val close = { showProviders = false; providersFilter = null }
             BackHandler(onBack = close)
             Page(ModelsCopy.PROVIDERS, onBack = close) {
-                val added = AddedVendors(ui.providers, liveVoiceCatalog, remember(ui.providers) { searchSettings?.get() })
+                val added = AddedVendors(ui.providers)
                 VendorProvidersSection(ui, actions, added, directoryActions, providersFilter ?: VendorFilter.All)
             }
         }
@@ -465,8 +391,7 @@ fun ModelSetupScreen(
         is ModelSubPage.Main -> {
             if (ui.chatGptWelcome) ChatGptWelcome(vm::dismissChatGptWelcome)
             BackHandler(onBack = onBack)
-            ModelSetupContent(ui, onboarding, actions, voiceChoice = voiceChoice, readAloudOn = voiceState?.enabled ?: false,
-                liveVoiceCatalog = liveVoiceCatalog, onBack = onBack)
+            ModelSetupContent(ui, onboarding, actions, onBack = onBack)
         }
     }
     }
@@ -556,22 +481,10 @@ class ModelSetupActions(
     val openDirectory: (VendorFilter) -> Unit = {},
     /** 上手时还没有服务商:目录直接摊在页面上,点一家的去向。设置里不用。 */
     val directory: VendorDirectoryActions? = null,
-    /** 打开「语音转文字」的选择页;为 null 时不显示这张卡(上手流程)。 */
-    val openSpeech: (() -> Unit)? = null,
-    /** 打开「声音模型」设置页;为 null 时不显示这张卡(上手流程)。 */
-    val openVoice: (() -> Unit)? = null,
-    /** 打开「图片模型」设置页;为 null 时不显示这张卡(上手流程)。 */
-    val openImage: (() -> Unit)? = null,
-    /** 打开「视频模型」设置页;为 null 时不显示这张卡(上手流程)。 */
-    val openVideo: (() -> Unit)? = null,
     /** 打开「备用模型」子页(各用途的故障转移链)。 */
     val openFallbacks: () -> Unit = {},
     /** 打开 Token 用量;为 null 时不显示入口(上手流程)。 */
     val openUsage: (() -> Unit)? = null,
-    /** 打开统一语音模型目录;为 null 时不显示入口(上手流程)。 */
-    val openVoiceCatalog: (() -> Unit)? = null,
-    /** 打开「语音通话」选择页;为 null 时不显示(上手流程)。 */
-    val openCallMode: (() -> Unit)? = null,
     /** Independent opt-in decision service; the three model roles remain unchanged. */
     val openDecision: (() -> Unit)? = null,
     val next: () -> Unit = {},
@@ -581,8 +494,6 @@ class ModelSetupActions(
     val openGroups: () -> Unit = {},
     /** 打开「高级设置」子页。 */
     val openAdvanced: () -> Unit = {},
-    /** 打开「网页搜索」;为 null 时不显示这一行(上手流程)。 */
-    val openWebSearch: (() -> Unit)? = null,
     val setReasoningEffort: (ModelRole, String?) -> Unit = { _, _ -> },
     val setModelContext: (String, ModelContextSettings) -> Boolean = { _, _ -> false },
 )
@@ -594,8 +505,7 @@ class ModelSetupActions(
 @Composable
 fun ModelSetupContent(
     ui: ModelSetupUi, onboarding: Boolean, actions: ModelSetupActions,
-    voiceChoice: VoiceChoice? = null, readAloudOn: Boolean = false,
-    liveVoiceCatalog: VoiceCatalogSnapshot? = null, onBack: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val c = MikaTheme.colors
     // 表单收起(测试通过存好了,或取消)后页面上没有要打字的地方,顺手收起键盘
@@ -638,26 +548,7 @@ fun ModelSetupContent(
                     }
                     // 存下服务商、推荐的模型没试通过时的说明和「选主模型」(上手时在服务商一组下面)
                     ProbeNote(ui, actions)
-                    // 迁移到语音目录后,三种用途和来源账号收成一组「语音」;迁移前仍是旧的分散入口
-                    // 设置页的 vm 不带语音控制器,迁移与否直接看目录本身
-                    val voiceCatalog = liveVoiceCatalog?.takeIf { it.legacyMigrationComplete } ?: ui.sttCatalog
-                    val hubOpen = voiceCatalog != null && actions.openSpeech != null && actions.openVoice != null &&
-                        actions.openCallMode != null && actions.openVoiceCatalog != null
-                    if (voiceCatalog != null && hubOpen) {
-                        RolesSection(ui, onPick)
-                        GenerateSection(actions.openImage, actions.openVideo)
-                        VoiceHubSection(
-                            voiceCatalog, ui.providers, readAloudOn,
-                            onStt = actions.openSpeech!!, onTts = actions.openVoice!!,
-                            onCallMode = actions.openCallMode!!,
-                        )
-                    } else {
-                        RolesSection(ui, onPick, actions.openVoice, voiceChoice)
-                        SpeechSection(ui, actions.openSpeech)
-                        GenerateSection(actions.openImage, actions.openVideo)
-                        VoiceCatalogSection(actions.openVoiceCatalog)
-                    }
-                    WebSearchSection(actions.openWebSearch)
+                    RolesSection(ui, onPick)
                     // 不设也能正常用的调法(轻量模型、思考强度、上下文、备用模型、模型组、决策模型)收在一页里
                     GroupCard {
                         ListRow(MikaIcons.Sliders, stringResource(R.string.models_advanced), stringResource(R.string.models_advanced_sub),

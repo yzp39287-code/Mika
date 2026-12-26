@@ -10,11 +10,11 @@ class FeatureFlagsSpeedTest {
     private val promoted = SpeedFlags(inlineScreen = true, batchSteps = true, replay = true, lightSteps = true, adaptiveVision = true, tablesAtBirth = true)
 
     @Test fun freshInstallTurnsOnPromotedSpeedups() {
-        assertEquals(promoted, FeatureFlags(FeatureFlagsCapsuleTest.MemoryPrefs()).speedFlags())
+        assertEquals(promoted, FeatureFlags(MemoryPrefs()).speedFlags())
     }
 
     @Test fun promotedSpeedupsTurnBackOnOnceAndDeepLinksStayAsTheyWere() {
-        val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
+        val prefs = MemoryPrefs()
         // 以前各版升级都做过,在调试版里关掉了连续操作和回放、开着直接打开页面:转正时六项都打开,直接打开页面照旧
         prefs.edit().putString("speed_flags", "deepLinks,inlineScreen")
             .putBoolean("speed_defaults_applied_v2", true).putBoolean("speed_defaults_applied_v3", true)

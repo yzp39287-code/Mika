@@ -62,7 +62,7 @@ import com.wangzan101.mika.chat.ui.ChatViewModel
 import com.wangzan101.mika.core.workspace.DeviceFileEntry
 import com.wangzan101.mika.core.workspace.DeviceFileSearchQuery
 import com.wangzan101.mika.core.cap.devicefiles.DeviceFilesPort
-import com.wangzan101.mika.core.cap.sandbox.FolderFiles
+import com.wangzan101.mika.cap.sandbox.FolderFiles
 import com.wangzan101.mika.settings.DeviceDirectoryStore
 import com.wangzan101.mika.task.AndroidDeviceFiles
 import com.wangzan101.mika.task.DeviceImportRecord

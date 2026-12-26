@@ -1,6 +1,5 @@
 package com.wangzan101.mika.chat.ui
 
-import com.wangzan101.mika.core.miniapp.PageValues
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -49,8 +48,8 @@ internal fun <U> parseShareInput(
     malformedStream: Boolean,
     maxAttachments: Int = AttachTray.LIMIT,
 ): ParsedShare<U> {
-    // 分享进来的字:去掉小应用页面值的标记(从 Mika 拷出去的字可能带着,见 PageValues),不能被当成页面填进来的值
-    val words = PageValues.plain(text)
+    // 分享进来的字
+    val words = text
     val normalizedType = type?.substringBefore(';')?.trim()?.lowercase()
     if (words.length > SharedDraftStore.MAX_TEXT_CHARS) return ParsedShare.Rejected
     if (malformedStream) return ParsedShare.Rejected

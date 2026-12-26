@@ -17,7 +17,6 @@ import com.wangzan101.mika.R
 import com.wangzan101.mika.backup.StorageEntry
 import com.wangzan101.mika.backup.StorageItem
 import com.wangzan101.mika.backup.StorageUsage
-import com.wangzan101.mika.browser.UserBrowser
 import com.wangzan101.mika.cap.sandbox.SandboxDirs
 import com.wangzan101.mika.cap.sandbox.SandboxUsageReader
 import com.wangzan101.mika.cap.sandbox.WorkspaceConversation
@@ -68,7 +67,6 @@ fun StorageSection() {
                 when (item) {
                     StorageItem.WORKSPACES -> workspaces.clearAll()
                     StorageItem.RUNS -> withContext(Dispatchers.IO) { (context.applicationContext as com.wangzan101.mika.MikaApp).runRecords.clearScreens() }
-                    StorageItem.WEBVIEW -> UserBrowser.of(context).clearBrowsingData(history = false, siteData = true, cache = true)
                     else -> Unit
                 }
             }
@@ -124,7 +122,7 @@ private fun titleOf(item: StorageItem): Int = when (item) {
 
 /** 有现成清理动作的项给按钮文字;没有的返回 null,只显示大小。 */
 private fun clearAction(item: StorageItem): Int? = when (item) {
-    StorageItem.WORKSPACES, StorageItem.WEBVIEW -> R.string.sandbox_usage_clear
+    StorageItem.WORKSPACES -> R.string.sandbox_usage_clear
     StorageItem.RUNS -> R.string.storage_clear_screens
     else -> null
 }

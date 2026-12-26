@@ -25,10 +25,6 @@ enum class SelfCheck(val key: String, val timeoutMs: Long) {
     STAYS_ALIVE("stays alive", 25_000),
     /** 主屏最上面的任务从头到尾没变。 */
     MAIN_SCREEN("main screen", 5_000),
-    /** 内置浏览器打开一页本地网页(不联网),读出文字、点一下按钮再核对。 */
-    BROWSER("browser", 15_000),
-    /** 沙箱里跑 `echo ok` 和一行 Python(只在 arm64 上;运行环境没准备好算部分可用,不现装)。 */
-    SANDBOX("sandbox", 20_000),
     /** 能打开里面 App 的另一份用户(分身、工作资料)有几份;只数,不列 App,私密空间不算。 */
     APP_COPIES("app copies", 10_000),
     ;
@@ -39,7 +35,7 @@ enum class SelfCheck(val key: String, val timeoutMs: Long) {
     /** 先要过的几项。 */
     val needs: List<SelfCheck>
         get() = when (this) {
-            DEVICE, PERMISSIONS, BROWSER, SANDBOX -> emptyList()
+            DEVICE, PERMISSIONS -> emptyList()
             HELPER -> listOf(DEVICE)
             VIRTUAL_DISPLAY -> listOf(HELPER)
             APP_LAUNCH -> listOf(PERMISSIONS, VIRTUAL_DISPLAY)
@@ -83,8 +79,6 @@ enum class Advice {
     SetUpPhoneControl,
     /** 建不了虚拟屏。 */
     DisplayFailed,
-    /** 助手以 root(uid 0)身份运行:安卓不让 root 建虚拟屏,要以 shell 身份起助手。 */
-    RootHelper,
     /** 安卓 14 以下虚拟屏没有自己的焦点,后台操作时主屏的输入焦点可能短暂丢失。 */
     FocusShared,
     /** 页面没开到 Mika 的屏上。 */
@@ -105,16 +99,6 @@ enum class Advice {
     FramesStopped,
     /** 主屏最上面的任务变了。 */
     MainScreenChanged,
-    /** 系统里没有可用的 WebView。 */
-    NoWebView,
-    /** 内置浏览器没读出或没点成。 */
-    WebFailed,
-    /** 沙箱只在 arm64 手机上有。 */
-    SandboxUnsupported,
-    /** 运行环境还没准备好。 */
-    SandboxNotPrepared,
-    /** 命令没跑出预期的结果。 */
-    SandboxFailed,
     /** 这一项超时。 */
     TimedOut,
     /** 这一项出错。 */

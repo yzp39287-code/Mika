@@ -1,9 +1,7 @@
 package com.wangzan101.mika.backup
 
 import com.wangzan101.mika.settings.FeatureFlags
-import com.wangzan101.mika.settings.ImageModelSettings
 import com.wangzan101.mika.settings.KeyCipher
-import com.wangzan101.mika.settings.VideoSettings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -55,25 +53,6 @@ object BackupPrefs {
 
     /** 用密钥库密钥加密的秘密：prefs 文件名 -> 其中的密文键。 */
     private val SECRET_KEYS: Map<String, List<EncryptedPrefKey>> = mapOf(
-        "${FeatureFlags.PREFS}.xml" to listOf(
-            EncryptedPrefKey.Exact("speech_doubao_credentials_encrypted", "mika-speech-keys"),
-            EncryptedPrefKey.Prefix("speech_bailian_key_encrypted_", "mika-speech-keys"),
-            EncryptedPrefKey.Exact(ImageModelSettings.KEYS_KEY, BackupEngine.PROVIDER_KEYS_ALIAS, Shape.JSON_MAP),
-            EncryptedPrefKey.Exact(VideoSettings.KEYS_KEY, BackupEngine.PROVIDER_KEYS_ALIAS, Shape.JSON_MAP),
-        ),
-        "web_search.xml" to listOf(
-            EncryptedPrefKey.Prefix("api_key_encrypted_", "mika-web-search-key"),
-            EncryptedPrefKey.Exact("api_key_encrypted", "mika-web-search-key"),
-        ),
-        "mika_call_settings.xml" to listOf(
-            EncryptedPrefKey.Exact("volc_credentials_v1", "mika-volc-realtime-calls"),
-        ),
-        "mika_voice_model_accounts.xml" to listOf(
-            EncryptedPrefKey.Prefix("voice_owned_", "mika-voice-model-accounts"),
-        ),
-        "mika_call_voice_profiles.xml" to listOf(
-            EncryptedPrefKey.Exact("encrypted_profiles_v1", "mika-call-voice-profiles"),
-        ),
         "task_recovery.xml" to listOf(
             EncryptedPrefKey.Exact("clip_backup", "mika-clip-backup"),
         ),

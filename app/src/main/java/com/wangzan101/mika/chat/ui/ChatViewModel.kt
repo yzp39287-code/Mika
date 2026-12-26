@@ -1,7 +1,6 @@
 package com.wangzan101.mika.chat.ui
 
 import com.wangzan101.mika.R
-import com.wangzan101.mika.cap.web.KeptPage
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.chat.BranchCopyResult
 import com.wangzan101.mika.chat.BranchWorkspace
@@ -114,14 +113,6 @@ class ChatViewModel(
     internal val sandboxReady: StateFlow<Boolean> = MutableStateFlow(false),
     /** 当前任务导出的文件;任务开始时由服务清空。 */
     internal val sharedFiles: StateFlow<List<SharedFile>> = MutableStateFlow(emptyList()),
-    /** 当前任务生成并留在工作区里的音频;任务开始时由服务清空。 */
-    internal val generatedAudios: StateFlow<List<com.wangzan101.mika.core.agent.GeneratedAudio>> = MutableStateFlow(emptyList()),
-    /** 当前任务生成并留在工作区里的图;任务开始时由服务清空。 */
-    internal val generatedPhotos: StateFlow<List<com.wangzan101.mika.core.agent.GeneratedPhoto>> = MutableStateFlow(emptyList()),
-    /** 当前任务生成并留在工作区里的视频;任务开始时由服务清空。 */
-    internal val generatedVideos: StateFlow<List<com.wangzan101.mika.core.agent.GeneratedVideo>> = MutableStateFlow(emptyList()),
-    /** 当前任务存的小应用、往小应用里写的几批;任务开始时由服务清空。 */
-    internal val generatedMiniApps: StateFlow<List<com.wangzan101.mika.core.miniapp.MiniAppMark>> = MutableStateFlow(emptyList()),
     /** 把选中的文件(内容 URI 字符串)复制进对话工作区的 inbox/。 */
     internal val importAttachments: suspend (conversationId: String, uris: List<String>) -> ImportResult = { _, _ -> ImportResult(emptyList(), emptyList()) },
     /** 读出选中文件(内容 URI 字符串)的名字、大小和是不是照片;读盘的活由调用方放到后台线程。 */
@@ -144,11 +135,7 @@ class ChatViewModel(
     internal val deletionImpact: (String) -> DeleteImpact = { DeleteImpact(runningTask = false, schedules = 0) },
     /** 删掉一个对话和属于它的一切(见 `ConversationDeleter.delete`)。 */
     internal val removeConversation: suspend (String) -> Unit = {},
-    /** 任务结束后留在后台运行的那一页(全局至多一页);对话页在它来自的那一轮下面显示一行,顶栏写「后台保持着 1 个网页」。 */
-    val keptPage: StateFlow<KeptPage?> = MutableStateFlow(null),
-    /** 关掉留着的那一页(用户点了那一行上的「关闭」)。 */
-    private val closeKept: () -> Unit = {},
-    /** 分支时复制源对话工作区的 inbox/(附件)和生成的音频、图片、视频(out/audio、out/images、out/video);没注入就只复制轮次。 */
+    /** 分支时复制源对话工作区的 inbox/(附件)和生成的文件;没注入就只复制轮次。 */
     internal val branchWorkspace: BranchWorkspace? = null,
     /** 分支标题:在源标题或第一句话后面加本地化后缀(太长时截断);默认原样。 */
     internal val branchTitle: (String) -> String = { it },
@@ -160,21 +147,6 @@ class ChatViewModel(
     /** 正在跟用户学习时不另开任务，也不把这句话记成已经开始。 */
     internal val teaching: () -> Boolean = { false },
     internal val onTeachingBlocked: () -> Unit = {},
-    /** 朗读一条回答;没配置声音模型时不做。 */
-    private val speakText: suspend (String) -> Unit = {},
-    private val stopVoice: () -> Unit = {},
-    private val voicePlayback: StateFlow<com.wangzan101.mika.voice.VoicePlayback> =
-        MutableStateFlow(com.wangzan101.mika.voice.VoicePlayback.Idle),
-    private val voiceReady: StateFlow<Boolean> = MutableStateFlow(false),
-    /** 每条完成的回答自动朗读;默认关。 */
-    internal val autoRead: StateFlow<Boolean> = MutableStateFlow(false),
-    /** 播放工作区里的一段音频(对话编号, 路径);默认不做。 */
-    private val playAudio: suspend (String, String) -> Unit = { _, _ -> },
-    /** 用系统播放器打开工作区里的一段视频(对话编号, 路径);默认不做。 */
-    private val playVideo: suspend (String, String) -> Unit = { _, _ -> },
-    /** 取工作区一段视频的首帧当封面(对话编号, 路径);取不到时为 null。 */
-    private val videoPosterLoader: suspend (String, String) -> android.graphics.Bitmap? = { _, _ -> null },
-    private val voiceFailed: (String) -> Unit = {},
     /** 项目分组列表与删项目入口;为 null 时仅按普通对话显示。 */
     internal val projectStore: ProjectStore? = null,
     internal val projectDeletionImpact: (String) -> ProjectDeleteImpact = { ProjectDeleteImpact(0, 0, 0) },
@@ -208,7 +180,6 @@ class ChatViewModel(
     /** 接这条会话的前台;没接前台、纯聊天区、或这是前台派出的子任务的对话时为 null。 */
     internal fun deskFor(conversationId: String?): ChatDesk? =
         if (pureChat) null else desking?.takeIf { it.handles(conversationId) }
-    private var autoReadKey by session::autoReadKey
     private val _ui = session._ui
     private val _jump = session._jump
     private val drafts = session.drafts
@@ -224,49 +195,6 @@ class ChatViewModel(
 
     fun toggleProjectCollapsed(projectId: String) {
         _collapsedProjects.update { if (projectId in it) it - projectId else it + projectId }
-    }
-
-    /** 用户在对话页上关掉留在后台的那一页。 */
-    fun closeKeptPage() = closeKept()
-
-    /** 说话状态;回答下面的「朗读/停止」按它显示。 */
-    val voice: StateFlow<com.wangzan101.mika.voice.VoicePlayback> get() = voicePlayback
-
-    /** 有没有可用的声音模型;没有时不显示朗读入口。 */
-    val canSpeak: StateFlow<Boolean> get() = voiceReady
-
-    fun speak(text: String) = launchPlayback { speakText(text) }
-
-    private fun launchPlayback(play: suspend () -> Unit) {
-        scope.launch {
-            try {
-                play()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                voiceFailed(tr(R.string.task_error, e.message ?: e.javaClass.simpleName))
-            }
-        }
-    }
-
-    fun stopSpeaking() = stopVoice()
-
-    /** 播放这一轮生成的音频;前台汇报时从任务子会话 [owner] 的工作区读。 */
-    fun playAudio(path: String, owner: String? = null) {
-        val id = owner ?: _ui.value.conversationId ?: return
-        launchPlayback { playAudio.invoke(id, path) }
-    }
-
-    /** 用系统播放器打开这一轮生成的一段视频;文件在 [owner] 那条对话(前台汇报时是任务子会话)的工作区,null 为当前对话。 */
-    fun playVideo(path: String, owner: String? = null) {
-        val id = owner ?: _ui.value.conversationId ?: return
-        scope.launch { playVideo.invoke(id, path) }
-    }
-
-    /** 视频卡片的封面(首帧);取不到返回 null。 */
-    suspend fun loadVideoPoster(path: String, owner: String? = null): android.graphics.Bitmap? {
-        val id = owner ?: _ui.value.conversationId ?: return null
-        return videoPosterLoader(id, path)
     }
 
     val ui: StateFlow<ChatUi> = _ui.asStateFlow()
@@ -417,7 +345,6 @@ class ChatViewModel(
             }
         }
         scope.launch { sandboxReady.collect { r -> _ui.update { it.copy(attachEnabled = r) } } }
-        scope.launch { autoRead.collect { if (!it) autoReadKey = null } }
         if (!pureChat) {
             // 并行时只收屏上这个对话的任务的接管进度
             scope.launch {
@@ -427,10 +354,6 @@ class ChatViewModel(
             // 有没有屏和状态一样是每个任务各自的:并行时只收屏上这个对话的任务的
             scope.launch { screenOpen.collect { if (it && session.ownTask()) live.onScreenOpened() } }
             scope.launch { sharedFiles.collect { if (session.ownTask()) live.onSharedFiles(it) } }
-            scope.launch { generatedAudios.collect { if (session.ownTask()) live.onAudios(it) } }
-            scope.launch { generatedPhotos.collect { if (session.ownTask()) live.onPhotos(it) } }
-            scope.launch { generatedVideos.collect { if (session.ownTask()) live.onVideos(it) } }
-            scope.launch { generatedMiniApps.collect { if (session.ownTask()) live.onMiniApps(it) } }
             scope.launch { runNotes.collect { notes -> _ui.update { ui -> ui.copy(exchanges = ui.exchanges.map { session.withNotes(it, notes) }) } } }
             scope.launch { activities.collect { if (session.ownTask()) live.onActivities(it) } }
             scope.launch { steers.collect { if (session.ownTask()) live.onSteers(it) } }

@@ -123,12 +123,6 @@
     <string name="perm_battery">电池不受限制</string>
     <string name="perm_battery_sub">熄屏后接着干活</string>
     <string name="perm_alarm_sub">定时任务准时开始</string>
-    <string name="perm_listener">通知使用权</string>
-    <string name="perm_listener_sub">读取通知</string>
-    <string name="perm_phone">电话</string>
-    <string name="perm_phone_sub">AI 电话接打电话</string>
-    <string name="perm_contacts">通讯录</string>
-    <string name="perm_contacts_sub">AI 电话认出来电是谁</string>
     <string name="perm_calendar">读取日历</string>
     <string name="perm_calendar_sub">查看今天和之后的安排（只读）</string>
     <string name="perm_unused">没用到</string>

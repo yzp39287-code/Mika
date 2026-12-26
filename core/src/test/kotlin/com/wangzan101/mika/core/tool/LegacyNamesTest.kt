@@ -1,10 +1,9 @@
-package com.wangzan101.mika.core.tool
+﻿package com.wangzan101.mika.core.tool
 
 import com.wangzan101.mika.core.assembly.knownTools
 import com.wangzan101.mika.core.assembly.legacyNames
 import com.wangzan101.mika.core.assembly.recordedTools
 import com.wangzan101.mika.core.assembly.toolDispatcher
-import com.wangzan101.mika.core.cap.web.FakeWebPort
 import com.wangzan101.mika.core.learn.knowledge.GuideCatalog
 import com.wangzan101.mika.core.learn.memory.MemoryContext
 import com.wangzan101.mika.core.learn.memory.MemoryItem
@@ -39,11 +38,11 @@ class LegacyNamesTest {
 
     @Test fun unknownLegacyCallNamesTheReplacementAndDoesNothing() = runTest {
         val screen = FakeScreen()
-        val d = toolDispatcher(screen, web = FakeWebPort())
+        val d = toolDispatcher(screen)
         val r = d.execute(Part.ToolCall("c", "tap", """{"x":1,"y":1}""")).content
         assertEquals("unknown_tool", r["error"]!!.jsonPrimitive.content)
         val m = r["message"]!!.jsonPrimitive.content
-        assertTrue(m, "phone_tap or web_tap" in m && "renamed" in m)
+        assertTrue(m, "phone_tap" in m && "renamed" in m)
         assertTrue(screen.calls.isEmpty())
         // 只提供了手机时只提手机那个
         val phoneOnly = toolDispatcher(FakeScreen()).execute(Part.ToolCall("c", "browser_navigate", "{}")).content
@@ -88,7 +87,7 @@ class LegacyNamesTest {
         val md = "---\nname: notes\ndescription: d\n---\n## 步骤\n1. 用 `launch_app` 打开,`tap` 新建"
         val catalog = GuideCatalog.withPersonal(GuideCatalog.loadBundled(), InMemoryPersonalSkills(PersonalSkill("notes", md, SkillStatus.active, null, null, 0, emptyList())), legacyNames()::rewrite)
         val text = catalog.fullText(catalog.items.first { it.name == "notes" })!!
-        assertTrue(text, "`phone_launch_app`" in text && "`phone_tap` / `web_tap`" in text)
+        assertTrue(text, "`phone_launch_app`" in text && "`phone_tap`" in text)
         val item = MemoryItem("m1", MemoryKind.procedure, "打开备忘录先 launch_app 再搜索", listOf("备忘录"), MemorySource("manual", atMs = 0), MemoryStatus.active, pinned = true, createdAt = 0, updatedAt = 0)
         val block = MemoryContext.build(listOf(item), "打开备忘录", null, legacyNames()::rewrite)
         assertTrue(block.message.orEmpty(), "phone_launch_app" in block.message.orEmpty())
@@ -96,19 +95,17 @@ class LegacyNamesTest {
 
     // 第二次改名:整个换了名字的旧名调用时提示新名,文字里的换成新名
     @Test fun movedNamesAreHintedAndRewritten() = runTest {
-        val d = toolDispatcher(FakeScreen(), web = FakeWebPort())
+        val d = toolDispatcher(FakeScreen())
         fun hint(name: String) = d.legacy.replacements(name)
         assertEquals(listOf("end_not_done"), hint("report_failure"))
         assertEquals(listOf("hand_to_user"), hint("user_takeover"))
         assertEquals(listOf("ask_user"), hint("request_input"))
         assertEquals(listOf("handle_obstacle"), hint("report_barrier"))
         assertEquals(listOf("view_past_screens"), hint("recall_screenshot"))
-        assertEquals(listOf("run_bundled_script"), hint("run_script"))
         assertEquals(listOf("phone_list_elements"), hint("phone_dump_elements"))
-        assertEquals(listOf("web_diagnose"), hint("web_check_screen"))
         // 最早那代几块屏共用的名字直接对到现在的
-        assertEquals(setOf("phone_find_visually", "web_find_visually"), hint("locate_on_screen").toSet())
-        assertEquals(setOf("phone_describe", "web_describe"), hint("screen_description").toSet())
+        assertEquals(listOf("phone_find_visually"), hint("locate_on_screen"))
+        assertEquals(listOf("phone_describe"), hint("screen_description"))
         val m = d.execute(Part.ToolCall("c", "report_failure", """{"message":"x"}""")).content["message"]!!.jsonPrimitive.content
         assertTrue(m, "end_not_done" in m && "renamed" in m)
         val text = legacyNames().rewrite("先 phone_dump_elements,不行就调用 `user_takeover`,再 phone_check_screen")

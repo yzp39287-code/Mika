@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,16 +47,9 @@ import com.wangzan101.mika.ui.theme.MikaType
 @Composable
 fun ModelsScreen(
     store: ProviderStore, onBack: () -> Unit,
-    onOpenSpeech: (() -> Unit)? = null,
-    onOpenVoice: (() -> Unit)? = null,
-    onOpenImage: (() -> Unit)? = null,
-    onOpenVideo: (() -> Unit)? = null,
     onOpenUsage: (() -> Unit)? = null,
-    onOpenVoiceCatalog: (() -> Unit)? = null,
-    onOpenCallMode: (() -> Unit)? = null,
-    onOpenWebSearch: (() -> Unit)? = null,
 ) {
-    ModelSetupScreen(store, onboarding = false, onBack = onBack, onDone = onBack, onOpenSpeech = onOpenSpeech, onOpenVoice = onOpenVoice, onOpenImage = onOpenImage, onOpenVideo = onOpenVideo, onOpenUsage = onOpenUsage, onOpenVoiceCatalog = onOpenVoiceCatalog, onOpenCallMode = onOpenCallMode, onOpenWebSearch = onOpenWebSearch)
+    ModelSetupScreen(store, onboarding = false, onBack = onBack, onDone = onBack, onOpenUsage = onOpenUsage)
 }
 
 /** 子页面共用的骨架:顶栏 + 可滚动内容。 */

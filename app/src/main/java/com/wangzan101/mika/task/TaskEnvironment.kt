@@ -16,8 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 
 /**
- * 任务从 App 拿的:模型从哪来、评测钩子、显示中的任务此刻有没有屏幕画面。整个进程一份,由 App 给出;
- * 测试换掉里面的模型来源与钩子。
+ * 任务从 App 拿的:模型从哪来、显示中的任务此刻有没有屏幕画面。整个进程一份,由 App 给出;
+ * 测试换掉里面的模型来源。
  */
 class TaskEnvironment {
     /** 显示中的任务的虚拟屏编号;没有任务、或还没建过屏(用到系统命令、事件工具或第一次打开 App 时才建)时为 -1。 */
@@ -78,9 +78,6 @@ class TaskEnvironment {
             visionFallbacks = if (visionFallbackFactory !== defaultVisionFallbackFactory) visionFallbackFactory(context, session).toList() else captured.visionFallbacks,
         )
     }
-
-    /** 评测跑器用的钩子;产品里全是默认值。 */
-    val evalHooks = EvalHooks()
 
     /** 给出进程里那一份的 Application。 */
     interface Owner {

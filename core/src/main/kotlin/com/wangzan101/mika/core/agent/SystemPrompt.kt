@@ -95,13 +95,11 @@ object SystemPrompt {
 
 /**
  * 核心自己的段落,排在各能力之前:用到才展开的几组从哪个入口进(groups,只列本任务给了入口的;展开后照旧留着,系统提示词少变);
- * 有两块以上的屏时怎么选、怎么在两块屏之间配合(channels);有屏展开后交给用户、下单发送前的核对(handover);
- * 动作结果自带屏幕时怎么读它(inline-screen);一次多步(batch)。
+ * 有屏展开后交给用户、下单发送前的核对(handover);动作结果自带屏幕时怎么读它(inline-screen);一次多步(batch)。
  */
 internal object CoreSections : PromptSections {
     override fun sections(env: PromptEnv): List<String> = listOfNotNull(
         env.gate(SystemPrompt.read("groups")).takeIf { it.lines().size > 1 },
-        SystemPrompt.read("channels").takeIf { env.screens >= 2 },
         SystemPrompt.read("handover").takeIf { env.openScreens >= 1 },
         SystemPrompt.read("inline-screen").takeIf { env.inlineScreen && env.openScreens >= 1 },
         SystemPrompt.read("batch").takeIf { DO_STEPS_TOOL in env.offered },

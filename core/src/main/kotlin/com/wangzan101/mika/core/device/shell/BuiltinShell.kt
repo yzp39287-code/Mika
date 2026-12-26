@@ -3,7 +3,7 @@ package com.wangzan101.mika.core.device.shell
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 内置助手(经本机「无线调试」、电脑或 su 以 shell 身份拉起的特权进程)此刻的状态。
+ * 内置助手(经本机「无线调试」或电脑以 shell 身份拉起的特权进程)此刻的状态。
  * 界面、设置页和任务入口都只看它;配对、连接、看门狗的实现各自把结果写成这几种之一。
  */
 sealed interface BuiltinShellStatus {
@@ -47,22 +47,6 @@ enum class BuiltinShellFailure(val defaultFix: BuiltinShellFix, val duringPairin
      * 再运行一次启动命令。不往无线调试引:有的手机根本没有能用的无线调试。
      */
     UsbHelperStopped(BuiltinShellFix.RunUsbCommand, duringPairing = false),
-    /** 打开了「用 root 启动」,su 却拒绝了:不再自己去问,等用户点重试(重试时 su 会再弹一次授权)。 */
-    RootDenied(BuiltinShellFix.Retry, duringPairing = false),
-    /** su 没回话(授权弹框没人点):同样等用户点重试。 */
-    RootNoAnswer(BuiltinShellFix.Retry, duringPairing = false),
-    /** 打开了「用 root 启动」,手机上却找不到 su 了(root 被去掉了):关掉这一项,或去配对无线调试。 */
-    RootUnavailable(BuiltinShellFix.RePair, duringPairing = false),
-    /** su 答应了,却切不到 shell 身份:这种 su 起不了助手,改用无线调试或电脑。 */
-    RootNoShellUid(BuiltinShellFix.RePair, duringPairing = false),
-    /** 手机上还没装 Shizuku。 */
-    ShizukuNotInstalled(BuiltinShellFix.Retry, duringPairing = false),
-    /** Shizuku 装了但服务没跑起来(比如重启后还没激活)。 */
-    ShizukuNotRunning(BuiltinShellFix.Retry, duringPairing = false),
-    /** Shizuku 跑着,还没给 Mika 授权。 */
-    ShizukuPermissionNeeded(BuiltinShellFix.Retry, duringPairing = false),
-    /** 经 Shizuku 调起助手,却没能绑定或交接过来。 */
-    ShizukuBindFailed(BuiltinShellFix.Retry, duringPairing = false),
     Unknown(BuiltinShellFix.Retry, duringPairing = false),
 }
 
@@ -97,8 +81,6 @@ enum class HelperRestart {
      * 助手停了、Mika 更新了,Mika 都自己经这个端口起助手;重启后端口关了,再运行一次命令。
      */
     LocalPort,
-    /** 经 Shizuku 起助手:不需要无线调试或电脑命令。 */
-    Shizuku,
 }
 
 /** 找「使用配对码配对设备」窗口公布的配对端口(本机 mDNS)的结果。 */
@@ -125,12 +107,6 @@ interface BuiltinShellControl {
         paired -> HelperRestart.Wireless
         else -> HelperRestart.None
     }
-
-    /** 用户打开了「用 root 启动」且此刻能用:看门狗先经 su 起助手(状态是正在连接时,界面说正在用 root 启动)。 */
-    val rootStart: Boolean get() = false
-
-    /** 此刻优先走 Shizuku 起助手(Shizuku 已就绪)。 */
-    val shizukuStart: Boolean get() = false
 
     /** 开始找配对端口(用户正在去打开配对窗口)。重复调用无害:还在找就从这时起重新计时。 */
     fun startDiscovery()

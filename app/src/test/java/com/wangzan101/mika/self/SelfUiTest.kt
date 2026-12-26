@@ -10,8 +10,8 @@ class SelfUiTest {
     @Test fun latestRequestWins() {
         val ui = SelfUi()
         ui.requestOpen(screen = SelfScreen.Settings)
-        val last = ui.requestOpen(screen = SelfScreen.Browser)
-        assertEquals(SelfScreen.Browser, ui.request.value?.screen)
+        val last = ui.requestOpen(screen = SelfScreen.About)
+        assertEquals(SelfScreen.About, ui.request.value?.screen)
         assertEquals(last, ui.request.value?.id)
     }
 

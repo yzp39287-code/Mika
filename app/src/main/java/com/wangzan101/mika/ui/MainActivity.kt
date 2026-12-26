@@ -23,23 +23,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,32 +58,22 @@ import com.wangzan101.mika.R
 import com.wangzan101.mika.about.Diagnostics
 import com.wangzan101.mika.about.DiagnosticsCollector
 import com.wangzan101.mika.about.MikaLinks
-import com.wangzan101.mika.about.QrImage
-import com.wangzan101.mika.about.ReleaseInfo
-import com.wangzan101.mika.about.StarPromptPolicy
-import com.wangzan101.mika.about.StarPromptState
-import com.wangzan101.mika.browser.UserBrowser
-import com.wangzan101.mika.calls.CallStandbyRecoveryJob
-import com.wangzan101.mika.calls.activeVoiceProfile
 import com.wangzan101.mika.cap.phone.PhoneServices
 import com.wangzan101.mika.cap.sandbox.AttachmentFailure
 import com.wangzan101.mika.cap.phone.setup.DeveloperSettings
 import com.wangzan101.mika.cap.phone.setup.PairingNotifier
 import com.wangzan101.mika.chat.ConversationStore
-import com.wangzan101.mika.chat.CurrentChat
 import com.wangzan101.mika.chat.SharedDraft
 import com.wangzan101.mika.chat.SharedDraftImporter
 import com.wangzan101.mika.task.ConfirmationNotifier
-import com.wangzan101.mika.core.learn.replay.restored
 import com.wangzan101.mika.core.device.shell.BuiltinShellStatus
 import com.wangzan101.mika.i18n.AppLanguage
-import com.wangzan101.mika.memory.MemoryRuntime
+import com.wangzan101.mika.privacy.PrivacyChatActivity
+import com.wangzan101.mika.privacy.PrivacyId
 import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.settings.Prerequisites
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.settings.SystemStatusMonitor
-import com.wangzan101.mika.privacy.PrivacyChatActivity
-import com.wangzan101.mika.privacy.PrivacyId
 import com.wangzan101.mika.task.TaskService
 import com.wangzan101.mika.task.OccurrenceState
 import com.wangzan101.mika.task.ReminderOccurrences
@@ -95,10 +81,9 @@ import com.wangzan101.mika.task.TEST_REMINDER_PREFIX
 import com.wangzan101.mika.task.linkedTaskGoalToStart
 import com.wangzan101.mika.task.reminder.ReminderOccurrencePolicy
 import com.wangzan101.mika.task.reminder.ReminderState
+import com.wangzan101.mika.task.screenConversations
 import com.wangzan101.mika.ui.components.KeyboardDismissArea
 import com.wangzan101.mika.ui.components.SubPage
-import com.wangzan101.mika.ui.components.glassSource
-import com.wangzan101.mika.ui.components.rememberGlassBackdrop
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.zone.DualZoneShell
 import com.wangzan101.mika.ui.zone.Zone
@@ -118,39 +103,21 @@ import com.wangzan101.mika.work.ui.workSendOutcome
 import com.wangzan101.mika.ui.theme.animationsOff
 import com.wangzan101.mika.ui.theme.appearanceDark
 import com.wangzan101.mika.ui.theme.systemBarsFor
-import com.wangzan101.mika.voicecall.ui.VoiceCallDeps
-import com.wangzan101.mika.task.screenConversations
-import com.wangzan101.mika.voicecall.ui.VoiceCallBar
-import com.wangzan101.mika.voicecall.ui.VoiceCallHost
-import com.wangzan101.mika.voicecall.ui.VoiceCallScreen
-import com.wangzan101.mika.voicecall.ui.liveCall
-import com.wangzan101.mika.voicecall.ui.rememberVoiceCallController
-import com.wangzan101.mika.voicecall.VoiceCallService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.wangzan101.mika.about.ui.AboutCopy
 import com.wangzan101.mika.about.ui.AboutScreen
 import com.wangzan101.mika.about.ui.LicensesScreen
-import com.wangzan101.mika.about.ui.StarPromptDialog
-import com.wangzan101.mika.about.ui.UpdateMirrorsScreen
-import com.wangzan101.mika.about.ui.UpdateReadyCapsule
-import com.wangzan101.mika.about.ui.UpdateSheet
 import com.wangzan101.mika.backup.BackupRestoreGate
 import com.wangzan101.mika.backup.ui.BackupRestoredDialog
-import com.wangzan101.mika.browser.ui.BrowserScreen
-import com.wangzan101.mika.calls.ui.CallModeScreen
-import com.wangzan101.mika.calls.ui.CallSettingsScreen
 import com.wangzan101.mika.chat.ui.AttachFiles
 import com.wangzan101.mika.chat.ui.ChatScreen
 import com.wangzan101.mika.chat.ui.ChatWithDrawer
 import com.wangzan101.mika.chat.ui.ShareContent
 import com.wangzan101.mika.chat.ui.SourceScreen
 import com.wangzan101.mika.chat.ui.SourceViewModel
-import com.wangzan101.mika.chat.ui.draft
 import com.wangzan101.mika.chat.ui.isShareIntent
 import com.wangzan101.mika.chat.ui.readShare
 import com.wangzan101.mika.chat.ui.shareCanRead
@@ -161,15 +128,12 @@ import com.wangzan101.mika.memory.ui.MemoryPart
 import com.wangzan101.mika.settings.ui.Fix
 import com.wangzan101.mika.settings.ui.PersonaScreen
 import com.wangzan101.mika.settings.ui.PhoneSetupScreen
-import com.wangzan101.mika.settings.ui.SettingsPage
 import com.wangzan101.mika.settings.ui.SettingsModelRoute
+import com.wangzan101.mika.settings.ui.SettingsPage
 import com.wangzan101.mika.settings.ui.SettingsScreen
 import com.wangzan101.mika.settings.ui.UsageScreen
-import com.wangzan101.mika.settings.ui.models.ImageModelScreen
-import com.wangzan101.mika.settings.ui.models.VideoModelScreen
-import com.wangzan101.mika.settings.ui.models.ModelSetupScreen
 import com.wangzan101.mika.settings.ui.models.ModelsScreen
-import com.wangzan101.mika.settings.ui.models.refresh
+import com.wangzan101.mika.settings.ui.models.ModelSetupScreen
 import com.wangzan101.mika.setup.ui.Onboarding
 import com.wangzan101.mika.setup.ui.OnboardingState
 import com.wangzan101.mika.setup.ui.OnboardingStep
@@ -180,22 +144,11 @@ import com.wangzan101.mika.task.ui.RunTimelineViewModel
 import com.wangzan101.mika.task.ui.TaskPlaybackScreen
 import com.wangzan101.mika.task.ui.TaskReportScreen
 import com.wangzan101.mika.task.ui.TaskReportViewModel
-import com.wangzan101.mika.teach.ui.TeachScreen
-import com.wangzan101.mika.voice.ui.RealtimeVoiceScreen
-import com.wangzan101.mika.voice.ui.SpeechModelScreen
-import com.wangzan101.mika.voice.ui.VoiceCatalogScreen
-import com.wangzan101.mika.voice.ui.VoiceModelScreen
-import com.wangzan101.mika.voice.ui.VoiceServicesScreen
 
 class MainActivity : ComponentActivity() {
     private lateinit var monitor: SystemStatusMonitor
         private set
     private var requestedConversation by mutableStateOf<String?>(null)
-    private var requestedCalls by mutableStateOf(false)
-    private var requestedCallHistoryId by mutableStateOf<String?>(null)
-    private var voiceCallSignal by mutableIntStateOf(0)
-    private var requestedCallStandby by mutableStateOf(false)
-    private var openTeach by mutableStateOf(false)
     private var requestedSharedDraft by mutableStateOf<SharedDraftRequest?>(null)
     /** 通知「去做」或「该做计划了」带进来的入口;界面可见后消费一次,路由到计划页并按需在可见 Activity 里启动关联任务。 */
     private var requestedReminder by mutableStateOf<ReminderOpenRequest?>(null)
@@ -223,11 +176,6 @@ class MainActivity : ComponentActivity() {
             (application as MikaApp).chat.cancelPendingSharedDraft()
         }
         requestedConversation = intent.getStringExtra(EXTRA_OPEN_CONVERSATION)?.takeUnless { PrivacyId.isPrivacyId(it) }
-        requestedCalls = intent.getBooleanExtra(EXTRA_OPEN_CALLS, false)
-        requestedCallHistoryId = intent.getStringExtra(EXTRA_CALL_HISTORY_ID)
-        takeVoiceCall(intent)
-        takeCallStandby(intent)
-        takeTeach(intent)
         takeReminderOpen(intent)
         restoreReminderOpen(savedInstanceState)
         shareInCurrent = savedInstanceState?.getBoolean(STATE_SHARE_IN_CURRENT, false) ?: false
@@ -249,8 +197,6 @@ class MainActivity : ComponentActivity() {
                 KeyboardDismissArea(Modifier.fillMaxSize()) {
                     MikaRoot(
                         store, monitor, ::perform, requestedConversation, { requestedConversation = null },
-                        requestedCalls, requestedCallHistoryId, { requestedCalls = false; requestedCallHistoryId = null },
-                        voiceCallSignal,
                         requestedSharedDraft,
                         onSharedDraftOpened = { accepted, draft ->
                             requestedSharedDraft = null
@@ -262,10 +208,6 @@ class MainActivity : ComponentActivity() {
                                 Toast.makeText(this@MainActivity, R.string.share_draft_failed, Toast.LENGTH_SHORT).show()
                             }
                         },
-                        openTeach = openTeach,
-                        onTeachOpened = { openTeach = false },
-                        requestedCallStandby = requestedCallStandby,
-                        onCallStandbyOpened = { requestedCallStandby = false },
                         requestedReminder = requestedReminder,
                         onReminderOpened = { requestedReminder = null },
                     )
@@ -285,14 +227,9 @@ class MainActivity : ComponentActivity() {
         shareJob?.cancel()
         // 隐私对话编号(pv_)绝不进全局对话区/干事区:入口就忽略,不打开、不取消草稿
         requestedConversation = intent.getStringExtra(EXTRA_OPEN_CONVERSATION)?.takeUnless { PrivacyId.isPrivacyId(it) }
-        requestedCalls = intent.getBooleanExtra(EXTRA_OPEN_CALLS, false)
-        requestedCallHistoryId = intent.getStringExtra(EXTRA_CALL_HISTORY_ID)
-        if (requestedConversation != null || intent.getBooleanExtra(EXTRA_OPEN_TEACH, false)) {
+        if (requestedConversation != null) {
             app.chat.cancelPendingSharedDraft()
         }
-        takeVoiceCall(intent)
-        takeCallStandby(intent)
-        takeTeach(intent)
         takeReminderOpen(intent)
         requestedSharedDraft?.let { app.sharedDrafts.discard(it.draft.attachments) }
         requestedSharedDraft = null
@@ -304,7 +241,7 @@ class MainActivity : ComponentActivity() {
         takeDraftText(intent)
     }
 
-    /** 别处（小应用的「问 Mika」）要开一个新对话并预填输入框：和分享来的文字走同一条路，处理完同样换掉 intent。 */
+    /** 别处要开一个新对话并预填输入框:和分享来的文字走同一条路,处理完同样换掉 intent。 */
     private fun takeDraftText(intent: Intent) {
         val text = intent.getStringExtra(EXTRA_DRAFT_TEXT)?.takeIf { it.isNotBlank() } ?: return
         requestedSharedDraft = SharedDraftRequest(SharedDraft("", text), ++shareSerial, inCurrentConversation = false)
@@ -373,24 +310,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private var updateWatch: Job? = null
-
     override fun onStart() {
         super.onStart()
-        // 主人亲手打开 Mika:清掉「系统里被主动停止」的记录,按已有授权重新排上来电待命的周期检查
-        CallStandbyRecoveryJob.onOwnerOpenedApp(application as MikaApp)
         monitor.start()
-        // 每次打开都悄悄查一次新版本(两分钟内连着打开的只查一次),失败不吭声
-        val app = application as MikaApp
-        val check = app.updates.autoCheckInBackground()
-        updateWatch = lifecycleScope.launch {
-            check.join()
-            app.automaticUpdates.watch(app.updates.state)
-        }
-        // 电脑连接开着、服务却不在(被系统停过、从后台没能起来):界面在前台时补起来
-        (application as MikaApp).mcp.ensureRunning()
-        // 远程渠道的保活服务同理:Android 12+ 后台拉不起来,回到前台一并补上
-        (application as MikaApp).channels.ensureRunning()
         // 启动时因为连着崩跳过的主动能力,用户亲手打开后补上
         (application as MikaApp).resumeSkippedAutoStart()
     }
@@ -402,7 +324,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        updateWatch?.cancel()
         monitor.stop()
         foreground = false
         super.onStop()
@@ -477,13 +398,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun takeTeach(intent: Intent) {
-        if (!intent.getBooleanExtra(EXTRA_OPEN_TEACH, false)) return
-        openTeach = true
-        (application as MikaApp).teach.prefill(intent.getStringExtra(EXTRA_TEACH_GOAL))
-        intent.removeExtra(EXTRA_OPEN_TEACH)
-    }
-
     /**
      * 通知「去做」/任务计划提示带来的入口:读一次就摘掉 extras,旋转重建不重复消费(关联任务是否已启动由 occurrence 账本再兜一层)。
      * 只记下请求,真正打开计划页、以及是否启动关联任务,都等界面可见后在 [MikaRoot] 里做。
@@ -521,30 +435,10 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    /** 胶囊菜单「语音聊天」直开:信号 +1 交给界面层;读一次就摘掉,旋转不重复触发。 */
-    private fun takeVoiceCall(intent: Intent) {
-        if (!intent.getBooleanExtra(EXTRA_OPEN_VOICE_CALL, false)) return
-        voiceCallSignal++
-        intent.removeExtra(EXTRA_OPEN_VOICE_CALL)
-    }
-
-    /** 待命通知「去处理」直开电话页的待命检查:一次性请求,电话页打开检查页后清掉;读一次就摘掉,旋转不重复触发。 */
-    private fun takeCallStandby(intent: Intent) {
-        if (!intent.getBooleanExtra(EXTRA_OPEN_CALL_STANDBY, false)) return
-        requestedCallStandby = true
-        intent.removeExtra(EXTRA_OPEN_CALL_STANDBY)
-    }
-
     companion object {
         const val EXTRA_OPEN_CONVERSATION = "open_conversation"
         /** 开一个新对话，输入框里预填这段文字（不发出）。 */
         const val EXTRA_DRAFT_TEXT = "draft_text"
-        const val EXTRA_OPEN_CALLS = "open_calls"
-        const val EXTRA_CALL_HISTORY_ID = "call_history_id"
-        const val EXTRA_OPEN_CALL_STANDBY = "open_call_standby"
-        const val EXTRA_OPEN_TEACH = "open_teach"
-        const val EXTRA_TEACH_GOAL = "teach_goal"
-        const val EXTRA_OPEN_VOICE_CALL = "open_voice_call"
         private const val STATE_SHARE_IN_CURRENT = "share_in_current"
         private const val STATE_SHARE_HANDLED = "share_handled"
         private const val STATE_VERIFIED_SHARE_URIS = "verified_share_uris"
@@ -560,19 +454,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * 打开网页链接(GitHub、X、说明文档等):Mika 自带浏览器,网页一律在内置浏览器的新标签页里打开;
- * 不是网页的链接(或内置浏览器还没准备好)才交给系统。
- */
+/** 打开链接(说明文档、反馈等):直接交给系统浏览器。 */
 internal fun openInBrowser(context: Context, url: String) {
-    val web = url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
-    if (web && InAppLinks.open?.invoke(url) == true) return
     openInSystemBrowser(context, url)
-}
-
-/** 内置浏览器打开网页的入口,由主界面在显示时挂上。 */
-internal object InAppLinks {
-    @Volatile var open: ((String) -> Boolean)? = null
 }
 
 /** 一定用系统浏览器打开:登录授权页要回跳 Mika,得走系统浏览器。 */
@@ -580,14 +464,14 @@ internal fun openInSystemBrowser(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
     } catch (e: ActivityNotFoundException) {
-        Toast.makeText(context, AboutCopy.NO_BROWSER, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, R.string.no_app_for_link, Toast.LENGTH_SHORT).show()
     }
 }
 
 /** GitHub 安卓 App 的包名。 */
 private const val GITHUB_APP_PACKAGE = "com.github.android"
 
-/** 打开 GitHub 链接:装了 GitHub App 就跳 App(点 Star 更顺手),没装或打不开才退回内置浏览器。 */
+/** 打开 GitHub 链接:装了 GitHub App 就跳 App,没装或打不开才退回系统浏览器。 */
 internal fun openGitHub(context: Context, url: String) {
     if (context.packageManager.getLaunchIntentForPackage(GITHUB_APP_PACKAGE) != null) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
@@ -599,10 +483,10 @@ internal fun openGitHub(context: Context, url: String) {
             context.startActivity(intent)
             return
         } catch (_: ActivityNotFoundException) {
-            // 装了但这一版认不了这个链接,退回内置浏览器
+            // 装了但这一版认不了这个链接,退回系统浏览器
         }
     }
-    openInBrowser(context, url)
+    openInSystemBrowser(context, url)
 }
 
 /** 依次试 [candidates],第一个 [start] 成功的就停;都不行返回 false。系统设置页各家不一定都有,靠这个退回通用页。 */
@@ -689,23 +573,14 @@ private fun MikaRoot(
     activityFix: (Fix) -> Unit,
     requestedConversation: String?,
     onConversationOpened: () -> Unit,
-    requestedCalls: Boolean,
-    requestedCallHistoryId: String?,
-    onCallsOpened: () -> Unit,
-    voiceCallSignal: Int,
     sharedDraft: SharedDraftRequest?,
     onSharedDraftOpened: (Boolean, SharedDraft) -> Unit,
-    openTeach: Boolean,
-    onTeachOpened: () -> Unit,
-    requestedCallStandby: Boolean = false,
-    onCallStandbyOpened: () -> Unit = {},
     requestedReminder: ReminderOpenRequest? = null,
     onReminderOpened: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    var focusedCallHistoryId by remember { mutableStateOf<String?>(null) }
     // 双区:当前区;对话区和干事区各有一个页面栈、各一套页面状态(键带区前缀),切区不互相清状态
     var zone by rememberSaveable { mutableStateOf(Zone.Chat) }
     val chatNav = rememberNavStack(Route.Chat)
@@ -728,24 +603,6 @@ private fun MikaRoot(
     var setupRepair by rememberSaveable { mutableStateOf(false) }
     // 首次上手正在走哪一步;为空时不在上手流程里。配置模型页从哪儿来就回哪儿去
     var onboarding by rememberSaveable { mutableStateOf<OnboardingStep?>(null) }
-    // 升级后第一次打开弹「求 Star」;点过 Star 或看过了就不再弹
-    var starPrompt by remember { mutableStateOf(false) }
-    // 点「去 GitHub」后先收起弹窗,等用户回到对话页再弹最后一次
-    var starAwaitingReturn by remember { mutableStateOf(false) }
-    // 走内置浏览器:从浏览器返回对话页(导航变回 Chat)就重弹一次
-    LaunchedEffect(chatNav.current) {
-        if (starAwaitingReturn && chatNav.current == Route.Chat) {
-            starPrompt = true
-            starAwaitingReturn = false
-        }
-    }
-    // 跳外部 GitHub App:切回 Mika、且已在对话页就重弹一次
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (starAwaitingReturn && chatNav.current == Route.Chat) {
-            starPrompt = true
-            starAwaitingReturn = false
-        }
-    }
     // 别处要直接打开的设置子页(手机操作、侧栏的常用任务);设置页接手后清空
     var settingsOpen by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     // 打开时要亮出的那一行(SettingsFocusKey);随 settingsOpen 一起交给设置页
@@ -759,7 +616,7 @@ private fun MikaRoot(
                 setupRepair = fix == Fix.RepairPhoneHelper
                 push(Route.PhoneSetup)
             }
-            // Shizuku 没装、没授权:去手机操作页,Shizuku 那一行就在连接方式里
+            // 助手没就绪:去手机操作页
             Fix.OpenPhoneHelper -> {
                 settingsOpen = SettingsPage.PhoneOps
                 push(Route.Settings)
@@ -768,7 +625,7 @@ private fun MikaRoot(
         }
     }
     var runId by rememberSaveable { mutableStateOf<String?>(null) }
-    // 「运行过程」是从通话页点开的:返回时调它把通话页亮回来;从别处打开时为 null
+    // 「运行过程」是从别处点开的;从别处打开时为 null
     var reportRunId by rememberSaveable { mutableStateOf<String?>(null) }
     var playbackScreenshotId by rememberSaveable { mutableStateOf<Int?>(null) }
     var sourceRunId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -828,102 +685,17 @@ private fun MikaRoot(
         runCatching { context.startActivity(Intent(context, PrivacyChatActivity::class.java)) }
             .onFailure { error -> com.wangzan101.mika.diag.MikaLog.w("MikaMain", "could not open privacy chat", error) }
     }
-    /** 从任务/结果卡/内部请求来的页压进当前区的栈(设置、技能、教 Mika、浏览器等在两区都能到)。 */
+    /** 从任务/结果卡/内部请求来的页压进当前区的栈(设置、技能等在两区都能到)。 */
     fun pushActive(route: Route) {
         if (zone == Zone.Work) workNav.push(route) else chatNav.push(route)
     }
     val personasOn = FeatureFlags.get(context).persona()
-    // 通话入口:输入栏常驻听筒按钮;信号一涨就亮出通话页(直开 extra 或按钮都行)
-    var localVoiceCall by remember { mutableIntStateOf(0) }
-    val voiceCallScope = rememberCoroutineScope()
-    val voiceCallResumed = remember { MutableStateFlow(true) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { voiceCallResumed.value = true }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { voiceCallResumed.value = false }
-    val voiceCallDeps = remember(app) {
-        VoiceCallDeps(
-            context = context,
-            scope = voiceCallScope,
-            appScope = app.appScope,
-            profile = { app.calls.activeVoiceProfile() },
-            credentials = { app.calls.voiceProfiles.credentials(it) },
-            foregroundResumed = voiceCallResumed,
-            desks = app.desks,
-            conversationId = { app.chat.ui.value.conversationId },
-            newConversation = { app.chat.claimConversation() },
-            deskParent = { ConversationStore.shared(context).availableDeskParent(it) },
-            turns = { ConversationStore.shared(context).turns(it) },
-            // 通话里边说边存,从应用级作用域调过来:文件读写放到 IO 上
-            appendTurn = { id, turn -> withContext(Dispatchers.IO) { ConversationStore.shared(context).append(id, turn) } },
-            recordCall = { id, call -> withContext(Dispatchers.IO) { ConversationStore.shared(context).recordCall(id, call) } },
-            attachService = { VoiceCallService.attach(context, it) },
-            persona = { com.wangzan101.mika.frontdesk.deskPersona(app) },
-            openConversation = { id ->
-                app.chat.openConversation(id)
-                if (zone == Zone.Work) workNav.reset()
-                zone = Zone.Chat
-                chatNav.reset()
-            },
-            // 运行过程压在通话页上面,返回就回到通话页
-            openRun = { id ->
-                runId = id
-                zone = Zone.Chat
-                chatNav.push(Route.Run)
-            },
-            calls = { ConversationStore.shared(context).observeCalls(it) },
-            // 通话记录里点一条:到聊天里那一通开头(通话接着通,顶上有「通话中」那条)
-            openCallRecord = { id, callId ->
-                app.chat.openConversationAt(id, com.wangzan101.mika.chat.ui.ChatTarget.Call(callId))
-                if (zone == Zone.Work) workNav.reset()
-                zone = Zone.Chat
-                chatNav.reset()
-            },
-            liveRun = { id -> app.taskState.run(id)?.runId?.value },
-            screens = app.taskState.screenConversations(app.appScope),
-            frames = { id -> app.taskState.run(id)?.frames },
-            meter = { ConversationStore.shared(context).meter(it) },
-        )
-    }
-    val voiceCall = rememberVoiceCallController(voiceCallDeps)
-    // 查到的新版本:侧栏、设置首页、关于页的红点都看它
-    val updateState by app.updates.state.collectAsState()
-    val autoUpdate by app.automaticUpdates.enabled.collectAsState()
-    val readyUpdate by app.automaticUpdates.ready.collectAsState()
-    val mirrorEnabled by app.updateMirrors.enabled.collectAsState()
-    val mirrors by app.updateMirrors.mirrors.collectAsState()
     // 通知/深链/分享带来的对话编号:查区标记,work 线程落干事区对应线程,其余(含 chat 和未知)落对话区
     LaunchedEffect(requestedConversation) {
         val id = requestedConversation
         if (id != null) {
             openConversationByZone(id)
             onConversationOpened()
-        }
-    }
-    LaunchedEffect(requestedCalls, requestedCallHistoryId) {
-        if (requestedCalls) {
-            focusedCallHistoryId = requestedCallHistoryId
-            switchZone(Zone.Chat)
-            chatNav.push(Route.Calls)
-            onCallsOpened()
-        }
-    }
-    // 只负责把电话页摆到最上面;请求留到电话页真的打开检查页时才清(onCallStandbyOpened)
-    LaunchedEffect(requestedCallStandby) {
-        if (requestedCallStandby) {
-            focusedCallHistoryId = null
-            switchZone(Zone.Chat)
-            chatNav.bringToTop(Route.Calls)
-        }
-    }
-    // 求 Star:升级(版本号变大)才弹;第一次全新安装不弹,只记下当前版本
-    LaunchedEffect(Unit) {
-        val state = StarPromptState(context)
-        val current = BuildConfig.VERSION_CODE
-        val existing = store.roles.value.hasMain
-        if (StarPromptPolicy.shouldShow(state.starred(), state.lastVersion(), current, existing)) {
-            state.markShown(current)
-            starPrompt = true
-        } else if (!state.starred() && state.lastVersion() == 0) {
-            state.markShown(current)
         }
     }
     LaunchedEffect(sharedDraft) {
@@ -950,47 +722,20 @@ private fun MikaRoot(
             Toast.makeText(context, R.string.self_file_failed, Toast.LENGTH_SHORT).show()
         }
     }
-    fun openSelfUrl(url: String, newTab: Boolean = false, show: Boolean = true) {
-        pushActive(Route.Browser)
-        val browser = UserBrowser.of(context)
-        val error = if (newTab) browser.openInNewTab(url, select = show) else browser.open(url)
-        error?.let { Toast.makeText(context, R.string.self_browser_failed, Toast.LENGTH_SHORT).show() }
-    }
-    fun openSelfLogin(host: String) {
-        pushActive(Route.Browser)
-        UserBrowser.of(context).openFavorite(com.wangzan101.mika.browser.FavoriteSite(host, loggedIn = false))
-            ?.let { Toast.makeText(context, R.string.self_browser_failed, Toast.LENGTH_SHORT).show() }
-    }
-    // 设置、关于、说明里的网页链接都进内置浏览器;这样打开的,退到头就回原来的页面
-    var browserReturn by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) {
-        val open: (String) -> Boolean = { url -> browserReturn = true; openSelfUrl(url, newTab = true); true }
-        InAppLinks.open = open
-        onDispose { if (InAppLinks.open === open) InAppLinks.open = null }
-    }
     val selfRequest by app.selfUi.request.collectAsState()
     LaunchedEffect(selfRequest?.id) {
         val r = selfRequest ?: return@LaunchedEffect
         when {
-            r.url != null -> openSelfUrl(r.url, r.newTab, r.show)
-            r.loginHost != null -> openSelfLogin(r.loginHost)
             r.file != null -> openSelfFile(r.file)
             r.screen != null -> pushActive(r.screen.route())
         }
         app.selfUi.consumed(r.id)
     }
-    val release = remember { Build.VERSION.RELEASE }
     // 结果卡片上点了「看看」、或系统分享来技能文件:打开技能页
-    val memoryRuntime = remember { MemoryRuntime.of(context) }
+    val memoryRuntime = app.memory
     val phoneSetup = remember { PhoneServices.of(context).setupPrompt }
     val openMemory by memoryRuntime.openRequest.collectAsState()
     LaunchedEffect(openMemory) { if (openMemory != null) pushActive(Route.Skills) }
-    LaunchedEffect(openTeach) {
-        if (openTeach) {
-            pushActive(Route.Teach)
-            onTeachOpened()
-        }
-    }
     // 提醒「去做」/任务计划提示:等界面真的可见(ON_RESUME)再消费;P3 起落到干事区的计划页(Work 栈里压入 Plans)。
     // 只有可见 Activity 才能启动关联任务,闹钟广播/接收器绝不直接调 TaskService。
     var resumed by remember { mutableStateOf(false) }
@@ -1044,20 +789,16 @@ private fun MikaRoot(
     val phoneSetupNeed by phoneSetup.needed.collectAsState()
     // 当前区的栈和侧栏条件(AdaptiveWindow 按它决定这两区有没有常驻侧栏)
     val activeNav = if (zone == Zone.Work) workNav else chatNav
-    val sidebarPage = if (zone == Zone.Work) workNav.current in setOf(Route.Work, Route.Plans, Route.Browser)
-        else chatNav.current in setOf(Route.Chat, Route.Plans, Route.Browser)
+    val sidebarPage = if (zone == Zone.Work) workNav.current in setOf(Route.Work, Route.Plans)
+        else chatNav.current in setOf(Route.Chat, Route.Plans)
     // 返回语义:区内有子页先回上一页;在干事区根页面按返回切回对话区(不退出);对话区根交回系统/抽屉。
-    // 各页自己的返回处理(设置子页、通话页、WorkScreen 的详情/日历、ChatWithDrawer 的侧栏)注册在内层,先于这里。
+    // 各页自己的返回处理(设置子页、WorkScreen 的详情/日历、ChatWithDrawer 的侧栏)注册在内层,先于这里。
     BackHandler(enabled = activeNav.canGoBack || ZonePolicy.rootBack(zone) != null) {
         if (activeNav.canGoBack) activeNav.back()
         else ZonePolicy.rootBack(zone)?.let { switchZone(it) }
     }
-    // 通话页不在最上面时,顶上一条「通话中 · 回到通话」;下面的页面从它下面开始
-    val liveCall = voiceCall.liveCall()
-    val callBar = liveCall != null && chatNav.current != Route.VoiceCall
     Column(Modifier.fillMaxSize()) {
-    if (callBar && liveCall != null) VoiceCallBar(liveCall) { clearInput(); zone = Zone.Chat; chatNav.bringToTop(Route.VoiceCall) }
-    Box(Modifier.weight(1f).fillMaxWidth().then(if (callBar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
+    Box(Modifier.weight(1f).fillMaxWidth()) {
     AdaptiveWindow(navigation = sidebarPage) {
         // 只在点击时读,放普通容器里:组合中改它不触发重组
         val openDrawerAction = remember { arrayOf<() -> Unit>({}) }
@@ -1124,171 +865,70 @@ private fun MikaRoot(
                 onStopOrDispose { app.chat.pageShown(false) }
             }
             Box(Modifier.fillMaxSize()) {
-                    val readyRelease = readyUpdate?.takeIf { autoUpdate && it.apkUrl == updateState.update?.apkUrl }
-                    val updateBackdrop = if (readyRelease != null) rememberGlassBackdrop() else null
-                    Box(Modifier.fillMaxSize().glassSource(updateBackdrop)) {
-                        ChatScreen(
-                            vm = app.chat,
-                            check = check,
-                            frames = app.taskState.frames,
-                            webOpen = app.tasks.webScreenOpen,
-                            pipInput = app.taskState.pipInput,
-                            screens = remember(app) { app.taskState.screenConversations(app.appScope) },
-                            pipSoundOn = app.taskState.pipSoundOn,
-                            reduceMotion = MikaTheme.reduceMotion,
-                            onOpenDrawer = openDrawer,
-                            openSettings = { nav.push(Route.Settings) },
-                            openUsage = { nav.push(Route.Usage) },
-                            onOpenBrowser = { nav.push(Route.Browser) },
-                            openRun = { runId = it; nav.push(Route.Run) },
-                            phoneSetupNeed = (if (status.builtinShell != BuiltinShellStatus.Running) phoneSetupNeed else null),
-                            openPhoneSetup = { onFix(Fix.OpenPhoneSetup) },
-                            voice = app.voice,
-                            openSpeechModel = { nav.push(Route.SpeechModel) },
-                            openVoicePacks = { nav.push(Route.VoicePacks) },
-                            onOpenTeach = { hint ->
-                                app.teach.prefill(hint)
-                                nav.push(Route.Teach)
-                            },
-                            // 入口常驻:没配凭据/协议不兼容时进的是门禁页(说明 + 去配置),不静默消失
-                            onVoiceCall = { localVoiceCall++ },
-                            onSkydive = { nav.push(Route.Skydive) },
-                            openDeskRun = { id, phase ->
-                                voiceCallScope.launch {
-                                    val live = app.taskState.run(id)?.runId?.value
-                                    val run = withContext(Dispatchers.IO) {
-                                        com.wangzan101.mika.voicecall.VoiceCallTaskLink.runFor(phase, live) { ConversationStore.shared(context).turns(id) }
-                                    }
-                                    if (run == null) app.chat.openConversation(id) else { runId = run; nav.push(Route.Run) }
-                                }
-                            },
-                            openCallSettings = { nav.push(Route.CallMode) },
-                            // 跨区唯一通道:对话里用户显式点「交给干事」→ 打开确认面板,确认后经 HandoverOps 派给干事
-                            onHandover = { text, paths ->
-                                clearInput()
-                                handoverError = null
-                                handoverDraft = HandoverDraft(text, paths)
-                            },
-                            onOpenPrivacy = openPrivacy,
-                        )
-                    }
-                    var installUpdate by remember { mutableStateOf<ReleaseInfo?>(null) }
-                    readyRelease?.let { release ->
-                        UpdateReadyCapsule(
-                            release,
-                            onInstall = {
-                                installUpdate = release
-                                app.automaticUpdates.dismiss(release)
-                            },
-                            onTimeout = { app.automaticUpdates.dismiss(release) },
-                            onDisable = { app.automaticUpdates.setEnabled(false) },
-                            backdrop = updateBackdrop,
-                            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 54.dp),
-                        )
-                    }
-                    installUpdate?.let { release ->
-                        UpdateSheet(release, BuildConfig.VERSION_NAME, BuildConfig.BETA,
-                            onOpenUrl = { openInBrowser(context, it) }, onDismiss = { installUpdate = null })
-                    }
-                }
+                ChatScreen(
+                    vm = app.chat,
+                    check = check,
+                    frames = app.taskState.frames,
+                    webOpen = app.tasks.webScreenOpen,
+                    pipInput = app.taskState.pipInput,
+                    screens = remember(app) { app.taskState.screenConversations(app.appScope) },
+                    pipSoundOn = app.taskState.pipSoundOn,
+                    reduceMotion = MikaTheme.reduceMotion,
+                    onOpenDrawer = openDrawer,
+                    openSettings = { nav.push(Route.Settings) },
+                    openUsage = { nav.push(Route.Usage) },
+                    openRun = { runId = it; nav.push(Route.Run) },
+                    phoneSetupNeed = (if (status.builtinShell != BuiltinShellStatus.Running) phoneSetupNeed else null),
+                    openPhoneSetup = { onFix(Fix.OpenPhoneSetup) },
+                    // 跨区唯一通道:对话里用户显式点「交给干事」→ 打开确认面板,确认后经 HandoverOps 派给干事
+                    onHandover = { text, paths ->
+                        clearInput()
+                        handoverError = null
+                        handoverDraft = HandoverDraft(text, paths)
+                    },
+                    onOpenPrivacy = openPrivacy,
+                )
+            }
         }
         Route.Settings -> {
             // 设置用简约列表:浅灰页面、纯白分组、图标不垫底块
-            SettingsScreen(store, status, release, onFix, onBack = back, onOpenMemory = { nav.push(Route.Memory) }, onOpenSkills = { nav.push(Route.Skills) },
-                onUseSavedTask = { prompt -> if (app.chat.openSharedDraft(SharedDraft("", prompt), inCurrentConversation = false)) { if (zone == Zone.Work) workNav.reset(); zone = Zone.Chat; chatNav.reset() } },
-                onOpenConversation = { openChatConversation(it) },
+            SettingsScreen(
+                store, status, Build.VERSION.RELEASE, onFix, onBack = back,
                 onOpenModels = { nav.push(Route.Models) },
+                onOpenMemory = { nav.push(Route.Memory) },
+                onOpenSkills = { nav.push(Route.Skills) },
                 onOpenFiles = { filesFromDrawer = false; filesConversation = app.chat.ui.value.conversationId; nav.push(Route.Files) },
                 onOpenPlans = { nav.push(Route.Plans) },
-                onOpenMiniApps = { nav.push(Route.MiniApps) },
+                onUseSavedTask = { prompt -> if (app.chat.openSharedDraft(SharedDraft("", prompt), inCurrentConversation = false)) { if (zone == Zone.Work) workNav.reset(); zone = Zone.Chat; chatNav.reset() } },
+                onOpenConversation = { openChatConversation(it) },
                 onOpenPersonas = if (personasOn) ({ nav.push(Route.Persona) }) else null,
-                updateVersion = updateState.update?.version, onOpenAbout = { nav.push(Route.About) },
-                mcpServers = app.mcpServers,
                 openPage = settingsOpen, openFocus = settingsFocus, onPageOpened = { settingsOpen = null; settingsFocus = null },
-                onOpenModelRoute = { route ->
-                    nav.push(when (route) {
-                        SettingsModelRoute.Usage -> Route.Usage
-                        SettingsModelRoute.Speech -> Route.SpeechModel
-                        SettingsModelRoute.Voice -> Route.VoiceModel
-                        SettingsModelRoute.CallMode -> Route.CallMode
-                        SettingsModelRoute.VoiceServices -> Route.VoiceServices
-                        SettingsModelRoute.Image -> Route.ImageModel
-                        SettingsModelRoute.Video -> Route.VideoModel
-                    })
-                })
+                onOpenModelRoute = { route -> if (route == SettingsModelRoute.Usage) nav.push(Route.Usage) },
+                onOpenAbout = { nav.push(Route.About) },
+                onOpenPrivacy = openPrivacy,
+            )
         }
         // 设置里点进去的独立页面同样用简约列表样式
-        Route.Models -> ModelsScreen(store, onBack = back, onOpenSpeech = { nav.push(Route.SpeechModel) }, onOpenVoice = { nav.push(Route.VoiceModel) }, onOpenImage = { nav.push(Route.ImageModel) }, onOpenVideo = { nav.push(Route.VideoModel) }, onOpenUsage = { nav.push(Route.Usage) }, onOpenVoiceCatalog = { nav.push(Route.VoiceServices) }, onOpenCallMode = { nav.push(Route.CallMode) },
-            // 网页搜索页在设置里:直接打开那一页,返回回到模型页
-            onOpenWebSearch = { settingsOpen = SettingsPage.WebSearch; nav.push(Route.Settings) })
-        Route.VoiceModel -> VoiceModelScreen(store, onBack = back, onAsk = { ask ->
-            com.wangzan101.mika.settings.ui.models.VendorDirectoryRequest.pending.value = ask
-            nav.push(Route.Models)
-        })
-        Route.VoiceCall -> VoiceCallScreen(voiceCall, onGone = { nav.leave(Route.VoiceCall) })
-        Route.CallMode -> CallModeScreen(onBack = back, onOpenStt = { nav.push(Route.SpeechModel) }, onOpenThink = { nav.push(Route.CallThink) }, onOpenTts = { nav.push(Route.VoiceModel) }, onOpenRealtime = { nav.push(Route.RealtimeVoice) })
-        Route.CallThink -> com.wangzan101.mika.calls.ui.CallThinkScreen(store, onBack = back, onOpenModels = { nav.push(Route.Models) })
-        Route.RealtimeVoice -> RealtimeVoiceScreen(store, onBack = back, onOpenCalls = { nav.push(Route.Calls) }, onOpenServices = { nav.push(Route.VoiceServices) })
-        Route.VoiceServices -> VoiceServicesScreen(store, onBack = back, onOpenCustom = { nav.push(Route.VoiceCatalog) })
-        Route.VoiceCatalog -> VoiceCatalogScreen(com.wangzan101.mika.voice.model.VoiceModelEnvironment.get(context), onBack = back)
-        Route.ImageModel -> ImageModelScreen(store, onBack = back, onAsk = { ask ->
-            com.wangzan101.mika.settings.ui.models.VendorDirectoryRequest.pending.value = ask
-            nav.push(Route.Models)
-        })
-        Route.VideoModel -> VideoModelScreen(store, onBack = back, onAsk = { ask ->
-            com.wangzan101.mika.settings.ui.models.VendorDirectoryRequest.pending.value = ask
-            nav.push(Route.Models)
-        })
+        Route.Models -> ModelsScreen(store, onBack = back, onOpenUsage = { nav.push(Route.Usage) })
         Route.Persona -> if (personasOn) PersonaScreen(app.personas, onBack = back) else LaunchedEffect(Unit) { nav.back() }
         Route.Usage -> UsageScreen(app.usage, store, onBack = back)
-        Route.SpeechModel -> SpeechModelScreen(store, onBack = back, onOpenVoicePacks = { nav.push(Route.VoicePacks) }, onAsk = { ask ->
-            com.wangzan101.mika.settings.ui.models.VendorDirectoryRequest.pending.value = ask
-            nav.push(Route.Models)
-        })
-        Route.VoicePacks -> com.wangzan101.mika.voice.ui.VoicePacksScreen(onBack = back)
-        Route.Skydive -> com.wangzan101.mika.skydive.ui.SkydiveScreen(
-            onBack = { nav.leave(Route.Skydive) },
-            phoneHelper = status.builtinShell,
-            // 和对话页一样按助手此刻的状态挑:重连、去授权 Shizuku、打开无线调试或走设置引导
-            onPhoneSetup = {
-                onFix(com.wangzan101.mika.settings.ui.StatusCopy.directFix(com.wangzan101.mika.settings.Problem.PhoneHelper(status.builtinShell)) ?: Fix.OpenPhoneSetup)
-            },
-        )
-        Route.MiniApps -> {
-            val draft = androidx.compose.ui.res.stringResource(R.string.miniapp_new_draft)
-            // 「新建」:开一个新对话,输入框预填「帮我做一个小应用：」,和别处预填文字走同一条路
-            // 列表页加上「导入」「目录」（Task 25）
-            com.wangzan101.mika.miniapp.ui.MiniAppsPage(onBack = back, onNew = {
-                if (app.chat.openSharedDraft(SharedDraft("", draft), inCurrentConversation = false)) { if (zone == Zone.Work) workNav.reset(); zone = Zone.Chat; chatNav.reset() }
-            })
-        }
         Route.About -> AboutScreen(
             versionName = BuildConfig.VERSION_NAME, build = BuildConfig.GIT_HASH, beta = BuildConfig.BETA,
-            update = updateState,
             issueUrl = remember {
                 val d = com.wangzan101.mika.device.DeviceProfiles.identity
                 MikaLinks.issueUrl(
                     MikaLinks.Device(d.manufacturer, d.model, d.androidRelease, d.sdk, BuildConfig.VERSION_NAME, BuildConfig.GIT_HASH),
                 )
             },
-            onCheck = app.updates::checkInBackground,
-            autoUpdate = autoUpdate,
-            onAutoUpdate = app.automaticUpdates::setEnabled,
-            mirrorEnabled = mirrorEnabled,
-            mirrorCount = mirrors.size,
-            onOpenMirrors = { nav.push(Route.UpdateMirrors) },
-            onOpenUrl = { openInBrowser(context, it) },
+            onOpenUrl = { openInSystemBrowser(context, it) },
             onOpenRepo = { openGitHub(context, MikaLinks.REPO) },
-            onSaveQr = { QrImage.saveToPictures(context) },
             onOpenLicense = { nav.push(Route.License) },
             onBack = back,
             diagnostics = {
                 Diagnostics.render(DiagnosticsCollector.collect(context, status))
             },
         )
-        Route.UpdateMirrors -> UpdateMirrorsScreen(app.updateMirrors, onBack = back)
         Route.License -> LicensesScreen(onBack = back)
-        Route.Browser -> BrowserScreen(remember { UserBrowser.of(context) }, onBack = { browserReturn = false; back() }, returnOnClose = browserReturn)
         Route.Files -> FileLibraryScreen(app.chat, filesConversation, filesFromDrawer, onBack = back, onAdded = { id ->
             app.chat.openConversation(id)
             val opened = app.chat.ui.value.conversationId == id
@@ -1314,7 +954,6 @@ private fun MikaRoot(
                     m, part = part,
                     onBack = closeMemory,
                     importRequest = openMemory?.import.takeIf { part == MemoryPart.Skills },
-                    onTeach = { app.teach.prefill(""); nav.push(Route.Teach) },
                 )
             } ?: run {
                 // 数据还没读完时也先画页面骨架,让它跟着换页动效滑入。
@@ -1358,22 +997,12 @@ private fun MikaRoot(
             settingsFocus = com.wangzan101.mika.settings.ui.SettingsFocusKey.LOCK_SCREEN_TASKS
             nav.push(Route.Settings)
         })
-        Route.Teach -> TeachScreen(
-            app.teach,
-            onBack = { nav.back() },
-        )
-        Route.Calls -> CallSettingsScreen(app.calls, onBack = back, initialHistoryCallId = focusedCallHistoryId,
-            openStandbyChecklist = requestedCallStandby, onStandbyChecklistOpened = onCallStandbyOpened,
-            onOpenVoiceCatalog = { nav.push(Route.VoiceServices) },
-            onOpenPermission = { settingsOpen = SettingsPage.Permissions; settingsFocus = it; nav.push(Route.Settings) })
     }
     }
     }
             } // key(inWork)
         }
         val permanent = LocalAdaptiveLayout.current.hasNavigation
-        // 侧栏「更新」按钮打开的新版说明:弹在侧栏上面,关掉还回到侧栏
-        var updateSheet by remember { mutableStateOf(false) }
         // 对话区:复用现有 ChatWithDrawer(手机是会话抽屉 + 内容;平板是常驻会话侧栏 + 内容)
         val chatZone: @Composable () -> Unit = {
             if (chatNav.current == Route.Chat || (permanent && sidebarPage)) {
@@ -1391,22 +1020,13 @@ private fun MikaRoot(
                     search = ConversationStore.shared(context).search,
                     onSettings = { openFromSidebar(Route.Settings) },
                     onAbout = { openFromSidebar(Route.About) },
-                    onUpdate = updateState.update?.let { { updateSheet = true } },
                     reopen = chatNav.reopenDrawer,
                     onReopened = chatNav::drawerReopened,
                     onRegularChat = chatNav::reset,
                     resetKey = chatNav.resetSerial,
-                    // 个人助手开着才在侧栏露出入口(开关在设置「偏好」)
                     onPlans = { openFromSidebar(Route.Plans) },
-                    onMiniApps = { openFromSidebar(Route.MiniApps) },
                     onFiles = { filesFromDrawer = true; filesConversation = app.chat.ui.value.conversationId; openFromSidebar(Route.Files) },
                     onSavedTasks = { settingsOpen = SettingsPage.Recommendations; openFromSidebar(Route.Settings) },
-                    onBrowser = { openFromSidebar(Route.Browser) },
-                    onTeach = { app.teach.prefill(""); openFromSidebar(Route.Teach) },
-                    onCalls = { openFromSidebar(Route.Calls) },
-                    // 和设置里那两行进的是同一页,在它上面返回就回到侧栏
-                    onConnectAi = { settingsOpen = SettingsPage.ComputerAccess; openFromSidebar(Route.Settings) },
-                    onChannels = { settingsOpen = SettingsPage.MessagingChannels; openFromSidebar(Route.Settings) },
                     frames = if (chatNav.current == Route.Chat) app.taskState.frames else null,
                     operationRun = app.taskState::run,
                     chatActive = chatNav.current == Route.Chat,
@@ -1465,26 +1085,9 @@ private fun MikaRoot(
             chat = chatZone,
             work = workZone,
         )
-        if (updateSheet) updateState.update?.let { release ->
-            UpdateSheet(release, BuildConfig.VERSION_NAME, BuildConfig.BETA,
-                onOpenUrl = { openInBrowser(context, it) }, onDismiss = { updateSheet = false })
-        }
     }
     }
     }
-
-    // 通话的宿主在导航外面:通话页是页面栈里的一页,离开它通话接着通(服务保活),随时能回去
-    VoiceCallHost(
-        voiceCall, voiceCallSignal + localVoiceCall,
-        // 通话/通话设置都在对话区:从干事区点进来时先切回对话区
-        showPage = { switchZone(Zone.Chat); chatNav.bringToTop(Route.VoiceCall) },
-        hidePage = { chatNav.leave(Route.VoiceCall) },
-        onGoConfigure = { gate ->
-            // 标准通话缺的是听和说的模型,去「通话方式」;实时通话缺凭据,去电话页的语音设置
-            switchZone(Zone.Chat)
-            chatNav.push(if (gate == com.wangzan101.mika.voicecall.ui.VoiceCallGateStage.NeedListenSpeak) Route.CallMode else Route.Calls)
-        },
-    )
 
     // 「交给干事」确认面板(对话区唯一跨区入口):确认后走 HandoverOps 派给干事;成功切到干事区对应线程,失败留在面板里说原因
     handoverDraft?.let { draft ->
@@ -1553,15 +1156,6 @@ private fun MikaRoot(
     restored?.let { manifest ->
         BackupRestoredDialog(manifest, onCloseApp = { com.wangzan101.mika.MikaRestart.closeForRestore(context) })
     }
-    if (starPrompt) StarPromptDialog(
-        onGoGitHub = {
-            starPrompt = false
-            starAwaitingReturn = true
-            openGitHub(context, MikaLinks.REPO)
-        },
-        onStarred = { StarPromptState(context).markStarred(); starPrompt = false },
-        onDismiss = { starPrompt = false },
-    )
 }
 
 /** 自身工具能打开的 Mika 顶层页;只给这几页,不给权限/root/开发者子页。 */
@@ -1570,7 +1164,6 @@ private fun com.wangzan101.mika.core.self.SelfScreen.route(): Route = when (this
     com.wangzan101.mika.core.self.SelfScreen.Settings -> Route.Settings
     com.wangzan101.mika.core.self.SelfScreen.Memory -> Route.Memory
     com.wangzan101.mika.core.self.SelfScreen.Plans -> Route.Plans
-    com.wangzan101.mika.core.self.SelfScreen.Browser -> Route.Browser
     com.wangzan101.mika.core.self.SelfScreen.Models -> Route.Models
     com.wangzan101.mika.core.self.SelfScreen.Usage -> Route.Usage
     com.wangzan101.mika.core.self.SelfScreen.About -> Route.About

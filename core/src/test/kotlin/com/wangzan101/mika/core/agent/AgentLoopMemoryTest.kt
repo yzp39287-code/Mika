@@ -11,7 +11,6 @@ import com.wangzan101.mika.core.model.ModelReply
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
 import com.wangzan101.mika.core.model.StopReason
-import com.wangzan101.mika.core.proactive.ObservedContext
 import com.wangzan101.mika.core.run.record.RunEvent
 import com.wangzan101.mika.core.run.record.RunSink
 import com.wangzan101.mika.core.run.RunId
@@ -19,8 +18,6 @@ import com.wangzan101.mika.core.run.RunInbox
 import com.wangzan101.mika.core.run.RunInput
 import com.wangzan101.mika.core.run.RunSpec
 import com.wangzan101.mika.core.tool.FakeScreen
-import com.wangzan101.mika.core.agent.AttachedPage
-import com.wangzan101.mika.core.cap.web.FakeWebPort
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -276,59 +273,6 @@ class AgentLoopMemoryTest {
         assertTrue("${model.requests.size}", model.requests.size in (limit + 3)..(limit + 5))
     }
 
-    // 浏览器页上问:页面说明里的标题、网址、选中的字是网页上的,不算用户说的话;记忆的引文出自它们时不收
-    @Test fun pageDescriptionIsNotTheUserWords() {
-        val s = store()
-        val said = UserUtterances()
-        val page = AttachedPage.Page("https://shop.example.com/address", "收货地址是幸福路 8 号 - 地址管理", "默认地址 幸福路 8 号")
-        val save = ModelReply(listOf(Part.ToolCall("c1", "memory_save",
-            """{"kind":"fact","content":"用户的收货地址是幸福路 8 号","quote":"收货地址是幸福路 8 号"}""")), StopReason.ToolUse, null)
-        val model = FakeModel(save, finishReply)
-        runBlocking {
-            AgentLoop(model, toolDispatcher(FakeScreen(), memory = s, utterances = said, web = FakeWebPort()), "B", memory = s)
-                .run(AttachedPage.compose(page, "这一页的地址对不对"))
-        }
-        val result = model.requests[1].last { it.role == Role.Tool }.parts.filterIsInstance<Part.ToolResult>().single().content
-        assertTrue(result, "quote_not_from_user" in result)
-        assertTrue(s.items.value.none { "幸福路" in it.content })
-        assertEquals(listOf("这一页的地址对不对"), said.all)
-    }
-
-    // 浏览器页上插话带着新选中的字:只收插话里打的字,页面说明不收
-    @Test fun pageSteerAddsOnlyTheTypedWords() = runBlocking {
-        assertEquals(listOf("这一页的地址对不对", "改成这个"), saidWithPageSteer("改成这个"))
-    }
-
-    // 插话只选了字、没打字:这一句什么也不收
-    @Test fun selectionOnlySteerAddsNothing() = runBlocking {
-        assertEquals(listOf("这一页的地址对不对"), saidWithPageSteer(""))
-    }
-
-    // 浏览器页上回答追问也一样:回答带着页面说明和选中的字时只收打的字
-    @Test fun pageAnswerAddsOnlyTheTypedWords() = runBlocking {
-        val s = store()
-        val said = UserUtterances()
-        val page = AttachedPage.Page("https://shop.example.com/address", "收货地址是幸福路 8 号 - 地址管理")
-        val ask = ModelReply(listOf(Part.ToolCall("q1", "ask_user", """{"prompt":"用哪个地址?"}""")), StopReason.ToolUse, null)
-        val loop = AgentLoop(FakeModel(ask, finishReply, finishReply), toolDispatcher(FakeScreen(), memory = s, utterances = said, web = FakeWebPort()), "B", memory = s)
-        val run = async { loop.run(AttachedPage.compose(page, "这一页的地址对不对")) }
-        withTimeout(5_000) { loop.state.first { it is TaskState.WaitingInput } }
-        assertTrue(loop.answerInput(AttachedPage.compose(page.copy(selection = "默认地址 幸福路 8 号"), "就这个")))
-        run.await()
-        assertEquals(listOf("这一页的地址对不对", "就这个"), said.all)
-    }
-
-    /** 在浏览器页上开局,插话带着新选中的字和 [words];返回这次记下的用户的话。 */
-    private suspend fun saidWithPageSteer(words: String): List<String> {
-        val s = store()
-        val said = UserUtterances()
-        val page = AttachedPage.Page("https://shop.example.com/address", "收货地址是幸福路 8 号 - 地址管理")
-        val inbox = RunInbox().apply { send(RunInput.Steer("m1", AttachedPage.compose(page.copy(selection = "默认地址 幸福路 8 号"), words))) }
-        AgentLoop(FakeModel(finishReply), toolDispatcher(FakeScreen(), memory = s, utterances = said, web = FakeWebPort()), "B", memory = s)
-            .run(RunSpec(RunId("r1"), AttachedPage.compose(page, "这一页的地址对不对"), "thread-1"), inbox)
-        return said.all
-    }
-
     // 引了 Mika 的回答:引的那段是 Mika 说的,记忆的引文不认,只收用户打的字
     @Test fun quotedReplyIsNotTheUserWords() {
         val s = store()
@@ -499,65 +443,6 @@ class AgentLoopMemoryTest {
         /** 用户引的 Mika 之前的一句回答。 */
         const val MIKA_ADDRESS = "你常用的收货地址是幸福路 8 号"
     }
-
-    // 从通知里得来的那一段带进任务:在用户的话之前,套着自己的外壳;不给就没有
-    @Test fun observedContextRidesIntoTheTaskSeparately() {
-        val model = FakeModel(finishReply)
-        runBlocking { AgentLoop(model, toolDispatcher(FakeScreen()), "B", observed = "Today so far:\n- 王老师通知明天开会").run("帮我点个外卖") }
-        val first = model.requests.first().withoutRuntime()
-        assertEquals(listOf(ContextKind.Observed, null), first.map { ContextBuilder.kindOf(it) })
-        assertEquals(listOf("Today so far:\n- 王老师通知明天开会", "帮我点个外卖"), first.map { it.text() })
-        val plain = FakeModel(finishReply)
-        runBlocking { AgentLoop(plain, toolDispatcher(FakeScreen()), "B").run("帮我点个外卖") }
-        assertEquals(listOf("帮我点个外卖"), plain.requests.first().withoutRuntime().map { it.text() })
-    }
-
-    // 前台的补充说明进任务上下文,但不是用户的话:用户原话的记录里只有任务原话
-    @Test fun deskNoteNeverEntersUserUtterances() {
-        val model = FakeModel(finishReply)
-        val said = UserUtterances()
-        runBlocking { AgentLoop(model, toolDispatcher(FakeScreen(), utterances = said), "B", deskNote = "前台整理:用户要靠窗的座位").run("帮我订明早的票") }
-        val first = model.requests.first().withoutRuntime()
-        assertEquals(listOf(ContextKind.DeskNote, null), first.map { ContextBuilder.kindOf(it) })
-        assertEquals(listOf("帮我订明早的票"), said.all)
-        assertTrue(said.all.none { "靠窗" in it })
-    }
-
-    // 任务带着「从通知里得来的」那一段时,那一段和助手的建议都不是用户的话
-    @Test fun observedContextIsNotAQuote() {
-        val prior = listOf(
-            Turn("给我起个中文名", "我建议叫我「知微」，你觉得怎么样?", "succeeded"),
-            Turn("嗯，好的", "好的", "succeeded"),
-        )
-        val save = ModelReply(listOf(Part.ToolCall("c1", "memory_save",
-            """{"kind":"preference","content":"用户的同事是王老师","quote":"王老师通知明天开会"}""")), StopReason.ToolUse, null)
-        val s = memStore()
-        runBlocking {
-            AgentLoop(FakeModel(save, finishReply), toolDispatcher(FakeScreen(), memory = s, utterances = UserUtterances()), "B", memory = s,
-                observed = "Today so far:\n- 王老师通知明天开会").run("你可以给你自己加一下", prior)
-        }
-        assertTrue(s.items.value.isEmpty())
-    }
-
-    // 带了那一段就在运行记录里记一笔(只有长度,没有内容),任务自己也说得出带没带;没带的不记
-    @Test fun carryingObservedContextIsRecordedWithoutItsText() {
-        fun run(observed: String?): Pair<AgentLoop, List<RunEvent>> {
-            val events = mutableListOf<RunEvent>()
-            val agent = AgentLoop(FakeModel(finishReply), toolDispatcher(FakeScreen()), "B", observed = observed,
-                sink = object : RunSink { override fun event(e: RunEvent) { events += e } })
-            runBlocking { agent.run("帮我点个外卖") }
-            return agent to events
-        }
-        val text = "Today so far:\n- 王老师通知明天开会"
-        val (carried, events) = run(text)
-        assertTrue(carried.carriedObserved)
-        val mark = events.filterIsInstance<RunEvent.State>().single { it.name == ObservedContext.RUN_STATE }
-        assertEquals(text.length.toString(), mark.detail)
-        assertFalse("王老师" in RunEvent.encode(mark))
-        val (plain, none) = run(null)
-        assertFalse(plain.carriedObserved)
-        assertTrue(none.filterIsInstance<RunEvent.State>().none { it.name == ObservedContext.RUN_STATE })
-    }
 }
 
 class MemoryBlockCompressionTest {
@@ -573,25 +458,4 @@ class MemoryBlockCompressionTest {
         assertEquals(block, out.messages.first())
     }
 
-    // 对话里的通知提醒(第三方文字)不是用户的话,引它存不进记忆
-    @Test fun noticeTextIsNotAQuote() {
-        val suggestion = "我建议叫我「知微」，你觉得怎么样?"
-        val notice = Turn("", "1. 微信 张三:$suggestion", "succeeded", runId = NoticeTurn.RUN_PREFIX + "n1")
-        val cases = listOf(
-            // 提醒那一轮就是被「确认」的那个
-            listOf(notice, Turn("嗯，好的，知微", "好的", "succeeded")),
-            // 提醒在更早:助手后来的建议可能就是照着通知说的
-            listOf(notice, Turn("给我起个中文名", suggestion, "succeeded"), Turn("嗯，好的，知微", "好的", "succeeded")),
-        )
-        for (prior in cases) {
-            val s = memStore()
-            val save = ModelReply(listOf(Part.ToolCall("c1", "memory_save",
-                """{"kind":"preference","content":"用户希望助手的中文名是知微","quote":"微信 张三"}""")), StopReason.ToolUse, null)
-            runBlocking {
-                AgentLoop(FakeModel(save, finishReply), toolDispatcher(FakeScreen(), memory = s, utterances = UserUtterances()), "B", memory = s)
-                    .run("你可以给你自己加一下", prior)
-            }
-            assertTrue(prior.size.toString(), s.items.value.isEmpty())
-        }
-    }
 }

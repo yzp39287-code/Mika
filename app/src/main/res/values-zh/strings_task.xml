@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notif_channel_prepare">后台准备</string>
-    <string name="notif_preparing">Mika 正在准备</string>
     <string name="notif_result_title">Mika 任务结果</string>
     <string name="parallel_needs_14">同时操作手机需要安卓 14 或更新的系统</string>
     <string name="parallel_low_ram">这台手机内存较小，一次只操作一个 App</string>
@@ -28,7 +26,6 @@
     </plurals>
     <string name="fail_no_main_model">还没有能用的主模型：请在设置里添加一个支持工具调用的模型。</string>
     <string name="fail_model_untested">主模型在 %1$s 还没测试通过。去设置 › 模型 › %1$s 点「重新测试」查一下它能不能用。</string>
-    <string name="fail_no_web">设备没有可用的网页能力，条件检查无法运行</string>
     <string name="task_waiting_display">排队中：等另一个任务做完再开始</string>
     <string name="task_waiting_seat">等「%1$s」用完手机</string>
     <string name="task_waiting_seat_other">等另一个任务用完手机</string>
@@ -57,7 +54,6 @@
     <string name="task_running">正在执行</string>
     <string name="chip_thinking">正在思考</string>
     <string name="chip_take_over">等你接手</string>
-    <string name="channel_task_accepted">Mika 正在思考…</string>
     <string name="task_step_note">第 %1$d 步：%2$s</string>
     <string name="task_wait_unlock">等待解锁</string>
     <string name="task_wait_unlock_body">解锁手机后会自动继续</string>
@@ -74,9 +70,5 @@
     <string name="screens_needs_you">等你处理</string>
     <string name="trigger_failed_streak">定时任务已连续失败 %1$d 次</string>
     <string name="trigger_failed_streak_hint">可以在定时任务页暂停或修改这个计划。</string>
-    <string name="task_no_phone_helper_shizuku">手机控制尚未就绪。请先启动 Shizuku 并给 Mika 授权（或到「设置 › 手机操作」里检查）。网页和文件任务不受影响。</string>
-    <string name="task_video_submitted">视频任务已提交</string>
-    <string name="task_video_queued">视频任务排队中</string>
-    <string name="task_video_running">正在生成视频…</string>
     <string name="skill_learned_trial">Mika 学会了一项技能，先试用：%1$s</string>
 </resources>

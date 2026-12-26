@@ -7,7 +7,7 @@ import com.wangzan101.mika.cap.phone.shell.validDeviceFileName
 import com.wangzan101.mika.cap.sandbox.AndroidSandbox
 import com.wangzan101.mika.cap.sandbox.AttachmentLimits
 import com.wangzan101.mika.cap.sandbox.GrantedFolderFiles
-import com.wangzan101.mika.core.cap.sandbox.FolderFiles
+import com.wangzan101.mika.cap.sandbox.FolderFiles
 import com.wangzan101.mika.cap.sandbox.SandboxDirs
 import com.wangzan101.mika.cap.sandbox.WorkspaceKey
 import com.wangzan101.mika.settings.DeviceDirectoryStore

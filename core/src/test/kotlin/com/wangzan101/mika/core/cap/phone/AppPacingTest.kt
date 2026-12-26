@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.wangzan101.mika.core.assembly.pagePacing
 import kotlin.random.Random
 
 /**
@@ -200,16 +199,14 @@ class AppPacingTest {
         assertTrue(plan.appPacing().paced)
     }
 
-    /** 「快」:连着发送、提交之间不另等,网页换页不另停;只有选了慢一些档位的 App、网站才隔开。 */
-    @Test fun fastPaceAddsNoGapBetweenSendsOrPages() {
+    /** 「快」:连着发送、提交之间不另等;只有选了慢一些档位的 App 才隔开。 */
+    @Test fun fastPaceAddsNoGapBetweenSends() {
         val fast = AppPacePlan(OperatingPace.FAST)
         assertSame(com.wangzan101.mika.core.action.OutwardPacing.Off, fast.outwardPacing())
-        assertSame(com.wangzan101.mika.core.cap.web.PagePacing.Off, fast.pagePacing())
         val mixed = AppPacePlan(OperatingPace.FAST, mapOf("com.xhs" to OperatingPace.HUMAN)).outwardPacing(Random(1))
         mixed.noteDone("com.other", 0); mixed.noteDone("example.com", 0); mixed.noteDone("com.xhs", 0)
         assertEquals(0, mixed.waitBefore("com.other", 1))
         assertEquals(0, mixed.waitBefore("example.com", 1))
         assertTrue(mixed.waitBefore("com.xhs", 1) >= 8_000)
-        assertTrue(AppPacePlan(OperatingPace.HUMAN).pagePacing().paced)
     }
 }

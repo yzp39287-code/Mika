@@ -236,8 +236,6 @@ class AgentLoopRecordTest {
             val sink = run(m, screen, vision = vision, inline = inline)
             val texts = sink.events.filterIsInstance<RunEvent.Observed>()
             assertEquals("inline=$inline vision=$vision", listOf("当前 App:com.x", "明天晴 25 度"), texts.single().text.lines())
-            // 评测取证据的口径能找到只出现在动作带回的屏幕里的答案
-            assertTrue(com.wangzan101.mika.core.eval.Checks.grounded("明天晴 25 度", com.wangzan101.mika.core.eval.RunFacts.evidence(sink.events, TOOLS, "", "明天晴 25 度"), 1))
         }
     }
 
@@ -252,29 +250,6 @@ class AgentLoopRecordTest {
         val t = run(m, screen).events.filterIsInstance<RunEvent.Observed>().single()
         assertFalse(key in t.text)
         assertTrue(t.text.length <= EvidenceLedger.READ_CHARS)
-    }
-
-    // 新记录里每条进账的观察都记下了:离线重建的账本和运行时的一模一样(读界面、动作带回的界面、命令输出、工具事实)
-    @Test fun recordedObservationsRebuildTheSameLedger() {
-        val sb = com.wangzan101.mika.core.cap.sandbox.FakeSandbox().apply {
-            next = { r -> com.wangzan101.mika.core.cap.sandbox.CommandResult(0, false, false, 10, "共 42 行 ${r.argv}", 0, false) }
-        }
-        val m = FakeModel(
-            reply(call("phone_observe")),
-            reply(call("phone_launch_app", """{"package":"com.x"}""")),
-            reply(call("phone_tap", """{"x":1,"y":1}""")),
-            reply(call("run_command", """{"command":"wc -l data.csv"}""")),
-            com.wangzan101.mika.core.testing.answerReply("共 42 行"),
-        )
-        val sink = ListSink()
-        val tools = toolDispatcher(FakeScreen(), true, inlineScreen = true, sandbox = sb, workspace = { "w" })
-        kotlinx.coroutines.runBlocking { AgentLoop(m, tools, "BASE", sink = sink).run("数一下行数") }
-        val live = kotlinx.coroutines.runBlocking { tools.evidence(fresh = false) }.ledger.all
-        assertTrue(live.size >= 3)
-        assertEquals(live, com.wangzan101.mika.core.eval.RunFacts.ledger(sink.events, TOOLS).all)
-        // 每条都跟在读到它的那次调用的结果后面
-        val ev = sink.events
-        ev.forEachIndexed { i, e -> if (e is RunEvent.Observed) assertTrue(ev[i - 1] is RunEvent.ToolResult || ev[i - 1] is RunEvent.Observed) }
     }
 
     @Test fun barrierEventRecorded() {

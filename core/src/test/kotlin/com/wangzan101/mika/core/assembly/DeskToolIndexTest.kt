@@ -43,15 +43,14 @@ class DeskToolIndexTest {
     /** 入口工具(一调就把整组带出来)带一句短说明,和任务那边收着这组时看到的入口说明是同一份。 */
     @Test fun entryToolsCarryTheirShortDescription() {
         assertTrue(line("phone_launch_app")!!.contains("Open an installed app on the phone's virtual display"))
-        assertTrue(line("run_command")!!.contains("Run a shell command in the Linux sandbox"))
-        assertTrue(line("web_read_page")!!.contains("Read a web page in the built-in browser"))
-        assertTrue(line("audio_generate")!!.contains("Turn a script into a speech file"))
-        assertTrue(line("phone_data_read")!!.contains("Read the phone's SMS"))
+        assertTrue(line("phone_data_read")!!.contains("Read the phone's data"))
+        assertTrue(line("calendar_read")!!.contains("Read the user's calendar events"))
+        assertTrue(line("phone_system_command")!!.contains("Run a command in the phone's own Android shell"))
     }
 
     /** 其余工具只列名字:说明全带上要三四千 token,前台每次请求都带着不值当。 */
     @Test fun otherToolsAreListedByNamesOnly() {
-        for (name in listOf("phone_tap", "phone_observe", "web_tap", "read_file", "memory_save", "image_save", "phone_call_dial")) {
+        for (name in listOf("phone_tap", "phone_observe", "phone_data_write", "memory_save", "copy_device_file", "phone_open_link")) {
             assertEquals("$name should have no description", "- $name", line(name))
         }
     }

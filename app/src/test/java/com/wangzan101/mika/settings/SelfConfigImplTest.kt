@@ -1,6 +1,5 @@
 package com.wangzan101.mika.settings
 
-import com.wangzan101.mika.capsule.CapsuleMode
 import com.wangzan101.mika.core.cap.phone.OperatingPace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -8,13 +7,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** settings_list / settings_set 的白名单:只给能随手改回去的偏好;模型、Key、删数据一律不在其中。 */
+/** settings_list / settings_set 的白名单:只给能随手改回去的偏好;模型、Key、删数据一律不在其中。胶囊随功能删除。 */
 class SelfConfigImplTest {
-    private fun flags() = FeatureFlags(FeatureFlagsCapsuleTest.MemoryPrefs())
+    private fun flags() = FeatureFlags(MemoryPrefs())
 
     @Test fun offersOnlyPreferencesAvailableToday() {
         val keys = SelfConfigImpl(flags()).options().map { it.key }.toSet()
-        assertEquals(setOf("operating_pace", "appearance", "accent_color", "capsule"), keys)
+        assertEquals(setOf("operating_pace", "appearance", "accent_color"), keys)
     }
 
     @Test fun modelsKeysAndAnythingThatDeletesDataAreNotOffered() {
@@ -33,8 +32,6 @@ class SelfConfigImplTest {
         assertEquals(ThemeMode.Dark, f.themeMode())
         assertNull(s.set("accent_color", "Purple"))
         assertEquals(ThemeAccent.Purple, f.themeAccent())
-        assertNull(s.set("capsule", "off"))
-        assertEquals(CapsuleMode.Off, f.capsuleMode())
     }
 
     @Test fun badValuesAndUnknownKeysAreReported() {
@@ -42,9 +39,10 @@ class SelfConfigImplTest {
         assertNotNull(s.set("operating_pace", "turbo"))
         assertNotNull(s.set("appearance", "sepia"))
         assertNotNull(s.set("accent_color", "green"))
-        // 屏幕常亮、App 静音由 Mika 定,不在可改的设置里
+        // 屏幕常亮、App 静音由 Mika 定,不在可改的设置里;胶囊已随功能删除
         assertEquals("there is no such setting", s.set("mute_apps", "off"))
         assertEquals("there is no such setting", s.set("keep_screen_on", "off"))
+        assertEquals("there is no such setting", s.set("capsule", "off"))
         assertEquals("there is no such setting", s.set("api_key", "sk-123"))
         assertEquals("there is no such setting", s.set("container_network", "on"))
     }

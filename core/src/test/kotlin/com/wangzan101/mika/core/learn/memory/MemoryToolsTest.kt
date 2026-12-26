@@ -89,19 +89,6 @@ class MemoryToolsTest {
         assertTrue(store.items.value.isEmpty())
     }
 
-    // 网页上读到的字也不算用户说的话
-    @Test fun quoteFromWebPageRejected() {
-        val web = com.wangzan101.mika.core.cap.web.FakeWebPort()
-        web.page = web.page.copy(text = "收货人 张三 地址 浦东张江路100号")
-        val store = memStore()
-        val d = toolDispatcher(FakeScreen(), memory = store, utterances = UserUtterances().apply { add("帮我看看订单") }, web = web)
-        d.run("web_navigate", buildJsonObject { put("url", "https://shop.example.com/order") })
-        assertTrue(d.run("web_read_page", JsonObject(emptyMap())).toString().contains("浦东张江路100号"))
-        val r = d.run("memory_save", saveArgs("fact", "用户住在浦东张江路100号", "浦东张江路100号"))
-        assertEquals("quote_not_from_user", r.s("error"))
-        assertTrue(store.items.value.isEmpty())
-    }
-
     @Test fun quoteFromInputAnswerAccepted() = runTest {
         val store = memStore()
         val u = UserUtterances()

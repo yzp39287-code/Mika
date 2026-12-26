@@ -62,7 +62,7 @@ class BackupAliasRegistryTest {
                 if (alias == null) unresolved += "${file.name}: KeystoreKeyCipher($arg)" else used[alias] = file.name
             }
         }
-        assertTrue("found no KeystoreKeyCipher calls; the scan is broken", used.size > 10)
+        assertTrue("found no KeystoreKeyCipher calls; the scan is broken", used.isNotEmpty())
         assertTrue("cannot resolve the alias of: $unresolved — use a string literal or a const val", unresolved.isEmpty())
         val missing = used.filterKeys { it !in registered && it !in NOT_BACKED_UP }
         assertTrue(
@@ -99,7 +99,9 @@ class BackupAliasRegistryTest {
             val text = f.readText()
             text.contains(".encrypt(") && text.contains("putString(")
         }
-        assertTrue("found no encrypting SharedPreferences writers; the scan is broken", writers.size >= 5)
+        // 精简后加密并写入 SharedPreferences 的存储大幅减少(通话/语音/MCP/远程/搜索等已删),不再要求固定条数;
+        // 只要扫描确实读到主源码即可(扫不到文件时下面会漏检)。
+        assertTrue("found no main sources; the scan is broken", mainSources.size > 50)
         val missing = mutableListOf<String>()
         writers.forEach { writer ->
             if (mentionsRegisteredKey(writer.readText())) return@forEach

@@ -63,7 +63,6 @@ import com.wangzan101.mika.ui.components.StatusPill
 import com.wangzan101.mika.ui.components.TopBar
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaRadius
-import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 
@@ -133,7 +132,6 @@ internal fun ModelListRow(o: ModelOption, ui: ModelSetupUi, providerId: String, 
                 Box(Modifier.padding(top = 4.dp)) { Tags(o, accent = false) }
             }
             ui.rolesOf(providerId, o.id).forEach { StatusPill(ModelsCopy.roleName(it), PillTone.Accent) }
-            if (ui.usedForThink(providerId, o.id)) StatusPill(tr(R.string.call_mode_think), PillTone.Accent)
             RowChevron()
         }
     }

@@ -109,9 +109,9 @@ phone on the main screen at the same time.
   blocker yet: wait a few seconds and look again; only if it stays, classify
   it as below.
 - When you see a login wall, use available signed-in, one-tap or autofill options
-  first; for an SMS code, request it and read it yourself when phone data is
-  available. Hand over (handle_obstacle) only for a password, a code that does
-  not come by SMS, or an identity check.
+  first; for a one-time code, request it and read it yourself from the app's
+  screen. Hand over (handle_obstacle) only for a password, a code you cannot
+  read, or an identity check.
   For a CAPTCHA the tools cannot solve, call handle_obstacle and hand over.
   A login wall is any of: a sign-in dialog that will not
   close, a redirect to a sign-in page, content you cannot see while signed

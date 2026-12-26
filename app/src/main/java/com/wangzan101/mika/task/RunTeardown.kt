@@ -21,7 +21,6 @@ import com.wangzan101.mika.core.learn.memory.MemoryStore
 import com.wangzan101.mika.core.learn.memory.TaskMemoryRecorder
 import com.wangzan101.mika.core.learn.memory.UserUtterances
 import com.wangzan101.mika.core.model.ChatModel
-import com.wangzan101.mika.core.proactive.NoticeRuns
 import com.wangzan101.mika.core.run.record.RunEvent
 import com.wangzan101.mika.core.learn.replay.RouteRecorder
 import com.wangzan101.mika.core.run.RunProvenance
@@ -61,7 +60,6 @@ internal class RunTeardown(
     private val memoryRuntime: MemoryRuntime,
     private val snapshot: () -> TaskModelSnapshot?,
     private val routeStore: FileRouteStore,
-    private val noticeTainted: () -> Boolean,
     private val provenance: () -> RunProvenance,
 ) {
     /** 真正失败后的断点交代:只按记录拼,不再请模型,也不把短失败原因改写成成功。 */
@@ -157,7 +155,6 @@ internal class RunTeardown(
             origin = provenance().origin,
             knowledge = k.knowledge,
             outcome = outcome ?: RunOutcome.Unknown,
-            noticeTainted = noticeTainted() || k.agent.carriedObserved,
         ))
         if (runId == null || notes.memoryNotes.isEmpty() && notes.usedMemory.isEmpty() && notes.skillNotes.isEmpty()) return
         memoryRuntime.publish(notes)
@@ -177,10 +174,9 @@ internal class RunTeardown(
         if (kit()?.switches?.taskMemoryEnabled == false) return
         val events = withContext(Dispatchers.IO) { runCatching { kit()?.runRecords?.events(runId) }.getOrNull() } ?: return
         val labels = ToolLabels()
-        val recorded = TaskMemoryRecorder.record(goal, events, System.currentTimeMillis(), UUID.randomUUID().toString(), labels::label) {
+        val task = TaskMemoryRecorder.record(goal, events, System.currentTimeMillis(), UUID.randomUUID().toString(), labels::label) {
             ConfirmationNotifier.appLabel(service, it)
         } ?: return
-        val task = NoticeRuns.summary(recorded, events, noticeTurnInContext = noticeTainted())
         withContext(Dispatchers.IO) {
             runCatching { memoryRuntime.taskMemory().add(task) }
                 .onFailure { MikaLog.w(TAG, "task memory not saved", it) }

@@ -1,6 +1,5 @@
 package com.wangzan101.mika.task
 
-import com.wangzan101.mika.cap.phone.shell.AudioMuteLedger
 import org.junit.Rule
 import com.wangzan101.mika.ChineseUi
 import com.wangzan101.mika.DeviceTaskState
@@ -200,7 +199,6 @@ class TaskServiceTest {
     fun openingSameAppPauses() {
         val displayId = startWithSettingsOpen()
         // 静音在旁路协程里跟着打开的 App 做,稍等
-        assertEquals(AudioMuteLedger.MUTED_MODE, pollUntil(5_000) { shell.getAudioMode(SETTINGS)?.takeIf { it == AudioMuteLedger.MUTED_MODE } } ?: shell.getAudioMode(SETTINGS))
 
         // 模拟用户在主屏打开了同一个 App:任务被挪到主屏
         assertTrue(shell.moveTask(settingsTask, Display.DEFAULT_DISPLAY))

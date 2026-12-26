@@ -2,7 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    // 插件 manifest/注册表用 kotlinx.serialization(依赖已经在 libs 里,core 也在用)
+    // 对话/任务数据用 kotlinx.serialization(依赖已经在 libs 里,core 也在用)
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -28,20 +28,11 @@ android {
         buildConfigField("boolean", "ADB_LOGS", "false")
     }
 
-    // 沙箱程序只有 arm64 版本(jniLibs/arm64-v8a);APK 不限 ABI,别的设备照常安装、显示「此设备不支持沙箱」。
-    // 沙箱程序要从 nativeLibraryDir 直接执行,安装时必须解到磁盘
+    // 沙箱程序从 nativeLibraryDir 直接执行时要求安装时解压到磁盘;P7 移除沙箱运行时后连同本项一起删。
+    // 保留的库(ML Kit/SQLCipher)不排除任何 ABI。
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            // 离线识别(sherpa-onnx AAR)只用 arm64-v8a;AAR 里另外几种架构的库不打进 APK,别的设备显示「此设备不支持离线识别」。
-            // 按文件名前缀排除(以后版本多出的 sherpa/onnxruntime 库也排除);不整目录排除,ML Kit 等别的库这些架构照常带
-            excludes += listOf("armeabi-v7a", "x86", "x86_64").flatMap { abi -> listOf("lib/$abi/libsherpa-onnx*.so", "lib/$abi/libonnxruntime*.so") }
-            // Tesseract4Android (Arabic-script screen reading) likewise ships arm64-v8a only
-            excludes += listOf("armeabi-v7a", "x86", "x86_64").flatMap { abi ->
-                listOf("libtesseract.so", "libleptonica.so", "libpngx.so", "libjpeg.so").map { "lib/$abi/$it" }
-            }
-            // ChatGPT Skydive 的 WebRTC 库(每种架构约 12 MB)同样只带 arm64-v8a;别的架构上加载不了就不提供 Skydive
-            excludes += listOf("armeabi-v7a", "x86", "x86_64").map { abi -> "lib/$abi/libjingle_peerconnection_so.so" }
         }
     }
 
@@ -57,16 +48,9 @@ android {
             isUniversalApk = true
         }
     }
-    // 自带的运行环境(assets/runtime/rootfs.tar.xz,tools/sandbox/build-runtime.py 生成)已是 xz,不再压一遍
-    // 组件库的开发页 assets/miniapp-lib/1/test.html 留在源码里(在那个目录起本地服务器就能打开),不进 APK;
-    // 写了这一项就不再套 aapt 的缺省规则,前面几条照抄缺省(隐藏文件、版本库目录、备份文件)
     androidResources {
-        noCompress += "xz"
-        // Tesseract assets.openFd() requires an uncompressed entry; traineddata is already compressed
-        noCompress += "traineddata"
         ignoreAssetsPatterns += listOf(
             "!.svn", "!.git", "!.ds_store", "!*.scc", ".*", "<dir>_*", "!CVS", "!thumbs.db", "!picasa.ini", "!*~",
-            "!test.html",
         )
     }
 
@@ -74,12 +58,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    // 评测任务集(仓库根目录 eval/tasks)打进测试包的 assets,真机评测跑器从那里读题
-    sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("eval/tasks"))
-    // 「用 Tailscale」远程连接的子进程(companions/tailscale,Go 写的):构建时现编成 arm64 的 libmikats.so 放进 APK,
-    // 和沙箱程序一样从 nativeLibraryDir 直接执行。别的架构不带,远程页只给自建网关。
-    sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/tailscale/jniLibs"))
 
     buildTypes {
         // 真机验收时并排安装,保留发行版和用户数据;默认构建标识不变。
@@ -130,19 +108,6 @@ kotlin {
     jvmToolchain(17)
 }
 
-val tailscaleBinary = tasks.register<Exec>("tailscaleBinary") {
-    description = "Cross-compiles companions/tailscale into jniLibs/arm64-v8a/libmikats.so (needs Go)"
-    val output = layout.buildDirectory.file("generated/tailscale/jniLibs/arm64-v8a/libmikats.so")
-    workingDir(rootProject.file("companions/tailscale"))
-    inputs.files(fileTree(rootProject.file("companions/tailscale")) { include("*.go", "go.mod", "go.sum"); exclude("*_test.go") })
-    outputs.file(output)
-    environment("GOOS", "android"); environment("GOARCH", "arm64"); environment("CGO_ENABLED", "0")
-    environment("GOCACHE", rootProject.layout.buildDirectory.dir("go-cache").get().asFile.absolutePath)
-    doFirst { output.get().asFile.parentFile.mkdirs() }
-    commandLine("go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", output.get().asFile.absolutePath, ".")
-}
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(tailscaleBinary) }
-
 dependencies {
     implementation(project(":core"))
     constraints {
@@ -155,7 +120,6 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.window)
-    implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     // 隐私对话(P4):Tink 信封加密、datastore-tink 加密锁状态、SQLCipher 加密数据库;不引入 EncryptedSharedPreferences 旧库、旧 SQLCipher、tink-java
@@ -165,24 +129,13 @@ dependencies {
     implementation(libs.sqlcipher.android)
     implementation(libs.androidx.sqlite)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.xz)
     implementation(libs.commonmark)
     implementation(libs.haze)
     implementation(libs.commonmark.ext.gfm.tables)
     implementation(libs.commonmark.ext.gfm.strikethrough)
-    // 两种识别模型都随 APK 安装；首次使用不依赖 Play 服务下载。
+    // 识别模型随 APK 安装；首次使用不依赖 Play 服务下载(中/英,ColorOS/OriginOS 视觉兜底的本地 OCR)。
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.text.recognition.chinese)
-    // 微信绑定二维码只在本机编码，不调用在线图片服务。
-    implementation(libs.zxing.core)
-    // ChatGPT Skydive:手机屏画面经 WebRTC 推给 Skydive
-    implementation(libs.webrtc)
-    implementation(libs.shizuku.api)
-    implementation(libs.shizuku.provider)
-    // 离线语音识别:sherpa-onnx 2.0.3(静态链接 onnxruntime),不在 Maven 上,放在 app/libs,校验值见 app/libs/README.md
-    implementation(files("libs/sherpa-onnx-2.0.3-static.aar"))
-    // 认屏上的阿拉伯字母维吾尔文(ML Kit 自带模型不认):Tesseract4Android 4.9.0,只在 JitPack 上,放在 app/libs
-    implementation(files("libs/tesseract4android-4.9.0.aar"))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -19,9 +19,12 @@ class ReadmeTranslationsTest {
     private val root = File("..").canonicalFile
     private val source get() = File(root, ReadmeSections.README).readText()
 
+    /** 现在真正留在仓库里的译文;个人精简版删掉了 docs/readme/ 下的旧译文,P7 重写 README 时若恢复会自动纳入检查。 */
+    private val translations get() = TRANSLATIONS.filter { File(root, it).isFile }
+
     @Test fun translationsAreUpToDate() {
         val current = fingerprint(source)
-        val stale = TRANSLATIONS.mapNotNull { name ->
+        val stale = translations.mapNotNull { name ->
             val marker = MARKER.find(File(root, name).readText())?.groupValues?.get(1)
             when (marker) {
                 null -> "$name 开头缺少 <!-- translated-from: README.md @ $current -->"
@@ -35,7 +38,7 @@ class ReadmeTranslationsTest {
     @Test fun translationsKeepStructure() {
         val sections = sections(source)
         val images = localImages(source, ReadmeSections.README)
-        val bad = TRANSLATIONS.flatMap { name ->
+        val bad = translations.flatMap { name ->
             val text = File(root, name).readText()
             listOfNotNull(
                 sections(text).takeIf { it != sections }?.let { "$name 有 $it 个 ## 小节,README.md 有 $sections 个" },
@@ -46,7 +49,7 @@ class ReadmeTranslationsTest {
     }
 
     @Test fun translationsHaveNoGeneratedBlocks() {
-        val bad = (TRANSLATIONS - ReadmeSections.README_ZH).filter { "<!-- generated:" in File(root, it).readText() }
+        val bad = (translations - ReadmeSections.README_ZH).filter { "<!-- generated:" in File(root, it).readText() }
         assertTrue("生成段落只放在 README.md、${ReadmeSections.README_ZH},其他译文里换成指向它们的一句话:$bad", bad.isEmpty())
     }
 

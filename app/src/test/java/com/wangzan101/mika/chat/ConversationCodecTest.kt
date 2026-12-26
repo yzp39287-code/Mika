@@ -1,14 +1,10 @@
 package com.wangzan101.mika.chat
 
 import com.wangzan101.mika.cap.sandbox.SharedFile
-import com.wangzan101.mika.core.agent.GeneratedAudio
-import com.wangzan101.mika.core.agent.GeneratedPhoto
-import com.wangzan101.mika.core.agent.GeneratedVideo
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.learn.memory.MemoryNote
 import com.wangzan101.mika.core.learn.memory.NoteKind
 import com.wangzan101.mika.core.learn.skills.SkillNote
-import com.wangzan101.mika.core.miniapp.MiniAppMark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -19,7 +15,7 @@ import java.io.File
 class ConversationCodecTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    /** 原先手写字段表写出的样子(每个字段都有;null、空列表、false 不写)。 */
+    /** 原先手写字段表写出的样子(每个字段都有;null、空列表、false 不写)。旧记录里已删功能的 audios/photos/videos/miniapps 读时忽略。 */
     private val legacy = """[
         {"userText":"查天气","outcome":"晴","status":"succeeded","note":"n","runId":"r1","result":"success","verified":true,
          "remoteTaskId":"rt","outcomeSystemType":"sys",
@@ -45,10 +41,6 @@ class ConversationCodecTest {
         skillNotes = listOf(SkillNote("学会了", draftId = "d"), SkillNote("停用", suspended = "s")),
         unconfirmed = listOf("x"), result = "success", steers = listOf("快点"), interruptedReplies = listOf("半句"),
         finishedReplies = listOf("整句"), groups = listOf("g"), keptPage = "h", keptPageClosed = "closed",
-        audios = listOf(GeneratedAudio("/workspace/out/audio/a.mp3", 1200, "稿", 5)),
-        photos = listOf(GeneratedPhoto("/workspace/out/images/a.png", 10, 20, "猫", 6)),
-        videos = listOf(GeneratedVideo("/workspace/out/video/a.mp4", 3000, 30, 40, "狗", 7)),
-        miniapps = listOf(MiniAppMark("app", "记账", 2)),
         atMs = 1700000000000, verified = true, remoteTaskId = "rt", outcomeSystemType = "sys",
         deskTasks = listOf("d1"), callId = "c1", edited = true, editHistory = listOf("旧"),
     )

@@ -69,8 +69,5 @@
     <string name="explain_focus_body">On Android 12–13, background work may affect focus on your screen: when Mika opens an app or scrolls on the virtual screen, the field you’re typing in may briefly lose focus and need another tap. From Android 14 the virtual screen has its own focus. This phone runs Android %1$s; tasks still work normally.</string>
     <string name="explain_notif">Allow notifications</string>
     <string name="explain_notif_body">Once allowed, task progress and “Needs you” alerts show in the shade and on the lock screen. Mika works without them, you just won’t see these alerts.</string>
-    <string name="sandbox_command_prefix">"Working on files: "</string>
-    <string name="sandbox_script">Running a script</string>
-    <string name="sandbox_online">online</string>
     <string name="runtime_preparing">Preparing</string>
 </resources>

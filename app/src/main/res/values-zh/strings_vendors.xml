@@ -8,7 +8,6 @@
     <string name="vendor_ability_realtime">实时</string>
     <string name="vendor_ability_search">搜索</string>
     <string name="vendor_filter_all">全部</string>
-    <string name="vendor_filter_voice">语音</string>
     <string name="vendor_can">能用来：%1$s</string>
     <string name="vendor_device">这台手机 · 免费</string>
     <string name="vendor_search_hint">搜服务商名字</string>

@@ -2,7 +2,6 @@ package com.wangzan101.mika.task
 
 import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.cap.phonedata.PHONE_DATA
-import com.wangzan101.mika.core.cap.root.ROOT_CONFIRM_APP
 import com.wangzan101.mika.i18n.tr
 import android.app.Notification
 import android.app.PendingIntent
@@ -40,16 +39,13 @@ object ConfirmationCopy {
         IrrevAction.other -> tr(R.string.confirm_other)
     }
 
-    /** root 命令不在哪个 App 里:卡片标题说是 root 命令,「在哪里」说整部手机,命令整条显示(会改动东西的才问)。 */
-    private fun root(r: ConfirmationRequest) = r.app == ROOT_CONFIRM_APP
-
-    fun title(r: ConfirmationRequest) = tr(R.string.confirm_title, if (root(r)) tr(R.string.confirm_root) else actionLabel(r.action))
+    fun title(r: ConfirmationRequest) = tr(R.string.confirm_title, actionLabel(r.action))
 
     /** 收起的一行:「在 <App 名> · 对象:<对谁> · 内容:<前 60 字> · 金额:<多少>」;空的字段不写。 */
     fun body(r: ConfirmationRequest, appName: String): String = fields(r, appName, CONTENT_MAX).joinToString(" · ")
 
     /** 展开的卡片和通知大字:一行一个字段,内容显示完整(最多 200 字)。 */
-    fun detail(r: ConfirmationRequest, appName: String): String = fields(r, appName, if (root(r)) Int.MAX_VALUE else DETAIL_MAX).joinToString("\n")
+    fun detail(r: ConfirmationRequest, appName: String): String = fields(r, appName, DETAIL_MAX).joinToString("\n")
 
     /** 任务板给前台看的确认说明。工具自己申报时 app 是能力编号,不当作应用名。 */
     fun deskPrompt(r: ConfirmationRequest, appLabel: (String) -> String): String {
@@ -72,7 +68,7 @@ object ConfirmationCopy {
     private fun fields(r: ConfirmationRequest, appName: String?, contentMax: Int): List<String> {
         val content = plain(r.content).let { if (it.length > contentMax) it.takeWhole(contentMax) + "…" else it }
         // 工具自己申报时 app 可能是能力编号(`mika:gallery` 这类,见 [deskPrompt]),不是应用名:appLabel 读不到显示名时原样给回来,这一项不写
-        val app = if (root(r)) tr(R.string.confirm_root_where) else appName?.takeUnless { CAPABILITY_ID.containsMatchIn(it) }?.let(::plain)
+        val app = appName?.takeUnless { CAPABILITY_ID.containsMatchIn(it) }?.let(::plain)
         return listOfNotNull(
             app?.let { tr(R.string.confirm_in_app, it) },
             plain(r.target).takeIf { it.isNotEmpty() }?.let { tr(R.string.confirm_target, it) },
@@ -98,7 +94,7 @@ object ConfirmationNotifier {
     const val EXTRA_REQUEST = "confirmation_request"
 
     /** App 的显示名;读不到(没装、包不可见)时用包名。 */
-    fun appLabel(context: Context, packageName: String): String = if (packageName == ROOT_CONFIRM_APP) tr(R.string.confirm_root_where) else try {
+    fun appLabel(context: Context, packageName: String): String = try {
         val pm = context.packageManager
         pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString().ifBlank { packageName }
     } catch (_: PackageManager.NameNotFoundException) {

@@ -3,7 +3,6 @@ package com.wangzan101.mika.cap.phone.setup
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.core.device.shell.BuiltinShellFailure
-import com.wangzan101.mika.core.device.shell.RootGrant
 import com.wangzan101.mika.core.device.shell.BuiltinShellFix
 import com.wangzan101.mika.core.device.shell.BuiltinShellStatus
 import com.wangzan101.mika.core.device.shell.HelperRestart
@@ -141,7 +140,6 @@ object PhoneSetupCopy {
     fun successNote(restart: HelperRestart): String = when (restart) {
         HelperRestart.UsbCommand -> tr(R.string.phone_success_note_usb)
         HelperRestart.LocalPort -> tr(R.string.phone_success_note_local)
-        HelperRestart.Shizuku -> tr(R.string.phone_success_note_shizuku)
         HelperRestart.Wireless, HelperRestart.None -> tr(R.string.phone_success_note)
     }
     /** 首次上手最后一步成功后的底部按钮;从设置进来的是 [SUCCESS_DONE]。 */
@@ -203,38 +201,6 @@ object PhoneSetupCopy {
             tr(R.string.fail_usb_stopped),
             tr(R.string.fail_usb_stopped_body),
         )
-        BuiltinShellFailure.RootDenied -> FailureCopy(
-            tr(R.string.fail_root_denied),
-            tr(R.string.fail_root_denied_body),
-        )
-        BuiltinShellFailure.RootNoAnswer -> FailureCopy(
-            tr(R.string.fail_root_no_answer),
-            tr(R.string.fail_root_no_answer_body),
-        )
-        BuiltinShellFailure.RootUnavailable -> FailureCopy(
-            tr(R.string.fail_root_gone),
-            tr(R.string.fail_root_gone_body),
-        )
-        BuiltinShellFailure.RootNoShellUid -> FailureCopy(
-            tr(R.string.fail_root_no_shell),
-            tr(R.string.fail_root_no_shell_body),
-        )
-        BuiltinShellFailure.ShizukuNotInstalled -> FailureCopy(
-            tr(R.string.fail_shizuku_not_installed),
-            tr(R.string.fail_shizuku_not_installed_body),
-        )
-        BuiltinShellFailure.ShizukuNotRunning -> FailureCopy(
-            tr(R.string.fail_shizuku_not_running),
-            tr(R.string.fail_shizuku_not_running_body),
-        )
-        BuiltinShellFailure.ShizukuPermissionNeeded -> FailureCopy(
-            tr(R.string.fail_shizuku_permission),
-            tr(R.string.fail_shizuku_permission_body),
-        )
-        BuiltinShellFailure.ShizukuBindFailed -> FailureCopy(
-            tr(R.string.fail_shizuku_bind_failed),
-            tr(R.string.fail_shizuku_bind_failed_body),
-        )
         BuiltinShellFailure.Unknown -> FailureCopy(
             tr(R.string.fail_unknown),
             tr(R.string.fail_unknown_body),
@@ -255,104 +221,32 @@ object PhoneSetupCopy {
 
     /** 已配对、只是没连上或助手掉了:点一下用已配对的钥匙再连一次就行,不必回引导页。 */
     fun canReconnect(s: BuiltinShellStatus): Boolean =
-        s is BuiltinShellStatus.Failed &&
-            s.fix == BuiltinShellFix.Retry &&
-            s.reason != BuiltinShellFailure.ShizukuNotInstalled &&
-            s.reason != BuiltinShellFailure.ShizukuPermissionNeeded
+        s is BuiltinShellStatus.Failed && s.fix == BuiltinShellFix.Retry
 
     val ROW_TITLE: String get() = tr(R.string.settings_phone_ops)
     val ROW_SUBTITLE: String get() = tr(R.string.phone_row_sub)
 
     /**
-     * 「高级」里状态那一行的说明。[usbDebugging] 关着时,在运行也提醒一句:断了 Wi-Fi 就会停(经 root 或 Shizuku 起的不靠 Wi-Fi,不提醒)。
-     * [rootStart]:看门狗经 su 起助手(用户打开了「用 root 启动」且能用),正在连接时说正在用 root 启动。
-     * [shizukuStart]:此刻优先经 Shizuku 起助手。
+     * 「高级」里状态那一行的说明。[usbDebugging] 关着时,在运行也提醒一句:断了 Wi-Fi 就会停。
      */
     fun statusLine(
         s: BuiltinShellStatus,
         usbDebugging: Boolean = true,
-        rootStart: Boolean = false,
-        shizukuStart: Boolean = false,
     ): String = when (s) {
-        BuiltinShellStatus.Running -> when {
-            shizukuStart -> SHIZUKU_RUNNING_LINE
-            usbDebugging || rootStart -> tr(R.string.phone_line_running)
-            else -> tr(R.string.phone_line_running_no_usb)
-        }
+        BuiltinShellStatus.Running -> if (usbDebugging) tr(R.string.phone_line_running) else tr(R.string.phone_line_running_no_usb)
         BuiltinShellStatus.NotPaired -> tr(R.string.phone_line_not_paired)
         BuiltinShellStatus.WirelessDebuggingOff -> tr(R.string.phone_line_wireless_off)
-        BuiltinShellStatus.Connecting -> when {
-            shizukuStart -> SHIZUKU_STARTING_LINE
-            rootStart -> ROOT_STARTING_LINE
-            else -> tr(R.string.phone_connecting)
-        }
+        BuiltinShellStatus.Connecting -> tr(R.string.phone_connecting)
         is BuiltinShellStatus.Failed -> when (s.reason) {
             BuiltinShellFailure.NoWifi -> NO_WIFI_LINE
             BuiltinShellFailure.WifiNotAllowed -> tr(R.string.phone_line_joined, failure(s.reason).title, WIFI_NOT_ALLOWED_LINE)
             // 停了要用户动手:直接说怎么再起
-            BuiltinShellFailure.UsbHelperStopped, in ROOT_FAILURES, in SHIZUKU_FAILURES -> failure(s.reason).body
+            BuiltinShellFailure.UsbHelperStopped -> failure(s.reason).body
             else -> failure(s.reason).title
         }
     }
 
     val NO_WIFI_LINE: String get() = tr(R.string.phone_no_wifi_line)
-    val ROOT_STARTING_LINE: String get() = tr(R.string.phone_root_line_starting)
-    val SHIZUKU_STARTING_LINE: String get() = tr(R.string.phone_shizuku_line_starting)
-    val SHIZUKU_RUNNING_LINE: String get() = tr(R.string.phone_shizuku_line_running)
-
-    /** 「用 root 启动」用不了的几种原因:状态行、横幅都直接说为什么、怎么办。 */
-    val ROOT_FAILURES = setOf(
-        BuiltinShellFailure.RootDenied, BuiltinShellFailure.RootNoAnswer, BuiltinShellFailure.RootUnavailable, BuiltinShellFailure.RootNoShellUid,
-    )
-
-    val SHIZUKU_FAILURES = setOf(
-        BuiltinShellFailure.ShizukuNotInstalled,
-        BuiltinShellFailure.ShizukuNotRunning,
-        BuiltinShellFailure.ShizukuPermissionNeeded,
-        BuiltinShellFailure.ShizukuBindFailed,
-    )
-
-    // ---------- root ----------
-
-    val ROOT_GROUP: String get() = tr(R.string.phone_root_group)
-    val ROOT_STATUS_TITLE: String get() = tr(R.string.phone_root_status)
-    val ROOT_AVAILABLE: String get() = tr(R.string.phone_root_available)
-    val ROOT_AUTO: String get() = tr(R.string.phone_root_auto)
-    val ROOT_START: String get() = tr(R.string.phone_root_start)
-    val ROOT_COMMANDS_GROUP: String get() = tr(R.string.phone_root_commands_group)
-    val ROOT_COMMANDS: String get() = tr(R.string.phone_root_commands)
-    val ROOT_COMMANDS_TITLE: String get() = tr(R.string.phone_root_commands_title)
-    val ROOT_COMMANDS_WARNING: String get() = tr(R.string.phone_root_commands_warning)
-    val ROOT_COMMANDS_CONFIRM: String get() = tr(R.string.phone_root_commands_confirm)
-    val ROOT_NOTE: String get() = tr(R.string.phone_root_note)
-    val ROOT_COMMANDS_NOTE: String get() = tr(R.string.phone_root_commands_note)
-    val ROOT_PENDING: String get() = tr(R.string.phone_root_pending)
-
-    /** 高级与其他里的 Root 入口:助手自动启动是一项能力,命令开关状态单独说明。 */
-    fun rootEntryLine(commands: Boolean): String =
-        tr(if (commands) R.string.phone_root_entry_on else R.string.phone_root_entry_off)
-
-    /** Root 状态卡只说能力和助手授权;失败后的重试动作放在下面可点的助手行,不在这里写「点这里」。 */
-    fun rootStatusLine(grant: RootGrant): String =
-        tr(if (grant == RootGrant.Granted) R.string.phone_root_authorized else R.string.phone_root_unauthorized)
-
-    /** 自动启动那一行:未授权时说明点这里授权,授权后说明自动恢复,失败时说明如何重试。 */
-    fun rootStartLine(grant: RootGrant): String = when (grant) {
-        RootGrant.Pending -> ROOT_PENDING
-        RootGrant.Denied -> tr(R.string.phone_root_denied_sub)
-        RootGrant.NoAnswer -> tr(R.string.phone_root_no_answer_sub)
-        RootGrant.NoShellUid -> tr(R.string.phone_root_no_shell_sub)
-        RootGrant.Unknown -> tr(R.string.phone_root_authorize)
-        RootGrant.Granted -> tr(R.string.phone_root_start_sub)
-    }
-
-    /** 「允许 Mika 执行 root 命令」那一行下面的说明。 */
-    fun rootCommandsLine(on: Boolean, grant: RootGrant): String = when {
-        grant == RootGrant.Pending -> ROOT_PENDING
-        !on && (grant == RootGrant.Denied || grant == RootGrant.NoAnswer) -> tr(R.string.phone_root_commands_denied)
-        on -> tr(R.string.phone_root_commands_on)
-        else -> tr(R.string.phone_root_commands_sub)
-    }
     val WIFI_NOT_ALLOWED_LINE: String get() = tr(R.string.phone_wifi_not_allowed_line)
 
     val REPAIR: String get() = tr(R.string.phone_repair)

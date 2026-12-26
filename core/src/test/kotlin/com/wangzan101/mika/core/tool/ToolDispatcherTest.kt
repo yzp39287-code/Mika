@@ -17,7 +17,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.wangzan101.mika.core.cap.web.FakeWebPort
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -113,17 +112,6 @@ class ToolDispatcherTest {
         val r = toolDispatcher(s).execute(call("phone_tap", """{"x":1,"y":1,"clicks":2,"holdMs":800}"""))
         assertEquals("invalid_arguments", r.content.s("error"))
         assertTrue(s.calls.isEmpty())
-    }
-
-    // 几块屏同名的动作参数一致:网页屏也提供 holdMs
-    @Test fun holdMsIsMirrored() = runTest {
-        val web = FakeWebPort()
-        val specs = toolDispatcher(FakeScreen(), web = web).definitions().associateBy { it.name }
-        fun props(name: String) = Json.parseToJsonElement(specs.getValue(name).parametersJsonSchema).jsonObject["properties"]!!.jsonObject
-        assertEquals(props("phone_tap").keys, props("web_tap").keys)
-        assertTrue(props("web_tap").containsKey("holdMs"))
-        toolDispatcher(FakeScreen(), web = web).execute(call("web_tap", """{"x":500,"y":500,"holdMs":700}"""))
-        assertEquals(listOf("longPressXY 540 1201 700"), web.calls.filter { it.startsWith("longPress") })
     }
 
     @Test fun badArgsReturnStructuredError() = runTest {

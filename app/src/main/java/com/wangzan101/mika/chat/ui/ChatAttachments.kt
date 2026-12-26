@@ -66,7 +66,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.wangzan101.mika.core.agent.GeneratedPhoto
 import com.wangzan101.mika.ui.components.cardSurface
 import com.wangzan101.mika.ui.components.PermissionDenial
 import com.wangzan101.mika.ui.components.appDetailsIntent
@@ -77,13 +76,6 @@ import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.ui.theme.MikaRadius
 import com.wangzan101.mika.ui.theme.MikaShapes
 import kotlinx.coroutines.launch
-import com.wangzan101.mika.core.miniapp.AppOrigin
-import com.wangzan101.mika.core.miniapp.MiniAppPackage
-import com.wangzan101.mika.miniapp.MiniAppImportActivity
-import com.wangzan101.mika.miniapp.MiniAppTransfer
-import com.wangzan101.mika.ui.components.ButtonKind
-import com.wangzan101.mika.ui.components.ButtonSize
-import com.wangzan101.mika.ui.components.MikaButton
 import com.wangzan101.mika.settings.ui.models.refresh
 
 /** 对话页附件的说法。 */
@@ -357,36 +349,8 @@ internal fun SentAttachments(parsed: AttachmentMessage.Parsed, conversationId: S
         if (parsed.photos.isNotEmpty()) SentPhotos(parsed.photos, conversationId, maxWidth, onOpen)
         for (f in parsed.files) {
             SentFileCard(f, maxWidth) { onOpen(f) }
-            if (conversationId != null && f.name.endsWith(".mikaapp", ignoreCase = true)) ImportMiniApp(conversationId, f)
         }
     }
-}
-
-/** 发出的 `.mikaapp` 附件下面的「导入为小应用」：读出附件（在后台）交给导入页，先给人看再装。 */
-@Composable
-private fun ImportMiniApp(conversationId: String, f: AttachmentMessage.Item) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    MikaButton(
-        stringResource(R.string.miniapp_import_card),
-        {
-            busy = true
-            scope.launch {
-                val bytes = AttachFiles.readSent(context, conversationId, f.path, MiniAppPackage.MAX_BYTES)
-                busy = false
-                if (bytes == null) {
-                    Toast.makeText(context, R.string.miniapp_import_card_failed, Toast.LENGTH_SHORT).show()
-                    return@launch
-                }
-                MiniAppImportActivity.openHanded(context, MiniAppTransfer.handoff(bytes, AppOrigin.Imported))
-            }
-        },
-        Modifier.testTag("sent-file-import-miniapp"),
-        kind = ButtonKind.Secondary,
-        size = ButtonSize.Small,
-        enabled = !busy,
-    )
 }
 
 /** 回答里模型产出的 `/workspace/...` 引用:照片排格子、文件画卡片,和回答一起左对齐。 */
@@ -431,43 +395,6 @@ private fun SentPhotos(photos: List<AttachmentMessage.Item>, conversationId: Str
                             .clickable(role = Role.Image, onClickLabel = stringResource(R.string.attach_view_large)) { onOpen(p) },
                     ) {
                         thumb?.let { Image(it, p.name, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Mika 生成的照片:和用户附件一样的格子(1 张一大张,2 张并排,3 张起三列),点开在 App 的查看页看。
- * 路径来自工具结果,不解析回答文字;conversationId 为 null(旧记录没有对话)时不解码。
- */
-@Composable
-internal fun GeneratedPhotos(photos: List<GeneratedPhoto>, conversationId: String?, maxWidth: Dp) {
-    if (conversationId == null || photos.isEmpty()) return
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val c = MikaTheme.colors
-    val cols = PhotoGrid.columns(photos.size)
-    val gap = 4.dp
-    val cell = minOf(if (cols == 1) SingleWidth else if (cols == 2) 118.dp else 96.dp, maxWidth)
-    val px = with(LocalDensity.current) { cell.roundToPx() }.coerceAtLeast(64)
-    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
-        photos.chunked(cols).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                row.forEach { p ->
-                    val thumb = rememberAttachImage(AttachImage.Sent(conversationId, p.path), px)
-                    Box(
-                        Modifier.testTag("generated-photo").size(cell).clip(GridPhotoShape).background(c.fill)
-                            .clickable(role = Role.Image, onClickLabel = stringResource(R.string.attach_view_large)) {
-                                scope.launch {
-                                    if (!AttachFiles.openSent(context, conversationId, p.path)) {
-                                        Toast.makeText(context, AttachCopy.GONE, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                    ) {
-                        thumb?.let { Image(it, p.path.substringAfterLast('/'), Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
                     }
                 }
             }

@@ -27,8 +27,6 @@ internal class ChatSession(private val vm: ChatViewModel) {
     private val projectStore = vm.projectStore
     private val workspaceResolver = vm.workspaceResolver
 
-    /** 已经自动朗读过的那条回答;同一条不重复读。 */
-    var autoReadKey: String? = null
     val _ui = MutableStateFlow(ChatUi())
 
     /** 从搜索或文件库过来的一次性跳转;聊天页滚到目标后清掉。 */

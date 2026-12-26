@@ -26,7 +26,6 @@ import android.view.Display
 import android.view.KeyCharacterMap
 import android.view.Surface
 import com.wangzan101.mika.core.device.shell.DevtoolsSocket
-import com.wangzan101.mika.core.device.shell.HelperHandoff
 import com.wangzan101.mika.core.device.shell.KeyInjection
 import com.wangzan101.mika.core.screen.uistate.AppCopies
 import com.wangzan101.mika.device.MainScreen
@@ -47,18 +46,15 @@ import com.wangzan101.mika.shell.IMikaShell
 class ShellService(
     /** 只接受这个 uid(Mika)的调用。 */
     internal val allowedUid: Int,
-    /** 静音记录放的目录;shell 身份能写的位置。 */
-    stateDir: File = File("/data/local/tmp"),
+    /** 保留参数:助手状态目录(静音记录已随音频能力移除)。 */
+    @Suppress("UNUSED_PARAMETER") stateDir: File = File("/data/local/tmp"),
 ) : IMikaShell.Stub() {
     internal val context: Context = ShellContext.create()
     internal val displays = HashMap<Int, VirtualDisplay>()
     internal var orientationWatch: DisplayOrientationWatch? = null
     internal val requestedOrientations = ConcurrentHashMap<Int, Int>()
-    /** 被静音的包 → 静音前的 PLAY_AUDIO 模式("default" 表示原先未设置),落在 [stateDir] 里,进程被杀后下次启动接着恢复。 */
-    internal val muted = AudioMuteLedger(File(stateDir, "mika_audio_mute_$allowedUid"))
     /** PLAY_AUDIO 拦不住、改给播放器套静音曲线的键([AppAudioKey])→ 套过的播放器编号;恢复 PLAY_AUDIO 时一并撤掉。 */
     internal val silencedPlayers = HashMap<String, MutableSet<Int>>()
-    internal val callAudio = ShellCallAudio(context)
     // Bundle 将嵌套的 PFD 复制到 reply，但不会关掉服务端原件。写完 reply 后关闭，
     // 否则客户端关掉管道时，音频线程永远收不到 EOF。
     internal val returnedCallPipes = ThreadLocal<List<ParcelFileDescriptor>>()
@@ -470,42 +466,21 @@ class ShellService(
         false
     }
 
-    /**
-     * `appops set <pkg> PLAY_AUDIO deny`;首次静音时记下原模式(同时落文件),取消静音时恢复。
-     * 用 deny 而不是 ignore:`ignore` 只是把声音压掉,App 仍处于「在播」、仍持有音频焦点,会抢走前台正在播的 App 的声音(#483/#228);
-     * `deny` 让它的音频起不来,也就不占焦点。原来没设置过的恢复成 allow,不写 default(见 [AudioMuteLedger.restoreMode])。
-     * 命令失败返回 false,且不记录原模式(读不到原值就不改)。作用在 Mika 所在的用户上(本来那份)。
-     */
-    override fun setAudioMuted(packageName: String, muted: Boolean): Boolean = audioMuted(packageName, null, muted)
+    // 音频能力(App 静音、PLAY_AUDIO 记录恢复)已随精简移除;AIDL 方法保留形状,如实报不支持。
+    override fun setAudioMuted(packageName: String, muted: Boolean): Boolean = false
 
-    /** 同 [setAudioMuted],作用在 [userId] 那份用户里的那份(分身、工作资料);记录按 [AppAudioKey] 分开记。 */
-    override fun setAudioMutedInUser(packageName: String, userId: Int, muted: Boolean): Boolean {
-        if (userId == myUser) return audioMuted(packageName, null, muted)
-        return audioMuted(packageName, otherUser(userId) ?: return false, muted)
-    }
+    override fun setAudioMutedInUser(packageName: String, userId: Int, muted: Boolean): Boolean = false
 
-    /** 启动时把上次没来得及恢复的包还原(只动记录里的)。 */
-    fun recoverMuted() {
-        synchronized(muted) { muted.restoreAll(::writeRecorded) }
-    }
+    override fun getAudioMode(packageName: String): String? = null
 
-    override fun getAudioMode(packageName: String): String? = audioMode(packageName, null)
+    override fun getAudioModeInUser(packageName: String, userId: Int): String? = null
 
-    override fun getAudioModeInUser(packageName: String, userId: Int): String? {
-        if (userId == myUser) return audioMode(packageName, null)
-        return audioMode(packageName, otherUser(userId) ?: return null)
-    }
+    override fun setAudioMode(packageName: String, mode: String): Boolean = false
 
-    /** "default"(没设置过)按 allow 写,理由同 [AudioMuteLedger.restoreMode]。 */
-    override fun setAudioMode(packageName: String, mode: String): Boolean = audioMode(packageName, null, mode)
-
-    override fun setAudioModeInUser(packageName: String, userId: Int, mode: String): Boolean {
-        if (userId == myUser) return audioMode(packageName, null, mode)
-        return audioMode(packageName, otherUser(userId) ?: return false, mode)
-    }
+    override fun setAudioModeInUser(packageName: String, userId: Int, mode: String): Boolean = false
 
     /**
-     * [keys](静音的键,见 [AppAudioKey])里的 App 和 Mika 的屏 [displayId] 上的 App 里,此刻真在出声的(在播且没被任何原因静掉,
+     * [keys](键,见 [AppAudioKey])里的 App 和 Mika 的屏 [displayId] 上的 App 里,此刻真在出声的(在播且没被任何原因静掉,
      * 规则见 [AudiblePlayback])。系统不报播放器的静音原因(安卓 14 以前)或读不到时为 null。
      */
     override fun audibleApps(displayId: Int, keys: Array<String>?): Array<String>? = try {
@@ -555,15 +530,12 @@ class ShellService(
 
     override fun restoreClipText(original: String, ours: String): Boolean = restoreClipTextTo(original, ours)
 
-    private val systemAudio by lazy { ShellSystemAudio(context) }
-
+    // 录制系统音频已随音频能力移除;AIDL 方法保留形状,如实报不支持。
     override fun recordSystemAudio(seconds: Int, info: Bundle): android.os.ParcelFileDescriptor? = try {
-        val (fd, meta) = systemAudio.open(seconds)
-        info.putAll(meta)
-        fd
+        info.putString("error", "unsupported")
+        null
     } catch (t: Throwable) {
         MikaLog.w(TAG, "recordSystemAudio failed", t)
-        info.putString("error", t.message ?: t.javaClass.simpleName)
         null
     }
 
@@ -584,7 +556,7 @@ class ShellService(
         }
     }
 
-    override fun setDeviceFilePolicy(protocol: Int, session: String?, revision: Long, enabled: Boolean): Bundle = asCallAudioShell {
+    override fun setDeviceFilePolicy(protocol: Int, session: String?, revision: Long, enabled: Boolean): Bundle = run {
         synchronized(filePolicyLock) {
             fun reply(status: String) = Bundle().apply {
                 putString("status", status); putInt("protocol", DEVICE_FILE_POLICY_PROTOCOL)
@@ -609,45 +581,21 @@ class ShellService(
 
     override fun openFile(name: String?): Bundle = deviceFileCall { ShellFiles.open(name, it) }
 
-    override fun probeCallAudio(mode: Int): Bundle = asCallAudioShell { callAudio.probe(mode) }
+    // 通话音频能力已随通话功能移除;AIDL 方法保留形状,如实报不支持。
+    override fun probeCallAudio(mode: Int): Bundle = Bundle().apply { putBoolean("ready", false); putString("error", "unsupported") }
 
-    override fun openCallAudio(mode: Int, owner: IBinder): Bundle = asCallAudioShell {
-        callAudio.open(mode, owner).also { result ->
-            if (result.getBoolean("ready")) {
-                val down = result.getParcelable<ParcelFileDescriptor>("downlink")
-                val up = result.getParcelable<ParcelFileDescriptor>("uplink")
-                returnedCallPipes.set(listOfNotNull(down, up))
-            }
-        }
-    }
+    override fun openCallAudio(mode: Int, owner: IBinder): Bundle = Bundle().apply { putBoolean("ready", false); putString("error", "unsupported") }
 
-    override fun stopCallAudio(owner: IBinder) = asCallAudioShell { callAudio.stop(owner) }
+    override fun stopCallAudio(owner: IBinder) = Unit
 
-    override fun flushCallAudio(owner: IBinder): Boolean = asCallAudioShell { callAudio.flush(owner) }
+    override fun flushCallAudio(owner: IBinder): Boolean = false
 
-    override fun callAudioStats(owner: IBinder): Bundle = asCallAudioShell { callAudio.stats(owner) }
+    override fun callAudioStats(owner: IBinder): Bundle = Bundle()
 
     override fun identity(): IntArray = intArrayOf(Process.myUid(), Process.myPid())
 
-    /**
-     * 本服务是 root 时(Shizuku 的 root 模式下 UserService 跟着 Shizuku 是 uid 0)起一个内置助手:它也是 root,
-     * 入口里照 adbd 是 root 时的做法降成 shell 再起(见 HelperProcess.relaunchAsShell),交接和无线调试起的一样。
-     * 本进程不能自己降:Binder 认的是打开 /dev/binder 时的身份,而且降了这个服务就没法再用。
-     */
-    override fun startShellHelper(apkPath: String, packageName: String, appUid: Int, certPin: String, nonce: String): Boolean {
-        if (!HelperHandoff.mustDropRoot(Process.myUid())) return false
-        return try {
-            val p = ProcessBuilder(HelperHandoff.helperArgs(packageName, appUid, certPin))
-                .apply { environment()["CLASSPATH"] = apkPath }
-                .redirectOutput(File("/dev/null")).redirectError(File("/dev/null"))
-                .start()
-            p.outputStream.use { it.write(HelperHandoff.stdinLine(nonce)) }
-            true
-        } catch (t: Throwable) {
-            MikaLog.w(TAG, "could not start a shell helper", t)
-            false
-        }
-    }
+    /** root/Shizuku 模式已随精简移除;内置助手只经无线调试启动。AIDL 方法保留形状,如实报不支持。 */
+    override fun startShellHelper(apkPath: String, packageName: String, appUid: Int, certPin: String, nonce: String): Boolean = false
 
     override fun runSystemCommand(displayId: Int, command: String): Bundle {
         if (!ownDisplay(displayId)) return commandResult(-1, "No task display is active.")
@@ -698,11 +646,7 @@ class ShellService(
 
     override fun releaseAll() {
         synchronized(filePolicyLock) { filePolicy = null }
-        asCallAudioShell { callAudio.stopAll() }
         restoreClip()
-        synchronized(muted) { muted.packages() }.forEach { key ->
-            AppAudioKey.parse(key)?.let { (pkg, user) -> audioMuted(pkg, user, false) } ?: synchronized(muted) { muted.remove(key) }
-        }
         awake.stopAll()
         screenOffFocus?.clear()
         val (all, watch) = synchronized(displays) {
@@ -854,8 +798,5 @@ class ShellService(
          */
         internal fun sameCopy(taskPackages: Collection<String>, taskUser: Int?, packageName: String, userId: Int?): Boolean =
             packageName in taskPackages && (userId == null || taskUser == null || taskUser == userId)
-
-        /** 解析 `appops get <pkg> PLAY_AUDIO`:"PLAY_AUDIO: ignore; time=..." → "ignore";未设置 → "default"。 */
-        internal fun parsePlayAudioMode(output: String): String = AudioMuteLedger.parseSetMode(output) ?: "default"
     }
 }

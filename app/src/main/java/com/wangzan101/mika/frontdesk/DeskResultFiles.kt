@@ -5,7 +5,7 @@ import android.net.Uri
 import com.wangzan101.mika.cap.sandbox.SandboxDirs
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.chat.WorkspaceResolver
-import com.wangzan101.mika.core.cap.sandbox.ShareRules
+import com.wangzan101.mika.cap.sandbox.ShareRules
 import com.wangzan101.mika.core.frontdesk.DeskDocument
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

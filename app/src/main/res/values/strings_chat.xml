@@ -289,9 +289,6 @@
     <string name="task_field_insert">Insert</string>
     <string name="task_fields_too_many">Use at most %1$d different fields.</string>
     <string name="task_fill_apply">Fill input</string>
-    <string name="chat_audio">Audio</string>
-    <string name="chat_audio_play">Play</string>
-    <string name="chat_audio_stop">Stop</string>
     <string name="plus_clipboard">Clipboard</string>
     <string name="plus_sub_teach">Show it once and Mika learns</string>
     <string name="plus_skills_empty">No personal skills yet. Skills Mika learns from finished tasks appear here.</string>
@@ -311,8 +308,6 @@
     <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
     <string name="chat_example_share_title">Share Mika with a friend</string>
     <string name="chat_example_share">Share the Mika project link https://github.com/wangzan101/mika with a friend, and tell them it can operate the phone for them.</string>
-    <string name="chat_video">Video</string>
-    <string name="chat_video_play">Play</string>
     <string name="chat_editing_message">Editing message</string>
     <string name="chat_edit_cancel">Cancel editing</string>
     <string name="chat_edit_save_title">Save edited message</string>

@@ -66,7 +66,7 @@ class SelfCheckReportTest {
     @Test
     fun detailsAreFlattenedAndCut() {
         val long = "line one\nline two " + "x".repeat(400)
-        val line = SelfCheckReport.line(CheckResult(SelfCheck.BROWSER, CheckStatus.Fail, long, Advice.WebFailed))
+        val line = SelfCheckReport.line(CheckResult(SelfCheck.SCREEN_READING, CheckStatus.Fail, long, Advice.ReadFailed))
         assertFalse(line.contains('\n'))
         assertTrue(line.startsWith("10 browser: FAIL — line one line two x"))
         assertTrue(line.length < 260)

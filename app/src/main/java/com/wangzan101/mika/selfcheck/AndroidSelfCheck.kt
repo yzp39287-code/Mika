@@ -17,11 +17,8 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Display
 import androidx.core.content.ContextCompat
-import androidx.webkit.WebViewAssetLoader
-import androidx.webkit.WebViewCompat
 import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.R
-import com.wangzan101.mika.i18n.AppLanguage
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.cap.phone.PhoneServices
 import com.wangzan101.mika.cap.phone.a11y.AndroidScreen
@@ -33,20 +30,12 @@ import com.wangzan101.mika.cap.phone.display.LazyAgentDisplay
 import com.wangzan101.mika.cap.phone.setup.DeveloperSettings
 import com.wangzan101.mika.cap.phone.shell.ShellBinding
 import com.wangzan101.mika.cap.phone.shell.ShellService
-import com.wangzan101.mika.cap.sandbox.AndroidSandbox
-import com.wangzan101.mika.cap.sandbox.SandboxState
-import com.wangzan101.mika.cap.web.WebHost
-import com.wangzan101.mika.cap.web.WebScreen
-import com.wangzan101.mika.cap.web.WebTabPool
-import com.wangzan101.mika.core.cap.sandbox.CommandResult
 import com.wangzan101.mika.device.MainScreen
-import com.wangzan101.mika.core.cap.sandbox.SandboxStatus
 import com.wangzan101.mika.core.selfcheck.Advice
 import com.wangzan101.mika.core.selfcheck.CheckOutcome
 import com.wangzan101.mika.core.selfcheck.CheckStatus
 import com.wangzan101.mika.core.selfcheck.DeviceFacts
 import com.wangzan101.mika.core.selfcheck.SelfCheck
-import com.wangzan101.mika.core.selfcheck.SelfCheckDiagnostics
 import com.wangzan101.mika.core.selfcheck.SelfCheckPort
 import com.wangzan101.mika.core.device.shell.BuiltinShellStatus
 import com.wangzan101.mika.core.device.shell.KeyInjection
@@ -74,9 +63,8 @@ internal fun screenOffReady(screenOn: Boolean, secure: Boolean, deviceLocked: Bo
 
 /**
  * 兼容性自检的安卓实现。手机这几项走任务用的同一套:进程里共用的那条助手连接([PhoneServices.sharedShell])、
- * [AgentDisplay] 建屏、[AndroidScreen] 打开页面、读屏、点按、打字、滚动、返回;网页走内置浏览器的 [WebScreen];
- * 沙箱走 [AndroidSandbox]。只碰 Mika 自己的自检页和系统设置(只打开、不点),不改设置、不联网。
- * 报告里的事实只写状态和数字,不写别的 App 的包名、账号和用户的内容。
+ * [AgentDisplay] 建屏、[AndroidScreen] 打开页面、读屏、点按、打字、滚动、返回。只碰 Mika 自己的自检页和系统设置(只打开、不点),
+ * 不改设置、不联网。报告里的事实只写状态和数字,不写别的 App 的包名、账号和用户的内容。
  * [status] 是界面那边此刻的系统状态(无障碍、通知、内置助手)。
  */
 class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus) : SelfCheckPort {
@@ -87,21 +75,12 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
     @Volatile private var shell: IMikaShell? = null
     @Volatile private var display: AgentDisplay? = null
     @Volatile private var screen: AndroidScreen? = null
-    @Volatile private var web: Web? = null
 
     /** 开跑时主屏最上面的任务;之后每到一个节点再看一次,变了的节点记下来。 */
     private var mainBefore: Int? = null
     private val mainChanged = mutableListOf<String>()
     /** 虚拟屏没有自己的焦点:主屏被动到时按已知限制报部分支持。 */
     @Volatile private var focusShared = false
-
-    private class Web(val host: WebHost, val pool: WebTabPool, val screen: WebScreen) {
-        fun close() {
-            runCatching { pool.closeAll(TASK) }
-            runCatching { pool.close() }
-            runCatching { host.close() }
-        }
-    }
 
     override suspend fun facts(): DeviceFacts = withContext(Dispatchers.IO) {
         val mem = ActivityManager.MemoryInfo().also { app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
@@ -131,9 +110,8 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         SelfCheck.ACTIONS -> actions()
         SelfCheck.STAYS_ALIVE -> staysAlive()
         SelfCheck.MAIN_SCREEN -> mainScreen()
-        SelfCheck.BROWSER -> browser()
-        SelfCheck.SANDBOX -> sandbox()
         SelfCheck.APP_COPIES -> appCopies()
+        else -> CheckOutcome.skipped("not supported in this build", Advice.Error)
     }
 
     // ---------- 熄屏自检(手动诊断) ----------
@@ -367,8 +345,6 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
 
     // ---------- 3 内置助手 ----------
 
-    private var helperUid = -1
-
     private suspend fun helper(): CheckOutcome {
         val st = status().builtinShell
         // 没配过对就不去连(连的时候会提示去设置);配过对的,看门狗可能正在起它,等一会儿
@@ -379,13 +355,11 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         shell = sh
         return withContext(Dispatchers.IO) {
             val uid = sh.identity().getOrNull(0) ?: -1
-            helperUid = uid
             val path = when {
-                uid == ROOT_UID -> "root"
                 phone.shellControl.paired -> "paired wireless debugging"
                 else -> "started from a computer (USB)"
             }
-            val who = when (uid) { SHELL_UID -> "shell"; ROOT_UID -> "root"; else -> "uid $uid" }
+            val who = when (uid) { SHELL_UID -> "shell"; else -> "uid $uid" }
             val times = List(LATENCY_CALLS) {
                 val t0 = SystemClock.elapsedRealtimeNanos()
                 sh.identity()
@@ -405,11 +379,7 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         val made = withContext(NonCancellable + Dispatchers.IO) {
             runCatching { AgentDisplay(sh, m.widthPixels, m.heightPixels, m.densityDpi, app.getSystemService(DisplayManager::class.java)) }.onSuccess { display = it }
         }
-        val d = made.getOrElse {
-            // 助手还是 uid 0(root 起的助手降成 shell 没成,见 HelperHandoff.mustDropRoot):安卓建虚拟屏要核对「包名属于调用方 uid」,root 名下没有包,一定建不成
-            if (helperUid == ROOT_UID) return CheckOutcome.fail("could not be created: Android does not allow a root (uid 0) helper to create virtual displays", Advice.RootHelper)
-            return CheckOutcome.fail("could not be created (${it.javaClass.simpleName})", Advice.DisplayFailed)
-        }
+        val d = made.getOrElse { return CheckOutcome.fail("could not be created (${it.javaClass.simpleName})", Advice.DisplayFailed) }
         val flags = runCatching { app.getSystemService(DisplayManager::class.java).getDisplay(d.displayId)?.flags }.getOrNull()
         val own = flags?.let { it and ownFocusFlag() != 0 }
         val detail = "created ${d.width}x${d.height}, own focus " + when (own) { true -> "yes"; false -> "no"; null -> "unknown" }
@@ -618,85 +588,7 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         return MainScreenOutcome.of(mainChanged.toList(), focusShared, who)
     }
 
-    // ---------- 10 内置浏览器 ----------
-
-    private suspend fun browser(): CheckOutcome {
-        if (runCatching { WebViewCompat.getCurrentWebViewPackage(app) == null }.getOrDefault(true)) return CheckOutcome.fail("no WebView on this device", Advice.NoWebView)
-        val m = metrics()
-        // 和任务一样在主线程建;建好的一定记下,收尾时关掉。访问不记进网站列表(不给 registry)
-        val built = withContext(NonCancellable + Dispatchers.Main) {
-            runCatching {
-                val host = WebHost(app, m.widthPixels, m.heightPixels, m.densityDpi)
-                try {
-                    val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(app)).build()
-                    val pool = WebTabPool(app, host, assetLoaders = listOf(loader))
-                    Web(host, pool, WebScreen(pool, TASK, host, SystemClock::uptimeMillis)).also { web = it }
-                } catch (e: Exception) {
-                    host.close()
-                    throw e
-                }
-            }
-        }
-        val w = built.getOrElse { return CheckOutcome.fail("browser could not start (${it.javaClass.simpleName})", Advice.WebFailed) }
-        val isArabic = AppLanguage.resources(app).configuration.locales[0].language == "ar"
-        val pageUrl = if (isArabic) WEB_PAGE_AR else WEB_PAGE
-        val clickedText = if (isArabic) WEB_CLICKED_AR else WEB_CLICKED
-        val nav = w.screen.navigate(pageUrl, newTab = false)
-        if (!nav.loaded) return CheckOutcome.fail("local page did not load (${nav.netError ?: "not loaded"})", Advice.WebFailed)
-        val read = w.screen.readPage(MAX_CHARS, 0, scrollLazy = false).text
-        if (!SelfCheckText.contains(read, WEB_MARKER)) return CheckOutcome.fail("page loaded but its text was not read", Advice.WebFailed)
-        val snap = w.screen.snapshot()
-        val button = snap.elements.firstOrNull { it.resourceId == WEB_BUTTON }
-            ?: return CheckOutcome.fail("text read; button not found", Advice.WebFailed)
-        w.screen.tapRef(button.ref, snap.snapshotId)
-        val clicked = poll { SelfCheckText.contains(w.screen.readPage(MAX_CHARS, 0, scrollLazy = false).text, clickedText) }
-        return if (clicked) CheckOutcome.pass("local page loaded, text read, button tap verified")
-        else CheckOutcome.fail("text read; button tap did not change the page", Advice.WebFailed)
-    }
-
-    // ---------- 11 沙箱 ----------
-
-    private suspend fun sandbox(): CheckOutcome {
-        val state = SandboxState.get(app)
-        when (val st = state.status.value) {
-            is SandboxStatus.Unsupported -> return CheckOutcome.skipped("not supported on ${Build.SUPPORTED_ABIS.firstOrNull() ?: "this device"}", Advice.SandboxUnsupported)
-            is SandboxStatus.Ready -> Unit
-            // 不为自检现装运行环境(要好几分钟);坏了的把记下的原因带出来
-            is SandboxStatus.Broken -> return CheckOutcome.partial("runtime broken: ${st.reason}", Advice.SandboxNotPrepared)
-            is SandboxStatus.Installing -> return CheckOutcome.partial("runtime preparing (${st.percent}%, ${st.step})", Advice.SandboxNotPrepared)
-            SandboxStatus.NotInstalled -> return CheckOutcome.partial("runtime not prepared (NotInstalled)", Advice.SandboxNotPrepared)
-        }
-        val box = AndroidSandbox(app, state)
-        // 命令出错(比如断网过滤装不上被拒)照实记下;取消照常往外抛
-        suspend fun run(argv: List<String>): Result<CommandResult> = try {
-            Result.success(box.run(SANDBOX_WORKSPACE, argv, null, COMMAND_MS) {})
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-        val echo = run(listOf("sh", "-c", "echo ok"))
-        val echoOk = echo.getOrNull()?.let { it.exitCode == 0 && it.output.trim() == "ok" } == true
-        val py = run(listOf("python3", "-c", "print(1+1)"))
-        val pyOk = py.getOrNull()?.let { it.exitCode == 0 && it.output.trim() == "2" } == true
-        // 失败时带上输出末尾(打码、限长):退出码 0 却没输出预期内容时,只看退出码看不出原因
-        fun what(r: Result<CommandResult>, ok: Boolean) = r.fold(
-            {
-                val head = if (it.timedOut) "timed out" else "exit ${it.exitCode}, ${it.durationMs} ms"
-                val output = if (ok) "" else SelfCheckDiagnostics.tail(it.output)?.let { o -> ", output: $o" } ?: ", no output"
-                head + output
-            },
-            { "error ${it.javaClass.simpleName}" },
-        )
-        val detail = "echo ${if (echoOk) "ok" else "failed"} (${what(echo, echoOk)}), python3 ${if (pyOk) "ok" else "failed"} (${what(py, pyOk)})"
-        return when {
-            echoOk && pyOk -> CheckOutcome.pass(detail)
-            echoOk -> CheckOutcome.partial(detail, Advice.SandboxFailed)
-            else -> CheckOutcome.fail(detail, Advice.SandboxFailed)
-        }
-    }
-
-    // ---------- 12 另一份 App ----------
+    // ---------- 10 另一份 App ----------
 
     private suspend fun appCopies(): CheckOutcome {
         val sh = shell ?: return CheckOutcome.fail("no helper", Advice.SetUpPhoneControl)
@@ -711,8 +603,6 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         withContext(NonCancellable) {
             withContext(Dispatchers.Main) {
                 runCatching { SelfCheckTargetActivity.finishOpen() }
-                web?.close()
-                web = null
             }
             withContext(Dispatchers.IO) {
                 display?.release()
@@ -835,10 +725,7 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
     private fun format(ms: Double) = String.format(java.util.Locale.ROOT, "%.1f", ms)
 
     private companion object {
-        const val TASK = "self-check"
-        const val SANDBOX_WORKSPACE = "self-check"
         const val SHELL_UID = 2000
-        const val ROOT_UID = 0
         const val HELPER_WAIT_MS = 10_000L
         const val LATENCY_CALLS = 5
         const val SETTLE_MS = 2_000L
@@ -853,8 +740,6 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         const val ALIVE_STEP_MS = 500L
         /** 这么久画面一点没变就算停了(页面上的数字每 250 毫秒跳一次)。 */
         const val STALL_MS = 3_000L
-        const val COMMAND_MS = 8_000L
-        const val MAX_CHARS = 4_000
         const val SETTINGS_IN_USE = "Settings is open on the main screen, so it was not opened"
         const val SETTINGS_ON_MAIN = "Settings opened on the main screen"
         /** 认系统设置的搜索入口:按资源 id 的末段,或按入口名字(中英文)。 */
@@ -879,13 +764,6 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         const val PAGE_WAIT_MS = 5_000L
         const val SEEN_ELEMENTS = 5
         const val SEEN_CHARS = 24
-
-        const val WEB_PAGE = "https://appassets.androidplatform.net/assets/selfcheck/page.html"
-        const val WEB_PAGE_AR = "https://appassets.androidplatform.net/assets/selfcheck/page-ar.html"
-        const val WEB_MARKER = "SELFCHECK-READ-OK"
-        const val WEB_BUTTON = "#selfcheck-button"
-        const val WEB_CLICKED = "Clicked 1"
-        const val WEB_CLICKED_AR = "عدد النقرات: 1"
     }
 }
 

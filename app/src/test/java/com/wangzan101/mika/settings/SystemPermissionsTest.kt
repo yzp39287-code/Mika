@@ -9,8 +9,8 @@ class SystemPermissionsTest {
     /** 只有用得到又没开的才算缺:功能没开时它要的权限不算,电池「已优化」能干活也不算。 */
     @Test
     fun onlyUsedAndOffCountsAsMissing() {
-        assertTrue(PermissionRow(SystemPermission.Phone, PermissionLevel.Off, used = true).missing)
-        assertFalse(PermissionRow(SystemPermission.Phone, PermissionLevel.Off, used = false).missing)
+        assertTrue(PermissionRow(SystemPermission.Accessibility, PermissionLevel.Off, used = true).missing)
+        assertFalse(PermissionRow(SystemPermission.Accessibility, PermissionLevel.Off, used = false).missing)
         assertFalse(PermissionRow(SystemPermission.Battery, PermissionLevel.Partly, used = true).missing)
         assertFalse(PermissionRow(SystemPermission.ExactAlarm, PermissionLevel.On, used = true).missing)
     }

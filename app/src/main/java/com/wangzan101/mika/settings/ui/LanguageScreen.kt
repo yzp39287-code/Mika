@@ -214,7 +214,7 @@ private fun LanguagePickScreen(language: AppLanguage, onLanguage: (AppLanguage) 
     }
 }
 
-/** 一种语言在当前界面语言里叫什么(阿拉伯语、Japanese…);和界面同一种语言时不写。 */
+/** 一种语言在当前界面语言里叫什么(比如「简体中文」用英文界面写 Simplified Chinese);和界面同一种语言时不写。 */
 internal fun languageHint(l: AppLanguage, ui: Locale): String? {
     val tag = l.tag ?: return null
     val loc = Locale.forLanguageTag(tag)
@@ -222,26 +222,14 @@ internal fun languageHint(l: AppLanguage, ui: Locale): String? {
     return loc.getDisplayName(ui).replaceFirstChar { it.titlecase(ui) }
 }
 
-/** 语言的名字:每种语言总用它自己的写法(日本語、Español…),「跟随系统」按当前语言写。 */
+/** 语言的名字:每种语言总用它自己的写法(简体中文、繁體中文、English…),「跟随系统」按当前语言写。 */
 @Composable
 fun languageLabel(l: AppLanguage): String = stringResource(
     when (l) {
         AppLanguage.System -> R.string.language_system
         AppLanguage.SimplifiedChinese -> R.string.language_simplified_chinese
         AppLanguage.TraditionalChinese -> R.string.language_traditional_chinese
-        AppLanguage.Uyghur -> R.string.language_uyghur
-        AppLanguage.UyghurLatin -> R.string.language_uyghur_latin
-        AppLanguage.Arabic -> R.string.language_arabic
-        AppLanguage.Persian -> R.string.language_persian
         AppLanguage.English -> R.string.language_english
-        AppLanguage.Japanese -> R.string.language_japanese
-        AppLanguage.Korean -> R.string.language_korean
-        AppLanguage.Spanish -> R.string.language_spanish
-        AppLanguage.Portuguese -> R.string.language_portuguese
-        AppLanguage.Russian -> R.string.language_russian
-        AppLanguage.Indonesian -> R.string.language_indonesian
-        AppLanguage.Turkish -> R.string.language_turkish
-        AppLanguage.Vietnamese -> R.string.language_vietnamese
     },
 )
 

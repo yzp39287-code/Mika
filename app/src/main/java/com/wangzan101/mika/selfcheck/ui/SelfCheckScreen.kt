@@ -86,9 +86,8 @@ object SelfCheckCopy {
             SelfCheck.ACTIONS -> R.string.selfcheck_check_actions
             SelfCheck.STAYS_ALIVE -> R.string.selfcheck_check_alive
             SelfCheck.MAIN_SCREEN -> R.string.selfcheck_check_main
-            SelfCheck.BROWSER -> R.string.selfcheck_check_browser
-            SelfCheck.SANDBOX -> R.string.selfcheck_check_sandbox
             SelfCheck.APP_COPIES -> R.string.selfcheck_check_copies
+            else -> R.string.selfcheck_title
         },
     )
 
@@ -134,7 +133,6 @@ object SelfCheckCopy {
             Advice.AllowBattery -> R.string.selfcheck_advice_battery
             Advice.SetUpPhoneControl -> R.string.selfcheck_advice_setup
             Advice.DisplayFailed -> R.string.selfcheck_advice_display
-            Advice.RootHelper -> R.string.selfcheck_advice_root_helper
             Advice.FocusShared -> R.string.selfcheck_advice_focus
             Advice.LaunchFailed -> R.string.selfcheck_advice_launch
             Advice.OpenedOnMainScreen -> R.string.selfcheck_advice_on_main
@@ -145,20 +143,16 @@ object SelfCheckCopy {
             Advice.KeyInjectDenied -> R.string.selfcheck_advice_key_denied
             Advice.FramesStopped -> R.string.selfcheck_advice_frames
             Advice.MainScreenChanged -> R.string.selfcheck_advice_main
-            Advice.NoWebView -> R.string.selfcheck_advice_no_webview
-            Advice.WebFailed -> R.string.selfcheck_advice_web
-            Advice.SandboxUnsupported -> R.string.selfcheck_advice_sandbox_unsupported
-            Advice.SandboxNotPrepared -> R.string.selfcheck_advice_sandbox_not_prepared
-            Advice.SandboxFailed -> R.string.selfcheck_advice_sandbox_failed
             Advice.TimedOut -> R.string.selfcheck_advice_timeout
             Advice.Error -> R.string.selfcheck_advice_error
             Advice.OutOfTime -> R.string.selfcheck_advice_out_of_time
             Advice.Cancelled -> R.string.selfcheck_advice_cancelled
+            else -> R.string.selfcheck_advice_error
         }
 }
 
 /**
- * 设置 › 恢复与修复 › 兼容性自检:接上真实的自检。离开这一页就取消,取消时虚拟屏、自检页、网页标签当场放掉。
+ * 设置 › 恢复与修复 › 兼容性自检:接上真实的自检。离开这一页就取消,取消时虚拟屏、自检页当场放掉。
  * 有任务在跑时不让开始(两边会抢同一块主屏的注意)。[status] 是此刻的系统状态。
  * 另有一段手动的熄屏自检:主屏熄屏(有安全锁时还要锁定)后验证任务用的那一套还灵不灵;开始之前先在页面上说明步骤。
  */

@@ -9,26 +9,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
-import java.util.Locale
 
 /** 列模型失败的原因:按失败类型取当前界面语言的资源,不用 [ListFailure] 自带的中文。 */
 class ModelsCopyListFailureTest {
     @get:Rule val english = EnglishTexts()
 
     private val cjk = Regex("[\\u4e00-\\u9fff]")
-
-    private val others = listOf(
-        "values-ko" to Locale.KOREAN,
-        "values-es" to Locale.forLanguageTag("es"),
-        "values-pt" to Locale.forLanguageTag("pt"),
-        "values-ru" to Locale.forLanguageTag("ru"),
-        "values-tr" to Locale.forLanguageTag("tr"),
-        "values-ar" to Locale.forLanguageTag("ar"),
-        "values-fa" to Locale.forLanguageTag("fa"),
-        // 印尼语的资源文件夹沿用安卓的旧语言代码 in
-        "values-in" to Locale.forLanguageTag("id"),
-        "values-vi" to Locale.forLanguageTag("vi"),
-    )
 
     @Test fun everyFailureIsWordedInTheInterfaceLanguage() {
         val en = ResFileTexts.english
@@ -58,19 +44,13 @@ class ModelsCopyListFailureTest {
         }
     }
 
-    /** 日语本来就用汉字,只查它不再是 core 的原文。 */
-    @Test fun otherLanguagesDoNotShowTheChineseOriginal() {
-        val folders = others + ("values-ja" to Locale.JAPANESE) + ("values-b+zh+Hant" to Locale.TRADITIONAL_CHINESE)
-        for ((folder, locale) in folders) {
-            val texts = ResFileTexts(folder, locale)
-            for (reason in ListFailure.entries) {
-                withTexts(texts) {
-                    val text = ModelsCopy.listFailure(ModelListResult.Failed(reason))
-                    assertEquals("$folder/${reason.name}", false, text == reason.text)
-                    if (folder != "values-ja" && folder != "values-b+zh+Hant") {
-                        assertFalse("$folder/${reason.name}: $text", cjk.containsMatchIn(text))
-                    }
-                }
+    /** 繁体中文不再照搬 core 的简体原文。 */
+    @Test fun traditionalDoesNotShowTheChineseOriginal() {
+        val texts = ResFileTexts.traditional
+        for (reason in ListFailure.entries) {
+            withTexts(texts) {
+                val text = ModelsCopy.listFailure(ModelListResult.Failed(reason))
+                assertEquals("values-b+zh+Hant/${reason.name}", false, text == reason.text)
             }
         }
     }

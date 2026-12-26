@@ -14,7 +14,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import com.wangzan101.mika.core.agent.AttachedPage
 import com.wangzan101.mika.core.screen.user.UserScreenMessage
 
 /** 从某一轮分支、从某一句重新问。 */
@@ -66,7 +65,7 @@ internal class ChatBranchOps(private val vm: ChatViewModel, private val session:
     suspend fun branchBefore(turn: Int): BranchRetry? {
         val exchanges = _ui.value.exchanges
         val raw = exchanges.getOrNull(turn)?.goal.orEmpty()
-        fun attachmentPaths(text: String) = AttachmentLines.parse(QuoteMessage.words(AttachedPage.words(text))).files.map { it.first }
+        fun attachmentPaths(text: String) = AttachmentLines.parse(QuoteMessage.words(text)).files.map { it.first }
         val paths = attachmentPaths(raw).distinct()
         val historyPaths = exchanges.take(turn.coerceAtLeast(0)).flatMap { attachmentPaths(it.goal) }.filterNot { it in paths }.distinct()
         var copied = emptyList<RetryAttachmentResult>()
@@ -86,7 +85,7 @@ internal class ChatBranchOps(private val vm: ChatViewModel, private val session:
                     AttachmentFailure(failure.path.substringAfterLast('/'), AttachmentFailureReason.IO_ERROR)
                 })
         }
-        val screen = UserScreenMessage.parse(AttachmentMessage.parse(QuoteMessage.words(AttachedPage.words(raw))).words).hasScreen
+        val screen = UserScreenMessage.parse(AttachmentMessage.parse(QuoteMessage.words(raw)).words).hasScreen
         return BranchRetry(targetId, prefill, screen || failures.isNotEmpty(), failures, screenNeedsReattach = screen)
     }
 

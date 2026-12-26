@@ -1,7 +1,6 @@
 package com.wangzan101.mika.core.tool
 
 import com.wangzan101.mika.core.learn.knowledge.Link
-import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.learn.knowledge.KnowledgeEntry
 import com.wangzan101.mika.core.screen.observation.CORE_SOURCE
 import com.wangzan101.mika.core.screen.observation.ObsKind
@@ -103,8 +102,7 @@ class ToolDispatcher internal constructor(
      * 返回展开了的组。
      */
     fun preload(task: String, previous: Collection<String>): List<String> {
-        val words = PageValues.plain(task)
-        return capabilities.filter { it.folds && (it.id in previous || it.preload(words)) }.map { it.id }.filter(::expand)
+        return capabilities.filter { it.folds && (it.id in previous || it.preload(task)) }.map { it.id }.filter(::expand)
     }
 
     /** 用户这句话去掉各能力的说明(见 [Capability.userWords]);他这次打的字还要再去掉引用和附件行,见 [com.wangzan101.mika.core.agent.UserWords.typed]。 */

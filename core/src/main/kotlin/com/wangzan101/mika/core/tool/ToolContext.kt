@@ -45,8 +45,6 @@ internal class ToolConfig(
     val selfConfig: com.wangzan101.mika.core.self.SelfConfig? = null,
     /** 存下的运行记录;给了、而这个对话之前有记过运行的轮次时提供 history_read。 */
     val runRecords: com.wangzan101.mika.core.run.record.RunRecords? = null,
-    /** 用户配置并启用的网页搜索;为空时不提供 web_search。 */
-    val webSearch: com.wangzan101.mika.core.search.WebSearch? = null,
     /** 读 Mika 自己的状态;只对手机上、有用户的 UI 主任务给。 */
     val self: com.wangzan101.mika.core.self.SelfPort? = null,
     /** 操作 Mika 自己的界面/文件/通知/剪贴板;和 [self] 一样只对手机上、有用户的 UI 主任务给。 */
@@ -55,12 +53,8 @@ internal class ToolConfig(
     val saveScreenshot: (suspend (String, ByteArray) -> String)? = null,
     /** 跨会话任务摘要;给了才提供 task_memory_search / task_memory_timeline / task_memory_step。 */
     val taskMemory: com.wangzan101.mika.core.learn.memory.TaskMemoryStore? = null,
-    /** 这两天的通知原文和存着的各天、各周、各月的归纳(主动能力攒下的);给了才提供 notices_read。 */
-    val notices: com.wangzan101.mika.core.proactive.NoticeSource? = null,
     /** 下载别人分享的技能(带 Mika 的网络代理);给了才提供 skill_import。 */
     val skillFetch: com.wangzan101.mika.core.learn.skills.SkillFetch? = null,
-    /** 不开浏览器把一页取成文字;为空时不提供 web_fetch,只能用浏览器读页面。 */
-    val webFetch: com.wangzan101.mika.core.search.WebFetch? = null,
 )
 
 /** 一个任务里按规矩不收的记忆写入,到这么多条为止不计入连续失败;再多就照常计(见 [ToolContext.noteMemoryRefusal])。 */

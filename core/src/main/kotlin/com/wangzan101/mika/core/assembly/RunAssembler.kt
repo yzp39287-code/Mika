@@ -38,8 +38,7 @@ internal class RunAssembler(private val providers: List<CapabilityProvider>) {
             .filter { !readOnly || it.risk == Risk.Read }
             // 不是主人在说话:只留不碰主人数据的那几样(白名单,新加的通用工具默认不给)
             .filter { !spec.guest || it.verb in GUEST_VERBS }
-        val capabilityTools = capabilities.flatMap { it.tools() }.filter { !readOnly || it.risk == Risk.Read ||
-            it.capability == "web" && it.verb == Verb.Navigate }
+        val capabilityTools = capabilities.flatMap { it.tools() }.filter { !readOnly || it.risk == Risk.Read }
         return ToolDispatcher(capabilities, general + capabilityTools,
             listOf(CoreSections) + capabilities, config, { ctx -> capabilities.mapNotNull { it.surface }.takeIf { it.isNotEmpty() }?.let { Interfaces.attach(ctx, it, stableRefs) } ?: NoSurfaces },
             formerPrefix, renamed, retired, moved,

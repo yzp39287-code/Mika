@@ -31,7 +31,6 @@ import java.util.Date
 import com.wangzan101.mika.i18n.uiLocale
 import com.wangzan101.mika.core.assembly.knownTools
 import com.wangzan101.mika.core.tool.Verb
-import com.wangzan101.mika.voice.ui.nameOf
 
 /** 列表里的一条记忆;[source] 是「你在 10 月 23 日说:『…』」或「你手写的」。 */
 data class Row(

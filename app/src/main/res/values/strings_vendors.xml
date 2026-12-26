@@ -8,7 +8,6 @@
     <string name="vendor_ability_realtime">Realtime</string>
     <string name="vendor_ability_search">Search</string>
     <string name="vendor_filter_all">All</string>
-    <string name="vendor_filter_voice">Voice</string>
     <string name="vendor_can">Can do: %1$s</string>
     <string name="vendor_device">This phone · free</string>
     <string name="vendor_search_hint">Search providers</string>

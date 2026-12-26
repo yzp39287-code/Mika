@@ -23,11 +23,7 @@ import com.wangzan101.mika.settings.ProviderPresets
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.settings.RoleChoice
 import com.wangzan101.mika.settings.RoleChoices
-import com.wangzan101.mika.settings.VoiceChoice
 import com.wangzan101.mika.ui.theme.MikaIcons
-import com.wangzan101.mika.voice.SpeechChoice
-import com.wangzan101.mika.voice.SpeechOptions
-import com.wangzan101.mika.voice.model.VoiceModelRef
 import com.wangzan101.mika.chat.ui.Exchange
 
 /** 模型页(用途、选择页、服务商详情、全部模型)的文字(纯函数,便于测试)。三个用途的说法全 App 只在这里。 */
@@ -296,8 +292,6 @@ object ModelsCopy {
     /** 用途卡上的一行:[title] 是模型名([isModel])、「用主模型」「不用」或「未设置」([unset]),[subtitle] 是补充说明。 */
     data class RoleLine(
         val title: String, val subtitle: String, val isModel: Boolean = false, val unset: Boolean = false,
-        /** 副标题用「可用」的绿色(语音转文字写「可离线」)。 */
-        val subtitleOk: Boolean = false,
     )
 
     fun roleName(role: ModelRole) = when (role) {
@@ -322,15 +316,6 @@ object ModelsCopy {
         ModelRole.Light -> tr(R.string.role_light_hint)
     }
 
-    /** 第四个用途「语音转文字」不在 [ModelRole] 里(它不是对话模型),卡片的图标、右边两行在这里。 */
-    val SPEECH_ICON: ImageVector get() = MikaIcons.Mic
-
-    fun speechLine(ui: ModelSetupUi): RoleLine {
-        val s = SpeechOptions.summary(ui.speech, ui.systemSpeech, ui.providers)
-        val unset = s.title == UNSET
-        return RoleLine(s.title, s.sub.orEmpty(), isModel = !unset && (ui.speech is SpeechChoice.Provider || ui.speech is SpeechChoice.Doubao || ui.speech is SpeechChoice.FunAsr || ui.speech is SpeechChoice.Bailian), unset = unset, subtitleOk = s.subOk)
-    }
-
     /** 主模型备援(项目 3)的卡片图标、名字和右边两行:和用途卡同一套说法。 */
     val FALLBACK_ICON: ImageVector get() = MikaIcons.Refresh
     val FALLBACK_CLEAR: String get() = tr(R.string.main_fallback_clear)
@@ -346,26 +331,6 @@ object ModelsCopy {
     }
 
     fun fallbackLine(ui: ModelSetupUi, slot: Int): RoleLine = fallbackLine(ui, ModelRole.Main, slot)
-
-    /** 声音模型卡片显示实际选中的合成模型和服务商。 */
-    val VOICE_ICON: ImageVector get() = MikaIcons.Sound
-
-    fun voiceLine(providers: List<Provider>, choice: VoiceChoice?): RoleLine {
-        if (choice != null) {
-            val provider = providers.firstOrNull { it.id == choice.providerId }
-            if (provider != null) return RoleLine(choice.model, providerName(provider), isModel = true)
-        }
-        return RoleLine(UNSET, tr(R.string.role_voice_what), unset = true)
-    }
-
-    /** 图片模型入口的图标。 */
-    val IMAGE_ICON: ImageVector get() = MikaIcons.Photo
-
-    /** 图片、视频模型一行右边的值:用的模型名;没选「未设置」。 */
-    fun mediaModelValue(model: String?): String = if (model.isNullOrBlank()) UNSET else model
-
-    /** 「视频模型」:生成短视频,同样不在 [ModelRole] 里。 */
-    val VIDEO_ICON: ImageVector get() = MikaIcons.Camera
 
     fun roleIcon(role: ModelRole): ImageVector = when (role) {
         ModelRole.Main -> MikaIcons.Spark
@@ -401,20 +366,12 @@ object ModelsCopy {
 
     fun deleteTitle(name: String) = tr(R.string.models_delete_title, name)
 
-    /** 删除前说清会影响哪些用途、哪些语音模型。 */
-    fun deleteBody(roles: List<ModelRole>, voiceModels: List<VoiceModelRef> = emptyList(), usedForThink: Boolean = false) = buildString {
+    /** 删除前说清会影响哪些用途。 */
+    fun deleteBody(roles: List<ModelRole>) = buildString {
         append(tr(R.string.models_delete_body))
-        if (roles.isEmpty() && !usedForThink && voiceModels.isEmpty()) append(tr(R.string.models_delete_unused))
+        if (roles.isEmpty()) append(tr(R.string.models_delete_unused))
         if (roles.isNotEmpty()) append(tr(R.string.models_delete_used, roleNames(roles)))
-        if (usedForThink) {
-            val path = listOf(tr(R.string.voice_hub_call_mode), tr(R.string.call_mode_think), tr(R.string.call_think_source_own))
-            append("\n").append(tr(R.string.models_used_by, path.joinToString(" › ")))
-        }
-        if (voiceModels.isNotEmpty()) append("\n").append(tr(R.string.models_delete_voice, voiceModelNames(voiceModels)))
     }
-
-    private fun voiceModelNames(refs: List<VoiceModelRef>) =
-        refs.map { it.modelId }.distinct().joinToString(tr(R.string.list_sep))
 
     fun more(n: Int) = trPlural(R.plurals.models_more, n)
 
@@ -472,7 +429,6 @@ object ModelsCopy {
     fun providerLine(p: Provider, ui: ModelSetupUi): String {
         if (ui.listing[p.id] is ListState.Failed) return LIST_FAILED
         val uses = ui.rolesOf(p).mapTo(mutableListOf(), ::roleName)
-        if (ui.usedForThink(p.id)) uses.add(tr(R.string.call_mode_think))
         val usage = uses.takeIf { it.isNotEmpty() }?.let { tr(R.string.models_used_by, it.joinToString(tr(R.string.list_sep))) }
         return listOfNotNull(CONNECTED, modelCount(p), usage).joinToString(" · ")
     }

@@ -276,9 +276,6 @@
     <string name="task_field_insert">插入</string>
     <string name="task_fields_too_many">最多添加 %1$d 个不同的填写项。</string>
     <string name="task_fill_apply">填入输入框</string>
-    <string name="chat_audio">音频</string>
-    <string name="chat_audio_play">播放</string>
-    <string name="chat_audio_stop">停止</string>
     <string name="plus_clipboard">剪贴板</string>
     <string name="plus_sub_teach">做一遍，让它学会</string>
     <string name="plus_skills_empty">还没有个人技能。Mika 从做成的任务里学会的技能会出现在这里。</string>
@@ -298,8 +295,6 @@
     <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
     <string name="chat_example_share_title">把 Mika 分享给朋友</string>
     <string name="chat_example_share">把 Mika 的项目链接 https://github.com/wangzan101/mika 分享给一个朋友，告诉他 Mika 能帮人操作手机</string>
-    <string name="chat_video">视频</string>
-    <string name="chat_video_play">播放</string>
     <string name="chat_editing_message">正在编辑消息</string>
     <string name="chat_edit_cancel">取消编辑</string>
     <string name="chat_edit_save_title">保存编辑后的消息</string>

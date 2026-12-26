@@ -138,8 +138,8 @@ internal fun ShellService.markSensitive(clip: ClipData): ClipData {
     return clip
 }
 
-internal inline fun ShellService.deviceFileCall(block: (DeviceFilePolicy) -> Bundle): Bundle = asCallAudioShell {
-    val snapshot = filePolicy ?: return@asCallAudioShell Bundle().apply { putString("status", "policy_unsynced") }
+internal inline fun ShellService.deviceFileCall(block: (DeviceFilePolicy) -> Bundle): Bundle = run {
+    val snapshot = filePolicy ?: return@run Bundle().apply { putString("status", "policy_unsynced") }
     val response = block(snapshot.policy)
     synchronized(filePolicyLock) {
         if (filePolicy !== snapshot) {

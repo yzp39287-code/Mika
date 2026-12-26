@@ -26,19 +26,10 @@ object PlainData {
         "memory/memory.bin" to "mika-memory",
         "memory/profile.bin" to "mika-memory",
         "task_memory/task_memory.bin" to "mika-memory",
-        "proactive/topics.bin" to "mika-proactive-topics",
-        "proactive/contacts.bin" to "mika-proactive-contacts",
-        "proactive/digest.bin" to "mika-proactive-digest",
-        "call-history-v2.enc" to "mika-call-history",
     )
 
     /** 偏好文件名 -> (键, 以前的别名)。值是 base64 写的数据(以前是密文,现在是明文)。 */
-    val PREFS: Map<String, Pair<String, String>> = mapOf(
-        "mika_call_persona" to ("encrypted_persona_v1" to "mika-call-persona"),
-        "mika_call_templates" to ("encrypted_templates_v1" to "mika-call-templates"),
-        "mika_call_instructions" to ("encrypted_rules_v1" to "mika-call-instructions"),
-        "mika_call_history" to ("encrypted_calls_v1" to "mika-call-history"),
-    )
+    val PREFS: Map<String, Pair<String, String>> = emptyMap()
 
     val ALIASES: Set<String> = FILES.values.toSet() + PREFS.values.map { it.second }
 

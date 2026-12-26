@@ -59,13 +59,13 @@ class SettingsSearchScreenTest {
 
     @Test
     fun typingShowsLocalizedMatchesWithWhereTheyAre() {
-        home(setOf(SettingsRequirement.Sandbox))
-        compose.onNodeWithTag("settings-search-input").performTextInput("计算环境")
-        compose.onNodeWithTag("settings-search-sandbox").assertIsDisplayed()
+        home(setOf(SettingsRequirement.Developer))
+        compose.onNodeWithTag("settings-search-input").performTextInput("开发者")
+        compose.onNodeWithTag("settings-search-developer").assertIsDisplayed()
         // 搜索时首页的各组收起来
         compose.onNodeWithText("语言与外观").assertDoesNotExist()
-        compose.onNodeWithTag("settings-search-sandbox").performClick()
-        assertEquals(listOf<SettingsDestination>(SettingsDestination.Page(SettingsPage.Sandbox)), opened)
+        compose.onNodeWithTag("settings-search-developer").performClick()
+        assertEquals(listOf<SettingsDestination>(SettingsDestination.Page(SettingsPage.Developer)), opened)
     }
 
     @Test

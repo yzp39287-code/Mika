@@ -4,7 +4,6 @@ import com.wangzan101.mika.core.trigger.Scheduled
 import com.wangzan101.mika.core.agent.AgentLoop
 import com.wangzan101.mika.core.agent.FakeModel
 import com.wangzan101.mika.core.assembly.toolDispatcher
-import com.wangzan101.mika.core.cap.web.FakeWebPort
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.screen.observation.Trust
 import com.wangzan101.mika.core.run.Attendance
@@ -31,7 +30,7 @@ class ChildRunsTest {
         val store = MemoryChildRunStore()
         val runner = ChildAgentRunner({ spec ->
             AgentLoop(FakeModel(answerReply("子结论")),
-                toolDispatcher(FakeScreen(), web = FakeWebPort(), runSpec = spec), "BASE", confirmations = null)
+                toolDispatcher(FakeScreen(), runSpec = spec), "BASE", confirmations = null)
         }, store, ownerAlive = { store.all().single().phase == ChildPhase.Completed })
         val tools = toolDispatcher(FakeScreen(), runSpec = parent, childHost = runner)
         val result = tools.execute(Part.ToolCall("s", "spawn_agent", """{"goal":"只查一条事实"}"""), ActionPass())
@@ -47,11 +46,11 @@ class ChildRunsTest {
         val spec = RunSpec(RunId("child"), "research", "thread",
             provenance = RunProvenance(RunOrigin.Child, Attendance.Present),
             capabilities = null, readOnly = false, parent = RunId("parent"))
-        val tools = toolDispatcher(FakeScreen(), web = FakeWebPort(), runSpec = spec,
+        val tools = toolDispatcher(FakeScreen(), runSpec = spec,
             childHost = ChildRunHost { _, _ -> error("must not spawn") }, scheduleTrigger = { Scheduled(true) })
         val names = tools.definitions().map { it.name }
         // 和主任务一样能点、能滑、能填
-        assertTrue(listOf("web_read_page", "web_interact", "phone_tap", "phone_swipe").all { it in names })
+        assertTrue(listOf("phone_observe", "phone_tap", "phone_swipe", "phone_type_text").all { it in names })
         // 子任务没人可问,也不再往下派、不改记忆和定时
         assertFalse(names.any { it == "spawn_agent" || it == "memory_save" || it == "schedule_task" ||
             it == "ask_user" || it == "hand_to_user" || it == "request_confirmation" })
@@ -62,7 +61,7 @@ class ChildRunsTest {
         val spec = RunSpec(RunId("c"), "research", "thread",
             provenance = RunProvenance(RunOrigin.Child, Attendance.Unattended), parent = RunId("p"))
         val runner = ChildAgentRunner({ s -> AgentLoop(FakeModel(answerReply("answer")),
-            toolDispatcher(FakeScreen(), web = FakeWebPort(), runSpec = s), "BASE", confirmations = null) }, store,
+            toolDispatcher(FakeScreen(), runSpec = s), "BASE", confirmations = null) }, store,
             ownerAlive = { false })
         assertEquals(ChildPhase.Unknown, runner.spawn(spec, null).phase)
         assertEquals(ChildPhase.Unknown, store.get("c")?.phase)
@@ -72,7 +71,7 @@ class ChildRunsTest {
         val store = MemoryChildRunStore()
         val runner = ChildAgentRunner({ spec ->
             AgentLoop(FakeModel(answerReply(text)),
-                toolDispatcher(FakeScreen(), web = FakeWebPort(), runSpec = spec), "BASE", confirmations = null)
+                toolDispatcher(FakeScreen(), runSpec = spec), "BASE", confirmations = null)
         }, store, ownerAlive = { ownerAlive })
         val tools = toolDispatcher(FakeScreen(), runSpec = RunSpec(RunId("parent"), "goal", "thread"), childHost = runner)
         store to tools.execute(Part.ToolCall("s", "spawn_agent", args), ActionPass()).content
@@ -146,11 +145,11 @@ class ChildRunsTest {
         assertEquals(15, spec.stepBudget)
         assertFalse(spec.readOnly)
         assertFalse(spec.parallelChild)
-        // 一次只派一个:手机屏借给它;并排派的各开网页标签页,没有手机屏
-        assertEquals(setOf("phone", "web", "sandbox", "miniapp"), spec.capabilities)
+        // 一次只派一个:手机屏借给它;并排派的各跑各的,没有手机屏
+        assertEquals(setOf("phone"), spec.capabilities)
         val (parallel, _) = spawnWith("""{"tasks":["查一","查二"]}""")
         assertTrue(parallel.parallelChild)
-        assertEquals(setOf("web", "sandbox", "miniapp"), parallel.capabilities)
+        assertEquals(emptySet<String>(), parallel.capabilities)
         assertEquals(4000, resultLength(content))
         assertEquals("true", content["truncated"].toString())
     }
@@ -197,7 +196,7 @@ class ChildRunsTest {
         val store = MemoryChildRunStore()
         val runner = ChildAgentRunner({ spec ->
             AgentLoop(fakeModel { serverError(401) },
-                toolDispatcher(FakeScreen(), web = FakeWebPort(), runSpec = spec), "BASE", confirmations = null)
+                toolDispatcher(FakeScreen(), runSpec = spec), "BASE", confirmations = null)
         }, store)
         val parent = RunSpec(RunId("p"), "goal", "thread")
         val child = RunSpec(RunId("c"), "research", "thread",

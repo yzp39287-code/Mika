@@ -59,8 +59,6 @@ object HelperProcess {
         // ShellContext 自建 ActivityThread 时要有主线程 Looper
         Looper.prepareMainLooper()
         val service = ShellService(allowedUid = appUid)
-        // 上次在静音中被杀、没来得及恢复的 App,先把声音还回去
-        service.recoverMuted()
         val helper = Helper(service, packageName, appUid, certPin)
         helper.start(launchNonce)
         Looper.loop()

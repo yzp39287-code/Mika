@@ -3,7 +3,6 @@ package com.wangzan101.mika.chat
 import com.wangzan101.mika.core.agent.AttachmentLines
 import com.wangzan101.mika.core.agent.QuoteMessage
 import com.wangzan101.mika.core.agent.Turn
-import com.wangzan101.mika.core.agent.AttachedPage
 import com.wangzan101.mika.core.screen.user.UserScreenMessage
 import com.wangzan101.mika.chat.ui.ChatCopy
 import com.wangzan101.mika.chat.ui.ChatTarget
@@ -54,28 +53,24 @@ class ConversationSearchTest {
         assertEquals(listOf("a"), ids(store, "杭州\u00A0西湖"))
     }
 
-    /** 用户的话只搜气泡上显示的部分,和侧栏标题一样:附件行、网页说明、引用的头、屏幕那一行不显示;判出的结局代码也不搜。 */
+    /** 用户的话只搜气泡上显示的部分,和侧栏标题一样:附件行、引用的头、屏幕那一行不显示;判出的结局代码也不搜。 */
     @Test fun searchesOnlyWhatTheChatPageShows() {
         val store = ConversationStore(tmp.newFolder())
         val withFile = AttachmentLines.compose("看看这份合同", listOf("/workspace/inbox/合同.pdf" to "2 KB"))
-        val onPage = AttachedPage.compose(AttachedPage.Page("https://example.com/a", "某页", "选中的那段"), "这页说的是什么")
         val quoting = QuoteMessage.compose(QuoteMessage.Quote(QuoteMessage.From.Mika, "明天下午有雨"), "那后天呢")
         store.append("a", Turn(withFile, "好的", "succeeded", result = "done"))
-        store.append("b", Turn(onPage, "讲的是天气", "succeeded"))
         store.append("c", Turn("查天气", "晴", "succeeded", steers = listOf(quoting)))
         store.append("d", Turn(UserScreenMessage.compose("s1", "屏幕上这个按钮是干嘛的"), "是设置", "succeeded"))
         store.append("e", Turn(AttachmentLines.compose("", listOf("/workspace/inbox/IMG_0001.jpg" to "2 MB")), "收到", "succeeded"))
         store.setTitle("e", "照片")
-        // 候选的标题和侧栏一样先去掉附件行、网页说明(ChatDrawer)
+        // 候选的标题和侧栏一样先去掉附件行(ChatDrawer)
         val shown = store.list().map { it.copy(title = ChatCopy.plainTitle(it.title)) }
         fun found(q: String) = hits(store, q, shown).hits.map { it.id }
-        for (q in listOf("workspace", "inbox", "KB", "附件", "done", "browser", "Title", "End of page", "Quoting", "https", "screen", "IMG", "jpg")) {
+        for (q in listOf("workspace", "inbox", "KB", "附件", "done", "Quoting", "screen", "IMG", "jpg")) {
             assertEquals(q, emptyList<String>(), found(q))
         }
-        // 显示出来的照样搜得到:话、文件名、网站、选中的字、引的那段
+        // 显示出来的照样搜得到:话、文件名、引的那段
         assertEquals(listOf("a"), found("合同.pdf"))
-        assertEquals(listOf("b"), found("example.com"))
-        assertEquals(listOf("b"), found("选中的那段"))
         assertEquals(listOf("c"), found("明天下午有雨"))
         assertEquals(listOf("c"), found("后天"))
     }

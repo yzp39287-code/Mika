@@ -4,7 +4,6 @@ import android.app.NotificationManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.wangzan101.mika.MikaApp
-import com.wangzan101.mika.channel.ownerTargets
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.core.trigger.TriggerDefinition
 import com.wangzan101.mika.core.trigger.TriggerWindowState
@@ -26,7 +25,7 @@ class ReminderDeliveryDeviceTest {
         val mode = InstrumentationRegistry.getArguments().getString("reminderNotifications")
         assumeTrue(mode == "on" || mode == "off")
         val app = ApplicationProvider.getApplicationContext<MikaApp>()
-        assumeTrue(TriggerRuntime.list(app).isEmpty() && app.channels.ownerTargets(emptyMap()).isEmpty())
+        assumeTrue(TriggerRuntime.list(app).isEmpty())
         val enabled = mode == "on"
         val conversations = ConversationStore.shared(app)
         val occurrences = ReminderOccurrences.default(app)

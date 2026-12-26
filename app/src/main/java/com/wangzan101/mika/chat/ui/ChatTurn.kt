@@ -2,7 +2,6 @@ package com.wangzan101.mika.chat.ui
 
 import com.wangzan101.mika.core.agent.GoalChecklist
 import com.wangzan101.mika.core.agent.QuoteMessage
-import com.wangzan101.mika.core.agent.AttachedPage
 import com.wangzan101.mika.ui.components.DirectionalIcon
 import android.widget.Toast
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -69,7 +68,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.R
-import com.wangzan101.mika.cap.web.KeptPage
 import com.wangzan101.mika.takeover.Takeover
 import com.wangzan101.mika.task.SteerNote
 import com.wangzan101.mika.task.SteerState
@@ -81,7 +79,6 @@ import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.wangzan101.mika.browser.ui.SentPage
 import com.wangzan101.mika.settings.ui.StatusCopy
 import com.wangzan101.mika.ui.MarkdownModel
 import com.wangzan101.mika.ui.MarkdownText
@@ -100,7 +97,6 @@ internal fun JumpHighlight(active: Boolean, reduceMotion: Boolean, content: @Com
 internal fun LazyListScope.exchange(
     index: Int, ex: Exchange, conversationId: String?, stage: Takeover.Stage, vm: ChatViewModel, reduceMotion: Boolean,
     openRun: (String) -> Unit,
-    kept: KeptPage? = null,
     /** 从搜索或文件库跳过来时要高亮的行 key。 */
     highlightKey: String? = null,
     /** 这一轮前台回的话上面多留的距离(见 [turnGapAbove])。 */
@@ -126,14 +122,7 @@ internal fun LazyListScope.exchange(
             TurnReply(ex.status, "r$index", conversationId = conversationId)
         }
     }
-    // 这一轮结束后留在后台运行的那一页:还开着是绿色一行(能关),关了是一句原因
-    keptPageRow(index, ex, kept, vm::closeKeptPage)
-    if (ex.audios.isNotEmpty()) item("au$index") { GeneratedAudioCards(ex.audios, vm) }
-    if (ex.photos.isNotEmpty()) item("p$index") {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { GeneratedPhotos(ex.photos, conversationId, 292.dp) }
-    }
-    if (ex.videos.isNotEmpty()) item("vi$index") { GeneratedVideoCards(ex.videos, vm) }
-    if (ex.miniapps.isNotEmpty()) item("ma$index") { com.wangzan101.mika.miniapp.ui.MiniAppCards(ex.miniapps) }
+    // 这一轮结束后留在后台运行的那一页的界面已随浏览器功能移除。
     if (ex.files.isNotEmpty()) item("f$index") {
         JumpHighlight(highlightKey == "f$index", reduceMotion) { FileCards(ex.files) }
     }
@@ -166,7 +155,6 @@ internal fun ExchangeStatus.isActive() =
  * 带着用户此刻的屏幕时上面是截图缩略图和「你此刻的屏幕 · App · 时刻」,附言在下面的气泡里(见 [UserMessage])。
  * 带着附件时上面是照片格子和文件卡片(见 [SentAttachments]),点开在 App 里的查看页看;写的话在下面另起一个气泡,路径那几行不显示。
  * 引用了前面的消息时最上面是引的那条(见 [SentQuote])。长按气泡弹出复制 / 引用 / 选择文字([key] 认是哪一条,见 [MessageArea])。
- * 在浏览器页上对着一页问的,最上面是「网页 · 网站」和选中的字(见 [SentPage]),页面说明那几行不显示。
  */
 @Composable
 internal fun UserBubble(
@@ -182,8 +170,7 @@ internal fun UserBubble(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val paged = remember(text) { AttachedPage.parse(text) }
-    val quoted = remember(text) { QuoteMessage.parseQuotes(paged.words) }
+    val quoted = remember(text) { QuoteMessage.parseQuotes(text) }
     val attached = remember(text) { AttachmentMessage.parse(quoted.words) }
     var showEdits by remember(key, editHistory.size) { mutableStateOf(false) }
     val maxHistoryHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.28f
@@ -238,7 +225,6 @@ internal fun UserBubble(
                     }
                 }
             }
-            paged.page?.let { SentPage(it, max) }
             quoted.quotes?.let { SentQuote(it, max) }
             if (attached.hasAttachments) {
                 SentAttachments(attached, conversationId, max) { item ->
@@ -247,7 +233,7 @@ internal fun UserBubble(
                 }
             }
             if (attached.hasAttachments && attached.words.isNotEmpty()) Spacer(Modifier.size(6.dp))
-            if ((!attached.hasAttachments || attached.words.isNotEmpty()) && (paged.page == null || quoted.words.isNotEmpty())) UserMessage(conversationId, attached.words.takeIf { attached.hasAttachments } ?: quoted.words, ChatThumbWidth) { words ->
+            if ((!attached.hasAttachments || attached.words.isNotEmpty()) && quoted.words.isNotEmpty()) UserMessage(conversationId, attached.words.takeIf { attached.hasAttachments } ?: quoted.words, ChatThumbWidth) { words ->
                 // 用户气泡是实色淡强调色 + 深字:选中的底色用稍浓一点的强调色,把手仍是强调色(画在气泡外面)
                 val colors = MikaTheme.colors
                 val bubble = colors.userBubble

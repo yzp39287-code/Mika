@@ -34,26 +34,11 @@ interface BuiltinShellPlatform {
     suspend fun launchHelper()
     /** 让正在跑的助手撤掉改动并退出;没有就什么都不做。 */
     fun stopHelper()
-    /** 删掉配对钥匙和交接口令;「用 root 启动」也一并关掉(解除配对就是停止手机操作,看门狗不再经 su 把助手起回来)。 */
+    /** 删掉配对钥匙和交接口令。 */
     fun forget()
     /** 没配对时收下过助手(是电脑经 USB 起的):它停了要告诉用户怎么再起,而不是当作从没设置过。持久化。 */
     fun usbStarted(): Boolean
     fun setUsbStarted(on: Boolean)
-    /** 「用 root 启动」此刻能不能用(用户的开关、有没有 su、su 上一次的答复);默认没有这条路。 */
-    fun rootStart(): RootStart = RootStart.Off
-    /**
-     * 经 su 以 shell 身份起助手(不等交接),返回 su 的答复:[SuAnswer.Granted] 时助手已在起,交接由引擎等;
-     * 手机上找不到 su 了为 null。失败抛异常(当作原因不明)。
-     */
-    suspend fun launchHelperAsRoot(): SuAnswer? = null
-    /** 记下 su 的答复,持久化;null 是忘掉上一次的拒绝(用户点了重试)。 */
-    fun setRootAnswer(answer: SuAnswer?) {}
-    /** 用户明确点了 Root 失败后的重试。返回 true 表示平台已发起异步授权,完成后会通知引擎。 */
-    fun requestRootStart(): Boolean = false
-    /** 此刻 Shizuku 的安装、运行和授权状态;默认不可用。 */
-    fun shizukuState(): ShizukuPlatformState = ShizukuPlatformState.Unavailable
-    /** 经 Shizuku 调起助手(不等交接);成功返回 null,失败返回具体原因。 */
-    suspend fun launchHelperViaShizuku(): BuiltinShellFailure? = BuiltinShellFailure.ShizukuNotRunning
     /** 本机 `adb tcpip` 端口上 Mika 的钥匙被信任过(用户点过「允许 USB 调试」):端口开着时 Mika 能自己起助手。持久化。 */
     fun localPortAuthorized(): Boolean = false
     fun setLocalPortAuthorized(on: Boolean) {}
@@ -93,17 +78,15 @@ object BuiltinShellFailures {
         AdbConnectionException.Reason.PROTOCOL -> BuiltinShellFailure.ConnectFailed
     }
 
-    /** 看门狗自己再试有没有用:钥匙被撤销、地址不合法、没 Wi-Fi、缺 Shizuku/授权要等用户或开关变化。 */
+    /** 看门狗自己再试有没有用:钥匙被撤销、地址不合法、没 Wi-Fi 要等用户或开关变化。 */
     fun retryable(f: BuiltinShellFailure) = f == BuiltinShellFailure.ConnectFailed ||
-        f == BuiltinShellFailure.HelperStartFailed || f == BuiltinShellFailure.ShizukuBindFailed ||
-        f == BuiltinShellFailure.Unknown
+        f == BuiltinShellFailure.HelperStartFailed || f == BuiltinShellFailure.Unknown
 }
 
 /**
  * 内置助手的状态与看门狗。[helper] 有值就是助手的 Binder 在手(Running);
- * 没有时:Mika 自己起得来(用户打开了「用 root 启动」且能用,或配过对)就先等 [graceMs](还活着的助手会在 Mika 进程起来后自己交接),
- * 再起一个:先经 su(见 [BuiltinShellPlatform.rootStart]),不行或没打开再经 adbd;失败按 [backoff] 重试。
- * su 拒绝或不回话时记下来,不再自己去问,等用户点重试。
+ * 没有时:Mika 自己起得来(配过对的无线调试或授权过的本机端口)就先等 [graceMs](还活着的助手会在 Mika 进程起来后自己交接),
+ * 再起一个:先经本机 `adb tcpip` 端口(见 [BuiltinShellPlatform.localPortAuthorized]),不行再经 adbd;失败按 [backoff] 重试。
  * 要起助手时无线调试关着,有 [autoOn] 就先替用户打开(条件和停下的规矩见 [WirelessDebuggingAutoOn])。
  */
 class BuiltinShellEngine(
@@ -138,21 +121,15 @@ class BuiltinShellEngine(
 
     override val paired: Boolean get() = platform.paired()
 
-    override val shizukuStart: Boolean
-        get() = platform.shizukuState().ready
-
     override val restart: HelperRestart get() = when {
-        platform.shizukuState().ready || (!platform.paired() && platform.shizukuState().installed) -> HelperRestart.Shizuku
         platform.paired() -> HelperRestart.Wireless
         platform.localPortAuthorized() -> HelperRestart.LocalPort
         platform.usbStarted() -> HelperRestart.UsbCommand
         else -> HelperRestart.None
     }
 
-    override val rootStart: Boolean get() = platform.rootStart() == RootStart.Ready
-
-    /** Mika 自己起得来助手:Shizuku 就绪、su、已配对的无线调试或授权过的本机端口。 */
-    private fun selfStart(): Boolean = platform.shizukuState().ready || rootStart || adbStart()
+    /** Mika 自己起得来助手:已配对的无线调试或授权过的本机端口。 */
+    private fun selfStart(): Boolean = adbStart()
 
     /** 经 adbd 起得来:配过无线调试,或本机 `adb tcpip` 端口认过 Mika 的钥匙。 */
     private fun adbStart(): Boolean = platform.paired() || platform.localPortAuthorized()
@@ -166,7 +143,6 @@ class BuiltinShellEngine(
      */
     private fun askLocalPort() {
         if (localPortAuthorization?.isCompleted == false || platform.paired() || platform.localPortAuthorized()) return
-        if (platform.rootStart() != RootStart.Off) return
         localPortAuthorization = scope.launch {
             val ok = runCatching { withContext(io) { platform.authorizeLocalPort() } }.getOrDefault(false)
             if (ok) platform.setLocalPortAuthorized(true)
@@ -181,21 +157,9 @@ class BuiltinShellEngine(
         else -> idleStatus()
     }
 
-    /**
-     * Mika 自己起不来、手里也没有助手时的状态:未配对、没用 root、电脑也没起过而装了 Shizuku 时报 Shizuku 缺哪一步;
-     * 否则看 root、电脑启动或未配对。
-     */
+    /** Mika 自己起不来、手里也没有助手时的状态:看电脑启动或未配对。 */
     private fun idleStatus(): BuiltinShellStatus =
-        if (!platform.paired() && platform.rootStart() == RootStart.Off && !platform.usbStarted() && platform.shizukuState().installed) {
-            BuiltinShellStatus.Failed(platform.shizukuState().failure())
-        } else {
-            wirelessOrRootIdleStatus()
-        }
-
-    private fun wirelessOrRootIdleStatus(): BuiltinShellStatus {
-        platform.rootStart().failure?.let { return BuiltinShellStatus.Failed(it) }
-        return if (platform.usbStarted()) BuiltinShellStatus.Failed(BuiltinShellFailure.UsbHelperStopped) else BuiltinShellStatus.NotPaired
-    }
+        if (platform.usbStarted()) BuiltinShellStatus.Failed(BuiltinShellFailure.UsbHelperStopped) else BuiltinShellStatus.NotPaired
 
     /** 开始看着助手:掉线就重起。只在功能打开时调。 */
     @Synchronized
@@ -209,8 +173,8 @@ class BuiltinShellEngine(
                     synchronized(this@BuiltinShellEngine) { failures = 0; retryJob?.cancel(); pendingImmediate = false }
                     lastError = null
                     autoOn?.reset()
-                    // 没配对、也没用 root 或 Shizuku 就来了:是电脑经 USB 起的。记下来,它停了才知道该怎么提示
-                    if (!platform.paired() && platform.rootStart() == RootStart.Off && !shizukuStart) {
+                    // 没配对就来了:是电脑经 USB 起的。记下来,它停了才知道该怎么提示
+                    if (!platform.paired()) {
                         platform.setUsbStarted(true)
                         askLocalPort()
                     }
@@ -227,9 +191,7 @@ class BuiltinShellEngine(
                 } else {
                     if (_status.value == BuiltinShellStatus.Running) _status.value = BuiltinShellStatus.Connecting
                     val alreadyImmediate = synchronized(this@BuiltinShellEngine) { pendingImmediate && retryJob?.isActive == true }
-                    if (!alreadyImmediate) {
-                        schedule(if (first) (if (shizukuStart) 0L else graceMs) else backoff.baseMs)
-                    }
+                    if (!alreadyImmediate) schedule(if (first) graceMs else backoff.baseMs)
                 }
                 first = false
             }
@@ -245,42 +207,14 @@ class BuiltinShellEngine(
     }
 
     /**
-     * 「用 root 启动」的开关或 su 的答复变了(用户在设置、引导页里打开、关掉、重新授权):助手不在就按新的情况从头再试;
-     * Mika 自己起不来了就照实改状态。
-     */
-    fun rootChanged() {
-        if (helper.value != null) return
-        synchronized(this) {
-            failures = 0
-            retryJob?.cancel()
-            retryJob = null
-            pendingImmediate = false
-        }
-        if (selfStart()) schedule(0) else _status.value = idleStatus()
-    }
-
-    /** Shizuku 状态或授权变了:有助手就保持运行;否则按新状态马上试或照实改状态。 */
-    fun shizukuChanged() {
-        synchronized(this) {
-            failures = 0
-            retryJob?.cancel()
-            retryJob = null
-            pendingImmediate = false
-        }
-        if (helper.value != null) return
-        if (selfStart()) schedule(0) else _status.value = idleStatus()
-    }
-
-    /**
      * 无线调试开关变了:刚打开就从头再试。关掉时只改状态,不马上替用户打开(用户可能是亲手关的),等要用助手时再说。
      * Mika 自己正在写这个开关时不跟着动:系统可能马上拨回去,由写的那一边判断。
      */
     fun wirelessDebuggingChanged() {
-        // 经 su 起助手不看无线调试
-        if (helper.value != null || !platform.paired() || rootStart) return
+        if (helper.value != null || !platform.paired()) return
         if (autoOn?.writing == true) return
         if (platform.wirelessDebugging() == false) {
-            if (!shizukuStart) _status.value = offStatus()
+            _status.value = offStatus()
             return
         }
         autoOn?.reset()
@@ -343,34 +277,6 @@ class BuiltinShellEngine(
     private suspend fun launchSteps() {
         synchronized(this) { pendingImmediate = false }
         if (helper.value != null) return
-        // Shizuku 就绪就先走它;不行时还有 root 或 adbd 就接着往下走
-        if (platform.shizukuState().ready) {
-            _status.value = BuiltinShellStatus.Connecting
-            val failure = attemptShizuku()
-            if (failure == null) {
-                lastError = null
-                _status.value = BuiltinShellStatus.Running
-                return
-            }
-            if (!rootStart && !adbStart()) {
-                failed(failure)
-                return
-            }
-        }
-        // 先走 root:不用配对、不用 Wi-Fi;不行时配过对就接着走无线调试
-        if (rootStart) {
-            _status.value = BuiltinShellStatus.Connecting
-            val failure = attemptRoot()
-            if (failure == null) {
-                lastError = null
-                _status.value = BuiltinShellStatus.Running
-                return
-            }
-            if (!adbStart()) {
-                failed(failure)
-                return
-            }
-        }
         // 本机 adb tcpip 端口:不用配对、不用 Wi-Fi;端口没开(多半是重启过)且没配对时,让用户插线再运行一次命令
         if (platform.localPortAuthorized()) {
             _status.value = BuiltinShellStatus.Connecting
@@ -411,47 +317,6 @@ class BuiltinShellEngine(
                     launchOnce()
                 }
             }
-        }
-    }
-
-    /** 经 Shizuku 起一次助手并等交接。 */
-    private suspend fun attemptShizuku(): BuiltinShellFailure? {
-        val failure = try {
-            withContext(io) { platform.launchHelperViaShizuku() }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            lastError = describe(e)
-            return BuiltinShellFailure.ShizukuBindFailed
-        }
-        if (failure != null) {
-            lastError = "shizuku: ${failure.name}"
-            return failure
-        }
-        if (withTimeoutOrNull(handoffTimeoutMs) { helper.first { it != null } } != null) return null
-        runCatching { platform.stopHelper() }
-        lastError = "helper handoff timed out (shizuku)"
-        return BuiltinShellFailure.ShizukuBindFailed
-    }
-
-    /** 经 su 起一次助手并等交接;su 的答复记下来(拒绝、不回话之后就不再自己去问)。 */
-    private suspend fun attemptRoot(): BuiltinShellFailure? {
-        val answer = try {
-            withContext(io) { platform.launchHelperAsRoot() }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            lastError = describe(e)
-            return BuiltinShellFailure.Unknown
-        } ?: return BuiltinShellFailure.RootUnavailable.also { lastError = "su not found" }
-        platform.setRootAnswer(answer)
-        return when (answer) {
-            SuAnswer.Granted ->
-                if (withTimeoutOrNull(handoffTimeoutMs) { helper.first { it != null } } != null) null
-                else BuiltinShellFailure.HelperStartFailed.also { lastError = "helper handoff timed out (root)" }
-            SuAnswer.Denied -> BuiltinShellFailure.RootDenied.also { lastError = "su denied" }
-            SuAnswer.NoAnswer -> BuiltinShellFailure.RootNoAnswer.also { lastError = "su did not answer" }
-            SuAnswer.WrongUid -> BuiltinShellFailure.RootNoShellUid.also { lastError = "su cannot switch to the shell uid" }
         }
     }
 
@@ -599,15 +464,6 @@ class BuiltinShellEngine(
             retryJob = null
             pendingImmediate = false
         }
-        // 用户看着 su 拒绝、没回话的提示点了重试:由平台明确再请求一次,未授权状态不会自动问 su
-        val s = _status.value
-        if (s is BuiltinShellStatus.Failed && s.reason in ROOT_ASKABLE) {
-            if (platform.requestRootStart()) {
-                _status.value = BuiltinShellStatus.Connecting
-                return
-            }
-            platform.setRootAnswer(null)
-        }
         // 用户点了重试:之前替用户打开无线调试时的拒绝不再算数(不允许的网络上系统会再问一次)
         autoOn?.reset()
         if (helper.value != null) {
@@ -633,10 +489,5 @@ class BuiltinShellEngine(
             platform.setPaired(false)
             _status.value = BuiltinShellStatus.NotPaired
         }
-    }
-
-    private companion object {
-        /** 点重试会再问 su 的几种失败。 */
-        val ROOT_ASKABLE = setOf(BuiltinShellFailure.RootDenied, BuiltinShellFailure.RootNoAnswer, BuiltinShellFailure.RootNoShellUid)
     }
 }

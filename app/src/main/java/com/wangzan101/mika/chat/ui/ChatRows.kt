@@ -1,7 +1,6 @@
 package com.wangzan101.mika.chat.ui
 
 import com.wangzan101.mika.cap.phone.setup.PhoneSetupPrompt
-import com.wangzan101.mika.cap.web.KeptPage
 import com.wangzan101.mika.core.frontdesk.DeskTaskView
 import com.wangzan101.mika.task.SteerNote
 import com.wangzan101.mika.task.SteerState
@@ -23,26 +22,19 @@ internal fun phoneSetupRow(need: PhoneSetupPrompt.Need?, conversationId: String?
  */
 internal fun chatItemKeys(
     exchanges: List<Exchange>,
-    kept: KeptPage?,
     phoneSetupRow: Int?,
     hasBlocked: Boolean,
-    calls: CallMarks = CallMarks.None,
     needs: List<String> = emptyList(),
     desk: DeskCards = DeskCards.None,
 ): List<String> = buildList {
-    if (exchanges.isEmpty() && !hasBlocked && calls.isEmpty()) add("empty")
+    if (exchanges.isEmpty() && !hasBlocked) add("empty")
     exchanges.forEachIndexed { index, ex ->
-        calls.before(index).forEach { add(it.key) }
-        if (timeMarkAt(exchanges, index, calls) != null) add(timeMarkKey(index))
+        if (timeMarkAt(exchanges, index) != null) add(timeMarkKey(index))
         // 前台的一行:用户气泡、前台的话(没话时也占一行)
         if (ex.deskReply != null) {
             if (ex.goal.isNotEmpty()) add("u$index")
             add("r$index")
             desk.at(index).forEach { add(deskCardKey(it.taskId)) }
-            if (ex.audios.isNotEmpty()) add("au$index")
-            if (ex.deskPhotos.isNotEmpty()) add("p$index")
-            if (ex.deskVideos.isNotEmpty()) add("vi$index")
-            if (ex.miniapps.isNotEmpty()) add("ma$index")
             if (ex.files.isNotEmpty()) add("f$index")
             return@forEachIndexed
         }
@@ -52,16 +44,10 @@ internal fun chatItemKeys(
         if (directCardShown(ex)) add("s$index")
         if (!ex.draft.isNullOrBlank()) add("d$index")
         add("r$index")
-        if (KeptRow.of(ex, kept) != null) add("k$index")
-        if (ex.audios.isNotEmpty()) add("au$index")
-        if (ex.photos.isNotEmpty()) add("p$index")
-        if (ex.videos.isNotEmpty()) add("vi$index")
-        if (ex.miniapps.isNotEmpty()) add("ma$index")
         if (ex.files.isNotEmpty()) add("f$index")
         if (ex.runId != null && (ex.memoryNotes.isNotEmpty() || ex.skillNotes.isNotEmpty())) add("m$index")
         if (phoneSetupRow == index) add("ps$index")
     }
-    calls.tail.forEach { add(it.key) }
     needs.forEach { add(needCardKey(it)) }
     if (phoneSetupRow == -1 && exchanges.isNotEmpty()) add("phone-setup")
     if (hasBlocked) add("blocked")
@@ -73,13 +59,11 @@ internal fun chatItemKeys(
  */
 internal fun chatItemCount(
     exchanges: List<Exchange>,
-    kept: KeptPage?,
     phoneSetupRow: Int?,
     hasBlocked: Boolean,
-    calls: CallMarks = CallMarks.None,
     needs: List<String> = emptyList(),
     desk: DeskCards = DeskCards.None,
-): Int = chatItemKeys(exchanges, kept, phoneSetupRow, hasBlocked, calls, needs, desk).size
+): Int = chatItemKeys(exchanges, phoneSetupRow, hasBlocked, needs, desk).size
 
 /**
  * 前台派出的每件事的卡片挂在哪一轮下面:挂在第一次派出它的那一轮([Exchange.deskCards]),前台名单上还有它([views])才画。
@@ -126,10 +110,9 @@ internal val Exchange.timeMs: Long? get() = atMs ?: startedAt.takeIf { it > 0L }
 
 /**
  * 第 [index] 轮上面那行时间的时刻:第一轮有时刻就画,之后离上一个有时刻的轮隔了 [TIME_MARK_GAP_MS] 以上才画;
- * 这一轮前面紧挨着通话行(通话行自己带时间)、或这一轮没有时刻时为 null。
+ * 这一轮没有时刻时为 null。
  */
-internal fun timeMarkAt(exchanges: List<Exchange>, index: Int, calls: CallMarks): Long? {
-    if (calls.before(index).isNotEmpty()) return null
+internal fun timeMarkAt(exchanges: List<Exchange>, index: Int): Long? {
     val at = exchanges.getOrNull(index)?.timeMs ?: return null
     val previous = (index - 1 downTo 0).firstNotNullOfOrNull { exchanges[it].timeMs }
     return at.takeIf { previous == null || at - previous > TIME_MARK_GAP_MS }
@@ -137,7 +120,7 @@ internal fun timeMarkAt(exchanges: List<Exchange>, index: Int, calls: CallMarks)
 
 /** 目标消息在 [chatItemKeys] 里的 key;轮次或消息已经不在了时返回 null。 */
 internal fun chatTargetKey(exchanges: List<Exchange>, target: ChatTarget): String? {
-    if (target is ChatTarget.Call) return callStartKey(target.callId)
+    if (target is ChatTarget.Call) return null
     val runId = (target as? ChatTarget.Status)?.runId
     val turn = if (runId == null) target.turnIndex else exchanges.indexOfFirst { it.runId == runId }
     val ex = exchanges.getOrNull(turn) ?: return null
@@ -151,7 +134,7 @@ internal fun chatTargetKey(exchanges: List<Exchange>, target: ChatTarget): Strin
         is ChatTarget.Reply -> turnStartKey(turn, ex)
         is ChatTarget.Files -> if (ex.files.isNotEmpty()) "f$turn" else turnStartKey(turn, ex)
         is ChatTarget.Status -> "r$turn"
-        is ChatTarget.Call -> callStartKey(target.callId)
+        is ChatTarget.Call -> null
     }
 }
 

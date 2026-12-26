@@ -6,7 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.rememberSaveable
 
 import com.wangzan101.mika.R
-import com.wangzan101.mika.export.ExportConversationDialog
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
@@ -72,7 +71,7 @@ import com.wangzan101.mika.ui.theme.MikaMotion
 import com.wangzan101.mika.ui.theme.MikaTheme
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
-import com.wangzan101.mika.browser.ui.findActivity
+import com.wangzan101.mika.ui.findActivity
 import com.wangzan101.mika.ui.LocalAdaptiveLayout
 
 /**
@@ -268,7 +267,6 @@ fun ChatWithDrawer(
     var actingProject by remember { mutableStateOf<Pair<Project, Rect>?>(null) }
     var creatingProject by remember { mutableStateOf(false) }
     var renamingProject by remember { mutableStateOf<Project?>(null) }
-    var envProject by remember { mutableStateOf<Project?>(null) }
     var confirmingProject by remember { mutableStateOf<Pair<Project, ProjectDeleteImpact>?>(null) }
     /** 菜单出现的进度:0 是没有,1 是完全出来;关了动画时直接到位。 */
     val lift = remember { Animatable(0f) }
@@ -293,7 +291,6 @@ fun ChatWithDrawer(
     }
     /** 正在改名的那条。 */
     var renaming by remember { mutableStateOf<DrawerConversation?>(null) }
-    var exporting by remember { mutableStateOf<DrawerConversation?>(null) }
     /** 要删的那条和删它会连带什么;确认弹窗开着。 */
     var confirming by remember { mutableStateOf<Pair<DrawerConversation, DeleteImpact>?>(null) }
     var lastReset by remember { mutableIntStateOf(resetKey) }
@@ -620,8 +617,6 @@ fun ChatWithDrawer(
                 onArchive = { closeMenu { archiveWithUndo(id, item.title) } },
                 onUnarchive = { closeMenu { vm.unarchiveConversation(id) } },
                 onRename = { closeMenu { renaming = item } },
-                onTerminal = { closeMenu { activity?.let { a -> com.wangzan101.mika.ui.terminal.TerminalLauncher.open(a, id, item.title) } } },
-                onExport = { closeMenu { exporting = item } },
                 onDelete = { closeMenu { confirming = item to vm.deleteImpact(id) } },
                 onSelect = {
                     closeMenu {
@@ -643,14 +638,6 @@ fun ChatWithDrawer(
                 project, bounds, progress = { lift.value },
                 onNewChat = { closeMenu { close { vm.newConversation(project.id); onRegularChat() } } },
                 onRename = { closeMenu { renamingProject = project } },
-                onEnv = { closeMenu { envProject = project } },
-                onTerminal = {
-                    closeMenu {
-                        activity?.let { a ->
-                            com.wangzan101.mika.ui.terminal.TerminalLauncher.openWorkspace(a, WorkspaceKey.Project(project.id), project.name)
-                        }
-                    }
-                },
                 onDelete = { closeMenu { confirmingProject = project to vm.projectDeleteImpact(project.id) } },
                 onDismiss = { closeMenu() },
             )
@@ -683,11 +670,6 @@ fun ChatWithDrawer(
             },
             onDismiss = { renamingProject = null },
         )
-    }
-    envProject?.let { project ->
-        (context.applicationContext as? com.wangzan101.mika.MikaApp)?.projectEnv?.let { store ->
-            ProjectEnvDialog(project, store, onDismiss = { envProject = null })
-        }
     }
     confirmingProject?.let { (project, impact) ->
         DeleteProjectDialog(
@@ -735,9 +717,6 @@ fun ChatWithDrawer(
             },
             onDismiss = { confirmingMany = null },
         )
-    }
-    exporting?.let { item ->
-        item.id?.let { id -> ExportConversationDialog(id, item.title, onDismiss = { exporting = null }) }
     }
 }
 }

@@ -5,8 +5,7 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * 网页鼠标([com.wangzan101.mika.core.cap.web.cdp.InputPacing])和手机手势([com.wangzan101.mika.core.cap.phone.GesturePacing])
- * 共用的节奏原件:区间里有界地随机取值、略带弧度的二次贝塞尔、两头慢中间快的缓动。
+ * 手机手势([com.wangzan101.mika.core.cap.phone.GesturePacing])用的节奏原件:区间里有界地随机取值、略带弧度的二次贝塞尔、两头慢中间快的缓动。
  */
 object Pace {
     /** [r] 里随机取一个(含两端);区间只有一个值时就是它。 */

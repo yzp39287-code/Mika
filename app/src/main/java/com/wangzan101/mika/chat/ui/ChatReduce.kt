@@ -159,7 +159,7 @@ internal object ChatReduce {
         if (DeskTurn.isDesk(t)) {
             val status = DeskTurn.failure(t)?.let { ExchangeStatus.Failed(it) } ?: ExchangeStatus.Done(t.outcome, null)
             return Exchange(t.userText, emptyList(), status, live = false, runId = t.runId, deskReply = t.outcome, deskTasks = t.deskTasks,
-                callId = t.callId, atMs = t.atMs, miniapps = t.miniapps, photos = t.photos, videos = t.videos, audios = t.audios,
+                callId = t.callId, atMs = t.atMs,
                 edited = t.edited, editHistory = t.editHistory, via = t.via)
         }
         val status = when (t.status) {
@@ -181,11 +181,7 @@ internal object ChatReduce {
         }
         return Exchange(t.userText, emptyList(), status, live = false, runId = t.runId,
             memoryNotes = t.memoryNotes, usedMemory = t.usedMemory, skillNotes = t.skillNotes,
-            audios = t.audios,
-            photos = t.photos,
-            videos = t.videos,
-            miniapps = t.miniapps,
-            keptPage = t.keptPage, keptPageClosed = t.keptPageClosed, atMs = t.atMs, edited = t.edited, editHistory = t.editHistory,
+            atMs = t.atMs, edited = t.edited, editHistory = t.editHistory,
             steers = t.steers.mapIndexed { i, text ->
                 SteerNote("turn-$i", text, SteerState.Joined, t.interruptedReplies.getOrNull(i)?.takeIf(String::isNotEmpty),
                     t.finishedReplies.getOrNull(i)?.takeIf(String::isNotEmpty))

@@ -9,7 +9,7 @@ import java.util.UUID
 
 /**
  * 一个任务进行中插的话的收发、去向与撤回。原 TaskRun 里的插话逻辑整体搬到这里。
- * 需要读的 TaskRun 瞬时字段([loop]/[stopPressed]/[mcpExternalId])经 lambda 注入,读当前值。
+ * 需要读的 TaskRun 瞬时字段([loop]/[stopPressed])经 lambda 注入,读当前值。
  */
 internal class SteerCoordinator(
     private val service: TaskService,
@@ -18,7 +18,6 @@ internal class SteerCoordinator(
     private val inbox: RunInbox,
     private val loop: () -> AgentLoop?,
     private val stopPressed: () -> Boolean,
-    private val mcpExternalId: () -> String?,
 ) {
     /** 插话撤掉的那段回复,等这一批插话里第一句交给模型时挂到它上面。 */
     private val steerJoin = SteerJoin()
@@ -42,23 +41,7 @@ internal class SteerCoordinator(
         }
     }
 
-    /** 远程追加只归当前任务;与状态发布互斥,收件箱再原子核对是否已经结束/取消。 */
-    fun steerRemote(text: String): String? = synchronized(state.publishLock) delivery@{
-        if (state.ended || stopPressed() || mcpExternalId() == null || state._state.value !is TaskState.Running) return@delivery null
-        if (loop()?.state?.value?.let { it !is TaskState.Running } == true) return@delivery null
-        val id = UUID.randomUUID().toString()
-        synchronized(service.taskState.shownLock) {
-            // 先记消息,再唤醒模型;消费事件可能紧跟着发生,不能把 Joined 改回 Received。
-            state._steers.value = state._steers.value + SteerNote(id, text, SteerState.Received, remote = true)
-            if (inbox.steerCurrent(id, text) != InputReceipt.Accepted) {
-                state._steers.value = state._steers.value.filterNot { it.id == id }
-                return@delivery null
-            }
-            id
-        }
-    }
-
-    /** 撤回手机上插的、模型还没取走的那句;已取走、已收尾或是电脑追加的(收件箱拒绝)返回 false,去向不变。 */
+    /** 撤回手机上插的、模型还没取走的那句;已取走、已收尾返回 false,去向不变。 */
     fun withdrawSteer(messageId: String): Boolean = synchronized(service.taskState.shownLock) {
         if (!inbox.withdrawSteer(messageId)) return@synchronized false
         markSteers(setOf(messageId), SteerState.Withdrawn)

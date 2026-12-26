@@ -6,16 +6,13 @@ import com.wangzan101.mika.core.prompt.Feedback
 import com.wangzan101.mika.core.run.RunOrigin
 import com.wangzan101.mika.core.model.Author
 import com.wangzan101.mika.core.learn.knowledge.AppCandidates
-import com.wangzan101.mika.core.learn.knowledge.ChannelAdvisor
 import com.wangzan101.mika.core.learn.knowledge.KnowledgeEntry
 import com.wangzan101.mika.core.learn.memory.MemoryContext
 import com.wangzan101.mika.core.learn.memory.ProfileContext
-import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.learn.knowledge.toolsNote
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
-import com.wangzan101.mika.core.proactive.ObservedContext
 import com.wangzan101.mika.core.run.record.Redactor
 import com.wangzan101.mika.core.run.record.RunEvent
 import com.wangzan101.mika.core.run.RunInbox
@@ -41,8 +38,7 @@ internal suspend fun AgentLoop.prepareOpening(raw: String, rawPrior: List<Turn>)
     taskText = task
     latestWords = ownWords(raw, opening)
     val priorTurns = shots.collapse(rawPrior)
-    // 通知提醒那一轮没有用户的话,不算进「之前几轮用户说的话」
-    earlierGoals = priorTurns.filterNot(NoticeTurn::isNotice).map { it.userText }
+    earlierGoals = priorTurns.map { it.userText }
     // 之前几轮用户自己的话也算用户说过的:「记住刚才的地址」能引上一轮说的地址
     earlierGoals.forEach { utterances?.addEarlier(UserWords.said(it, tools)) }
     // 前台派来的任务:用户是在前台对话里说的,那边的话同样算
@@ -51,11 +47,8 @@ internal suspend fun AgentLoop.prepareOpening(raw: String, rawPrior: List<Turn>)
     // 仅「上一轮用户明确确认 + 再上一轮助手建议/提问」可供 memory_save 跨轮引用;更早轮次与助手原文不收。
     val confirmation = rawPrior.lastOrNull()
     val proposal = rawPrior.dropLast(1).lastOrNull()
-    // 对话里有通知提醒(第三方文字)时不开这个例外:提醒那一轮就是以问句收尾的,用户回一句「好的」不能成为引用通知内容的依据。
-    // 看的是存着的全部轮次:提醒隔了几轮之后,助手的回答里照样可能转述着通知。
-    // 这次任务带着「从通知里得来的」那一段时也不开:上一轮的建议可能就是照着那一段说的,用户回一句「好的」
-    // 不能让里面的事变成「用户说的」记忆。用户明说的(本轮原话里有的)照常能记。
-    if (confirmation != null && proposal != null && !NoticeTurn.tainted(rawPrior) && observed == null) {
+    // 用户明说的(本轮原话里有的)照常能记。
+    if (confirmation != null && proposal != null) {
         utterances?.addPreviousConfirmation(UserWords.said(confirmation.userText, tools), proposal.outcome, proposal.status)
     }
     utterances?.add(UserWords.said(opening?.words ?: raw, tools))
@@ -64,7 +57,7 @@ internal suspend fun AgentLoop.prepareOpening(raw: String, rawPrior: List<Turn>)
     // 上次没读出记忆文件(密钥库一时不可用)就再读一次;还读不出就这次不带记忆
     // 产品路径用 Auto:记忆总量装得下就全量注入(不漏检索),装不下才退回检索
     val block = memory?.takeIf { it.reloadIfNeeded() }?.let {
-        MemoryContext.build(it.items.value, PageValues.plain(task), priorTurns.lastOrNull()?.userText?.let(PageValues::plain), tools.legacy::rewrite,
+        MemoryContext.build(it.items.value, task, priorTurns.lastOrNull()?.userText, tools.legacy::rewrite,
             mode = MemoryContext.Mode.Auto, contextTokens = model.capabilities.contextTokens)
     }
     if (block?.message != null) {
@@ -79,8 +72,8 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
     val installed = try { installedApps() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     val labels = installed.toMap()
     openingMark("apps")
-    // 按字找 App、知识、技能用原字(小应用页面值的标记去掉,见 PageValues);交给模型的照旧是 opening.task
-    val words = PageValues.plain(opening.task)
+    // 按字找 App、知识、技能用原话
+    val words = opening.task
     val matched = knowledge?.matchTask(words, Int.MAX_VALUE, installed).orEmpty()
     openingMark("knowledge")
     stages?.prepare(latestWords, installed, matched)
@@ -99,19 +92,15 @@ internal suspend fun AgentLoop.prepareHistory(opening: LoopOpening): LoopHistory
             if (tools.definitions().any { it.name == HISTORY_READ }) Feedback.format("history_hint", "turns" to prior) else prior
         },
         memory = listOfNotNull(ProfileContext.render(profileSnapshot), opening.memoryMessage).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
-        observed = observed,
         deskNote = deskNote,
         taskSource = taskSourceNote(provenance.origin),
-        channel = listOfNotNull(if (knowledge != null) channelLine(matched) else null, AppCandidates.line(candidates)).joinToString("\n").ifEmpty { null },
+        channel = AppCandidates.line(candidates),
         knowledge = matched, knowledgeNote = toolsNote(tools.scriptsOffered()), withLinks = flags.deepLinks,
-        miniapps = miniapps,
         skillsIndex = index,
         taskImages = opening.screen?.images.orEmpty(), screens = opening.screen?.details.orEmpty(),
     )
     val history = start.messages.toMutableList()
     openingMark("context")
-    // 带了「从通知里得来的」那一段:记一笔(只记长度)。给了就算,不看最后放没放得下
-    observed?.let { emit(RunEvent.State(now(), ObservedContext.RUN_STATE, it.length.toString())) }
     start.knowledge.filter { it.trial }.forEach { emit(RunEvent.State(now(), "knowledge_trial_used", it.name)) }
     // 链接只在 open_link 可用时给,且只放行真的给了模型的那几份
     if (flags.deepLinks) start.knowledge.forEach { tools.allowLinks(it) }
@@ -162,12 +151,6 @@ internal suspend fun AgentLoop.appendRuntimeState(history: MutableList<Message>,
  * 给模型的那句带着固定的英文说明、插话标记,后面还可能接着运行时状态,不能拿来判断用户用的语言。
  */
 internal fun AgentLoop.ownWords(raw: String, shown: UserScreenTurns.Rendered?): String = UserWords.typed(shown?.words ?: raw, tools)
-
-internal suspend fun AgentLoop.channelLine(matched: List<KnowledgeEntry>): String? {
-    val facts = channelFacts ?: return null
-    val f = try { facts() } catch (e: CancellationException) { throw e } catch (e: Exception) { return null }
-    return ChannelAdvisor.line(matched, tools.skillCatalog, f)
-}
 
 /**
  * 插话是独立的真实用户行;只在两步之间追加,绝不改写已经发给模型的消息。

@@ -79,8 +79,6 @@ object StatusCopy {
         // 引导页把每一步都讲清楚了,不再弹说明
         is Problem.PhoneHelper -> when {
             PhoneSetupCopy.canReconnect(p.status) -> Fix.RetryPhoneHelper
-            (p.status as? BuiltinShellStatus.Failed)?.reason == BuiltinShellFailure.ShizukuNotInstalled ||
-                (p.status as? BuiltinShellStatus.Failed)?.reason == BuiltinShellFailure.ShizukuPermissionNeeded -> Fix.OpenPhoneHelper
             // 这个 Wi-Fi 还没允许无线调试:直接去亲手打开一次(系统会问要不要允许)
             (p.status as? BuiltinShellStatus.Failed)?.fix == BuiltinShellFix.OpenWirelessDebugging -> Fix.OpenWirelessDebugging
             else -> Fix.OpenPhoneSetup
@@ -122,15 +120,6 @@ object StatusCopy {
                 // 电脑起的助手停了:标题照实说,下面一句说怎么再起
                 else if (st.reason == BuiltinShellFailure.UsbHelperStopped) BannerCopy(
                     PhoneSetupCopy.failure(st.reason).title, PhoneSetupCopy.failure(st.reason).body, tr(R.string.view),
-                )
-                // 「用 root 启动」用不了:标题说原因,下面一句说怎么办;拒绝、没回应的直接给重试
-                else if (st.reason in PhoneSetupCopy.ROOT_FAILURES) BannerCopy(
-                    PhoneSetupCopy.failure(st.reason).title, PhoneSetupCopy.failure(st.reason).body,
-                    if (PhoneSetupCopy.canReconnect(st)) PhoneSetupCopy.RECONNECT else tr(R.string.view),
-                )
-                else if (st.reason in PhoneSetupCopy.SHIZUKU_FAILURES) BannerCopy(
-                    PhoneSetupCopy.failure(st.reason).title, PhoneSetupCopy.failure(st.reason).body,
-                    if (PhoneSetupCopy.canReconnect(st)) PhoneSetupCopy.RECONNECT else tr(R.string.fix_it),
                 )
                 else if (st.reason == BuiltinShellFailure.WifiNotAllowed) BannerCopy(
                     PhoneSetupCopy.failure(st.reason).title, PhoneSetupCopy.WIFI_NOT_ALLOWED_LINE, tr(R.string.heads_up_action),
@@ -210,29 +199,5 @@ object StatusCopy {
             tr(R.string.explain_notif), tr(R.string.explain_notif_body),
             tr(R.string.allow), Fix.AllowNotifications,
         )
-    }
-
-    /**
-     * 任务卡片上跑命令这一步的说明:「正在处理文件:<命令前 40 字>」,联网时注明「可联网」。
-     * 运行环境对用户不可见,字面上不说沙箱。
-     */
-    fun sandboxCommand(command: String, network: Boolean): String = sandboxLine(tr(R.string.sandbox_command_prefix), command, 40, network)
-
-    /** 跑技能脚本时:「正在运行脚本」。 */
-    fun sandboxScript(network: Boolean): String = tr(R.string.sandbox_script) + if (network) " · $SANDBOX_ONLINE" else ""
-
-    /** 命令里 `mika progress` 报的进度。 */
-    fun sandboxProgress(text: String, network: Boolean): String = sandboxLine("", text, 60, network)
-
-    val SANDBOX_ONLINE: String get() = tr(R.string.sandbox_online)
-
-    /** 工具在等运行环境准备好时。 */
-    val RUNTIME_PREPARING: String get() = tr(R.string.runtime_preparing)
-
-    private fun sandboxLine(prefix: String, text: String, max: Int, network: Boolean): String {
-        // 和 `mika progress` 一样去掉控制字符、零宽与改写方向的字符,卡片上显示的就是实际的命令
-        val one = com.wangzan101.mika.cap.sandbox.BridgeProtocol.cleanProgress(text.replace(Regex("\\s+"), " "))
-        val cut = if (one.codePointCount(0, one.length) > max) one.substring(0, one.offsetByCodePoints(0, max)) + "…" else one
-        return prefix + cut + if (network) " · $SANDBOX_ONLINE" else ""
     }
 }

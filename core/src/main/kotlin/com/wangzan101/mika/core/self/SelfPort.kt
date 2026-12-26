@@ -30,30 +30,13 @@ interface SelfPort {
     /** 把文字写进剪贴板;只写不读。 */
     suspend fun copy(text: String): Boolean
 
-    // ---- 用户浏览器(B 阶段) ----
+    // ---- 用户浏览器(只读状态与登录核对) ----
 
     /** 用户浏览器此刻的样子;只读。 */
     suspend fun browserState(): SelfBrowserState = SelfBrowserState()
 
-    /** 在用户看得见的浏览器里打开一页;[show] 为 false 时只放进后台标签(需要多标签)。 */
-    suspend fun openInBrowser(url: String, show: Boolean, reason: String?): SelfResult =
-        SelfResult(ok = false, reason = "not_supported")
-
-    /** 用浏览器默认搜索引擎搜索并打开结果页。 */
-    suspend fun searchInBrowser(query: String, show: Boolean): SelfResult =
-        SelfResult(ok = false, reason = "not_supported")
-
-    /** 站点登记表:登录状态与最近的验证码/风控记录。 */
-    suspend fun sites(): List<SelfSite> = emptyList()
-
-    /** 打开「给 Mika 登录」页,让用户自己登录 [host]。 */
-    suspend fun loginSite(host: String): SelfResult = SelfResult(ok = false, reason = "not_supported")
-
     /** 用户说登录好了:核对一次并记下登录状态。 */
     suspend fun confirmLogin(): SelfResult = SelfResult(ok = false, reason = "not_supported")
-
-    /** 常用网站:list / add / remove;[host] 在 add/remove 时必填。返回改动后的列表。 */
-    suspend fun favorites(op: String, host: String?): List<SelfFavorite> = emptyList()
 }
 
 /** 用户浏览器此刻的样子;不含历史。 */
@@ -68,20 +51,12 @@ data class SelfBrowserState(
     val multiTab: Boolean = false,
 )
 
-/** 站点登记表的一项。 */
-data class SelfSite(val host: String, val loggedIn: Boolean, val challenged: Boolean = false)
-
-/** 常用网站的一格。 */
-data class SelfFavorite(val host: String, val loggedIn: Boolean)
-
-
 /** Mika 自己的顶层页面;只给这些,不给权限/root/开发者等高级子页。 */
 enum class SelfScreen(val wire: String) {
     Chat("chat"),
     Settings("settings"),
     Memory("memory"),
     Plans("plans"),
-    Browser("browser"),
     Models("models"),
     Usage("usage"),
     About("about"),

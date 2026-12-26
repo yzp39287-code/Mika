@@ -4,7 +4,6 @@ import com.wangzan101.mika.core.learn.knowledge.KnowledgeStore
 import com.wangzan101.mika.core.learn.knowledge.GuideCatalog
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
-import com.wangzan101.mika.core.cap.sandbox.FakeSandbox
 import com.wangzan101.mika.core.screen.uistate.ActionResult
 import com.wangzan101.mika.core.testing.FakeChatModel
 import com.wangzan101.mika.core.testing.InterruptibleStream
@@ -20,27 +19,18 @@ import com.wangzan101.mika.core.testing.fakeModel
 import com.wangzan101.mika.core.testing.field
 import com.wangzan101.mika.core.testing.label
 import com.wangzan101.mika.core.tool.FakeScreen
-import com.wangzan101.mika.core.tool.ScriptWebPort
 import com.wangzan101.mika.core.tool.ToolDispatcher
 import com.wangzan101.mika.core.safety.verify.Verifier
-import com.wangzan101.mika.core.agent.AttachedPage
-import com.wangzan101.mika.core.cap.web.FakeWebPort
-import com.wangzan101.mika.core.cap.web.PageText
-import com.wangzan101.mika.core.cap.web.ScriptRun
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneOffset
-import com.wangzan101.mika.core.testing.WEB_SCRIPT_TOOL
 import com.wangzan101.mika.core.assembly.toolDispatcher
 
 /**
@@ -99,25 +89,6 @@ class LoopScenarioTest {
         assertEquals(listOf("tap @e2 s1"), screen.calls)
         assertTrue(checker.requests.isEmpty())
         snapshot("a_simple_phone", end, "main" to main)
-    }
-
-    // (b) 网页:打开站点后按域名注入站点知识;沙箱在
-    @Test fun webTaskWithSiteKnowledge() = runTest {
-        val web = FakeWebPort().apply {
-            title = "知乎"
-            page = pageText("https://www.zhihu.com/hot", "知乎", "热榜\n1. 今日话题")
-        }
-        val main = fakeModel("main") {
-            call("web_navigate", "url" to "https://www.zhihu.com/hot")
-            call("web_read_page")
-            answer("知乎热榜第一是「今日话题」")
-        }
-        val tools = toolDispatcher(FakeScreen(), skills = catalog, web = web, sandbox = FakeSandbox())
-        val end = loop(main, tools, knowledge = bundled, skills = catalog).run("用网页看一下知乎热榜")
-        assertTrue("$end", end is TaskState.Succeeded)
-        val refs = main.requests[1].messages.contextBodies(ContextKind.SiteKnowledge)
-        assertEquals(1, refs.size)
-        snapshot("b_web_site_knowledge", end, "main" to main)
     }
 
     // (c) 空回复:只提醒一次;最终回答分块到达,按顺序拼起来
@@ -200,30 +171,6 @@ class LoopScenarioTest {
         assertTrue("$end", end is TaskState.Succeeded)
         assertEquals(listOf("type @e1 咖啡", "tap @e2 s1"), screen.calls)
         snapshot("f_batch_steps", end, "main" to main)
-    }
-
-    // (g) 页面脚本:普通子步执行,不可逆的子步被拦下不执行
-    @Test fun browserScriptWithGatedSubAction() = runTest {
-        val web = FakeWebPort().apply {
-            elements = listOf(button("@e1", "搜索", 100).copy(resourceId = "#go"), button("@e2", "提交订单", 300).copy(resourceId = "#order"))
-        }
-        val port = ScriptWebPort(web) { b ->
-            b.call("snapshot", JsonObject(emptyMap()))
-            b.call("tap", buildJsonObject { put("ref", "@e1") })
-            b.call("snapshot", JsonObject(emptyMap()))
-            b.call("tap", buildJsonObject { put("ref", "@e2") })
-            ScriptRun.Done("\"unreachable\"")
-        }
-        val main = fakeModel("main") {
-            call("web_navigate", "url" to "https://shop.example.com/")
-            call(WEB_SCRIPT_TOOL, "code" to "await mika.tap('@e1'); await mika.tap('@e2')")
-            reportFailure("下单需要用户确认,脚本没有执行")
-        }
-        val end = loop(main, toolDispatcher(FakeScreen(), web = port)).run("搜一下再下单")
-        assertTrue("$end", end is TaskState.Failed)
-        assertEquals(1, web.calls.count { it.startsWith("tapRef") })
-        assertTrue("confirmation_required" in main.lastResult(2))
-        snapshot("g_browser_script_gated", end, "main" to main)
     }
 
     // (h) 服务出错:限流、网络、5xx 都是一时的故障,重发同一个请求(模型看到的内容不变),接着做完
@@ -354,53 +301,6 @@ class LoopScenarioTest {
         assertEquals(CHINESE_ANSWER, (end as TaskState.Succeeded).answer)
         assertEquals(0, main.remaining)
         assertEquals(3, main.requests.size)
-    }
-
-    // 浏览器页上问:那句话以页面说明(固定的英文)开头,语言提示和回答的语言检查只看用户打的字,中文回答不退回
-    @Test fun browserPageAnswerFollowsTheUserWords() = runTest {
-        val attached = AttachedPage.Page("https://shop.example.com/s?k=降噪耳机", "降噪耳机 - 搜索结果")
-        val web = FakeWebPort().apply {
-            title = attached.title
-            page = pageText(attached.url, attached.title, "入耳式降噪耳机 B2 Pro 649 元\n头戴式降噪耳机 C3 Max 899 元")
-        }
-        val answer = "这页里 700 元以内的只有入耳式降噪耳机 B2 Pro,价格 649 元;头戴式的 C3 Max 要 899 元,超出了预算,所以选 B2 Pro。"
-        val main = fakeModel("main") {
-            call("web_read_page")
-            answer(answer)
-        }
-        val end = loop(main, toolDispatcher(FakeScreen(), web = web)).run(AttachedPage.compose(attached, "这页里 700 以内的挑一个"))
-        assertEquals(answer, (end as TaskState.Succeeded).answer)
-        assertEquals(2, main.requests.size)
-        val hint = main.requests[0].messages.runtimeState()
-        assertTrue(hint, "latest message: \"这页里 700 以内的挑一个\"" in hint)
-    }
-
-    // 浏览器页上插话带着新选中的字:语言提示引插话里打的字,中文回答不退回
-    @Test fun browserPageSteerFollowsTheUserWords() = runTest {
-        browserPageSteer("就看选中的这个", quoted = "就看选中的这个")
-    }
-
-    // 插话只选了字、没打字:语言提示沿用开局那句,中文回答不退回
-    @Test fun selectionOnlySteerKeepsTheOpeningWords() = runTest {
-        browserPageSteer("", quoted = "这页里 700 以内的挑一个")
-    }
-
-    /** 在英文标题的页面上用中文开局,插话带着新选中的字和 [words];模型直接给中文回答。 */
-    private suspend fun browserPageSteer(words: String, quoted: String) {
-        val attached = AttachedPage.Page("https://shop.example.com/s?k=headphones", "Noise Cancelling Headphones - Search Results")
-        val web = FakeWebPort().apply {
-            title = attached.title
-            page = pageText(attached.url, attached.title, "入耳式降噪耳机 B2 Pro 649 元\n头戴式降噪耳机 C3 Max 899 元")
-        }
-        val answer = "选中的是入耳式降噪耳机 B2 Pro,价格 649 元,在 700 元以内;头戴式的 C3 Max 要 899 元,超出了预算,所以选 B2 Pro。"
-        val main = fakeModel("main") { answer(answer) }
-        val inbox = RunInbox().apply { send(RunInput.Steer("m1", AttachedPage.compose(attached.copy(selection = "B2 Pro 649"), words))) }
-        val end = loop(main, toolDispatcher(FakeScreen(), web = web))
-            .run(RunSpec(RunId("r1"), AttachedPage.compose(attached, "这页里 700 以内的挑一个"), "thread-1"), inbox)
-        assertEquals(answer, (end as TaskState.Succeeded).answer)
-        assertEquals(1, main.requests.size)
-        val hint = main.requests[0].messages.runtimeState()
-        assertTrue(hint, "latest message: \"$quoted\"" in hint)
     }
 
     // 引了 Mika 之前的一段英文回答、再打一句短中文:按整句算会判成换了语言;引的那段不算用户的话,语言提示引打的字,中文回答不退回
@@ -534,7 +434,5 @@ class LoopScenarioTest {
         const val SETTINGS = "com.android.settings"
         const val CHAT = "com.chat"
         const val APP = "com.x"
-        fun pageText(url: String, title: String, text: String) =
-            PageText(url, title, text, emptyList(), emptyList(), false, null)
     }
 }

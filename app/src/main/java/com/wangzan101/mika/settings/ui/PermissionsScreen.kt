@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.settings.PermissionLevel
 import com.wangzan101.mika.settings.PermissionRow
@@ -76,9 +75,6 @@ internal fun PermissionsScreen(
                 if (row.level == PermissionLevel.Off) openFirst(context, appDetails(context))
                 else openFirst(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), appDetails(context))
             SystemPermission.ExactAlarm -> openFirst(context, TriggerRuntime.exactAlarmSettings(context), appDetails(context))
-            SystemPermission.NotificationAccess -> openFirst(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            SystemPermission.Phone -> request.launch(SystemPermissions.PHONE.toTypedArray())
-            SystemPermission.Contacts -> request.launch(SystemPermissions.CONTACTS.toTypedArray())
             // 日历只读:不经内置助手,只在用户点这一行时弹系统的请求框
             SystemPermission.Calendar -> request.launch(SystemPermissions.CALENDAR.toTypedArray())
         }
@@ -91,10 +87,6 @@ internal fun PermissionsScreen(
         busy = p
         scope.launch {
             val done = when (p) {
-                SystemPermission.NotificationAccess -> {
-                    (context.applicationContext as MikaApp).proactive.grantViaHelper()
-                    (context.applicationContext as MikaApp).proactive.authorized()
-                }
                 // 日历不经内置助手:直接弹系统请求框(用户点了这一行才弹)
                 SystemPermission.Calendar -> false
                 else -> SystemPermissions.grantViaHelper(context, p)
@@ -163,9 +155,6 @@ private fun SystemPermission.icon(): ImageVector = when (this) {
     SystemPermission.Notifications -> MikaIcons.Bell
     SystemPermission.Battery -> MikaIcons.Leaf
     SystemPermission.ExactAlarm -> MikaIcons.Alarm
-    SystemPermission.NotificationAccess -> MikaIcons.Ripple
-    SystemPermission.Phone -> MikaIcons.Handset
-    SystemPermission.Contacts -> MikaIcons.Book
     SystemPermission.Calendar -> MikaIcons.Calendar
 }
 
@@ -174,9 +163,6 @@ private fun SystemPermission.title(): Int = when (this) {
     SystemPermission.Notifications -> R.string.perm_notifications
     SystemPermission.Battery -> R.string.perm_battery
     SystemPermission.ExactAlarm -> R.string.plans_screen_off_alarm
-    SystemPermission.NotificationAccess -> R.string.perm_listener
-    SystemPermission.Phone -> R.string.perm_phone
-    SystemPermission.Contacts -> R.string.perm_contacts
     SystemPermission.Calendar -> R.string.perm_calendar
 }
 
@@ -185,9 +171,6 @@ private fun SystemPermission.purpose(): Int = when (this) {
     SystemPermission.Notifications -> R.string.perm_notifications_sub
     SystemPermission.Battery -> R.string.perm_battery_sub
     SystemPermission.ExactAlarm -> R.string.perm_alarm_sub
-    SystemPermission.NotificationAccess -> R.string.perm_listener_sub
-    SystemPermission.Phone -> R.string.perm_phone_sub
-    SystemPermission.Contacts -> R.string.perm_contacts_sub
     SystemPermission.Calendar -> R.string.perm_calendar_sub
 }
 

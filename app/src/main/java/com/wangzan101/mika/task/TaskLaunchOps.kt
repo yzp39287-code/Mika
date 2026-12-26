@@ -5,8 +5,6 @@ import com.wangzan101.mika.i18n.AppLanguage
 import com.wangzan101.mika.i18n.tr
 import android.app.NotificationManager
 import android.os.RemoteException
-import android.util.Log
-import android.widget.Toast
 import com.wangzan101.mika.R
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.chat.ConversationTitler
@@ -16,11 +14,8 @@ import com.wangzan101.mika.core.agent.FailKind
 import com.wangzan101.mika.core.agent.RunOutcome
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.trigger.ConditionOutcome
-import com.wangzan101.mika.core.run.ChannelPeer
-import com.wangzan101.mika.core.run.Channel
 import com.wangzan101.mika.core.run.DeliveryState
 import com.wangzan101.mika.core.run.RunDeliveryIds
-import com.wangzan101.mika.core.run.RunId
 import com.wangzan101.mika.core.run.RunProvenance
 import com.wangzan101.mika.core.run.RunOrigin
 import kotlinx.coroutines.CancellationException
@@ -36,41 +31,13 @@ import com.wangzan101.mika.pocket.LockTriggerPolicy
 import com.wangzan101.mika.task.TaskService.Companion.ID_ATTENTION
 import com.wangzan101.mika.task.TaskService.Companion.TAG
 import com.wangzan101.mika.task.TaskService.Companion.SHELL_DIED
-import com.wangzan101.mika.task.TaskService.Companion.start
-import com.wangzan101.mika.task.TaskService.Companion.cancel
-import com.wangzan101.mika.task.TaskService.Companion.answer
 import com.wangzan101.mika.task.TaskService.Companion.describe
 
 // 任务服务:新任务开始、命名对话与运行启动
-/** 正在采集或暂停的示范里不开始任务，也不把排队项取走。 */
-internal fun TaskService.teachingBlocks(): Boolean {
-    val app = application as? com.wangzan101.mika.MikaApp ?: return false
-    return app.teachReady && app.teach.blocksTasks()
-}
-
-/** A start rejected before a TaskRun exists still has to close its external owners. */
-internal fun TaskService.finishRejectedStart(triggerKey: String?, mcpExternalId: String?) {
-    val reason = tr(R.string.teach_blocked_task)
-    triggerKey?.let { TriggerRuntime.actionFailed(this, it, reason) }
-    mcpExternalId?.let {
-        (application as com.wangzan101.mika.MikaApp).remoteTasks.ended(
-            it, TaskState.Failed(reason, FailKind.Environment), emptyList(),
-        )
-    }
-}
-
 internal fun TaskService.begin(newGoal: String, requestedConversation: String?,
     provenance: RunProvenance = RunProvenance(), triggerKey: String? = null,
-    triggerActionGoal: String? = null, triggerThreadId: String? = null, mcpExternalId: String? = null, messageId: String? = null,
-    channelPeer: ChannelPeer? = null, channelMessageId: String? = null, triggerCondition: String? = null,
-    brief: String? = null, preauthorizedCallNumber: String? = null, miniappScope: String? = null, miniappFeed: String? = null) {
-    if (teachingBlocks()) {
-        finishRejectedStart(triggerKey, mcpExternalId)
-        if (provenance.origin == RunOrigin.Ui) {
-            android.widget.Toast.makeText(this, tr(R.string.teach_blocked_task), android.widget.Toast.LENGTH_LONG).show()
-        }
-        return
-    }
+    triggerActionGoal: String? = null, triggerThreadId: String? = null, messageId: String? = null,
+    triggerCondition: String? = null, brief: String? = null, preauthorizedCallNumber: String? = null) {
     // 同一对话里正在执行或排队的任务收到新原话时，交给它的 Inbox。
     requestedConversation?.let(center::byConversation)?.let { existing ->
         if (provenance.origin == RunOrigin.Ui) {
@@ -83,7 +50,7 @@ internal fun TaskService.begin(newGoal: String, requestedConversation: String?,
     // 走同一个持久队列:即使对话刚好空着,也先写盘再认领和开始。
     if (messageId != null && requestedConversation != null) {
         val item = QueuedFollowUp(messageId, requestedConversation, newGoal, System.currentTimeMillis(), QueuedSource.Fallback,
-            provenance = provenance, channelPeer = channelPeer, channelMessageId = channelMessageId)
+            provenance = provenance)
         startFollowUp(item)
         keepForeground()
         return
@@ -93,69 +60,41 @@ internal fun TaskService.begin(newGoal: String, requestedConversation: String?,
         keepForeground()
         return
     }
-    startNew(newGoal, requestedConversation, provenance, triggerKey, triggerActionGoal, triggerThreadId, mcpExternalId,
-        triggerCondition = triggerCondition, channelPeer = channelPeer, channelMessageId = channelMessageId,
-        brief = brief, preauthorizedCallNumber = preauthorizedCallNumber, miniappScope = miniappScope, miniappFeed = miniappFeed)
-}
-
-/** 群聊里起的任务(含群聊里建的定时计划到点起的)记成群聊:能力照旧收着,见 [RunProvenance.ownerTask]。 */
-private fun RunProvenance.inChat(peer: ChannelPeer?): RunProvenance = if (peer?.group != null) copy(groupChat = true) else this
-
-/** 数据来源的 Run（[scope] 不为 null）给人看的那句，见 [TaskRun.feedTitle]；别的 Run 不读清单，为 null。 */
-private fun TaskService.feedTitle(scope: String?, goal: String): String? = scope?.let {
-    runCatching { com.wangzan101.mika.miniapp.MiniApps.get(this).feedRunTitle(it, goal) }.getOrNull()
+    startNew(newGoal, requestedConversation, provenance, triggerKey, triggerActionGoal, triggerThreadId,
+        triggerCondition = triggerCondition, brief = brief, preauthorizedCallNumber = preauthorizedCallNumber)
 }
 
 /**
- * 活任务检查之后的公共部分:建/排一个任务。[followUp] 是排队里取出来的项(或引导 fallback):
+ * 建/排一个任务。[followUp] 是排队里取出来的项(或引导 fallback):
  * 运行真正 `markRunning` 时才结束它的持久排队生命周期;这个对话刚好又有任务时,tryStart 会在同一个锁里把它放回队列。
  */
 internal fun TaskService.startNew(newGoal: String, requestedConversation: String?,
     provenance: RunProvenance = RunProvenance(), triggerKey: String? = null,
-    triggerActionGoal: String? = null, triggerThreadId: String? = null, mcpExternalId: String? = null,
+    triggerActionGoal: String? = null, triggerThreadId: String? = null,
     followUp: QueuedFollowUp? = null, triggerCondition: String? = null,
-    channelPeer: ChannelPeer? = null, channelMessageId: String? = null,
-    brief: String? = null, preauthorizedCallNumber: String? = null, miniappScope: String? = null, miniappFeed: String? = null) {
-    if (teachingBlocks()) {
-        finishRejectedStart(triggerKey, mcpExternalId)
-        if (followUp != null) center.followUps.add(followUp)
-        else if (provenance.origin == RunOrigin.Ui) {
-            android.widget.Toast.makeText(this, tr(R.string.teach_blocked_task), android.widget.Toast.LENGTH_LONG).show()
-        }
-        return
-    }
+    brief: String? = null, preauthorizedCallNumber: String? = null) {
     // 任务总数到了上限时不丢:登记处让它排在后面,有任务收尾时放出来。
     val store = ConversationStore.shared(this)
     val conversationId = requestedConversation ?: store.newConversation()
     // 运行创建/入队时记下对话此刻的持久代次:对话在它收尾前被删,代次会加一,这次的写回随之作废。
     // 删掉之后新触发的计划取到的是加过的新代次,照旧能在原编号下写出结果。
     val epoch = store.epoch(conversationId)
-    // 定时和电脑交来的任务不丢:这个对话还有任务时排在它后面
-    val queueHere = provenance.origin == RunOrigin.Trigger || provenance.origin == RunOrigin.Mcp || provenance.origin == RunOrigin.Channel
+    // 定时任务不丢:这个对话还有任务时排在它后面
+    val queueHere = provenance.origin == RunOrigin.Trigger
     when (val r = center.tryStart(conversationId, newGoal, queueInConversation = queueHere,
-        channelPeer = channelPeer, channelMessageId = channelMessageId, followUp = followUp, epoch = epoch,
+        followUp = followUp, epoch = epoch,
         triggerWindowKey = triggerKey, triggerCondition = triggerCondition)) {
-        StartResult.DuplicateChannelMessage -> acknowledgeChannel(channelPeer, channelMessageId)
-        StartResult.DuplicateFollowUp -> keepForeground()
-        StartResult.AlreadyRunningInConversation -> keepForeground()
+        StartResult.DuplicateChannelMessage, StartResult.DuplicateFollowUp, StartResult.AlreadyRunningInConversation -> keepForeground()
         is StartResult.Queued -> {
             nameConversation(store, conversationId, newGoal, provenance)
             r.run.conversationEpoch = epoch
-            r.run.provenance = provenance.inChat(channelPeer)
+            r.run.provenance = provenance
             r.run.triggerWindowKey = triggerKey
             r.run.triggerActionGoal = triggerActionGoal
             r.run.triggerCondition = triggerCondition
             r.run.triggerThreadId = triggerThreadId
             r.run.preauthorizedCallNumber = preauthorizedCallNumber
-            r.run.miniappScope = miniappScope
-            r.run.miniappFeed = miniappFeed
-            r.run.feedTitle = feedTitle(miniappScope, newGoal)
-            r.run.mcpExternalId = mcpExternalId
             r.run.brief = brief
-            r.run.channelPeer = channelPeer
-            r.run.channelMessageId = channelMessageId
-            acceptChannel(r.run)
-            acknowledgeChannel(channelPeer, channelMessageId)
             taskState._busy.value = true
             taskState._conversationId.value = conversationId
             // 先登记再显示:界面收到它的状态时,任务列表里已经有它(对话、原话)
@@ -172,21 +111,13 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
             // 清空成功标准、运行编号,状态置为「正在准备」
             val run = r.run
             run.conversationEpoch = epoch
-            run.provenance = provenance.inChat(channelPeer)
+            run.provenance = provenance
             run.triggerWindowKey = triggerKey
             run.triggerActionGoal = triggerActionGoal
             run.triggerCondition = triggerCondition
             run.triggerThreadId = triggerThreadId
             run.preauthorizedCallNumber = preauthorizedCallNumber
-            run.miniappScope = miniappScope
-            run.miniappFeed = miniappFeed
-            run.feedTitle = feedTitle(miniappScope, newGoal)
-            run.mcpExternalId = mcpExternalId
             run.brief = brief
-            run.channelPeer = channelPeer
-            run.channelMessageId = channelMessageId
-            acceptChannel(run)
-            acknowledgeChannel(channelPeer, channelMessageId)
             // 先登记再显示:界面收到它的状态时,任务列表里已经有它(对话、原话)
             publishRuns()
             run.show()
@@ -203,7 +134,7 @@ internal fun TaskService.startNew(newGoal: String, requestedConversation: String
 
 /** 用户(或电脑)在新对话里交来的第一句话:后台请模型起一个标题记下(只起一次,起不出来就不记)。 */
 internal fun TaskService.nameConversation(store: ConversationStore, id: String, first: String, provenance: RunProvenance) {
-    if (provenance.origin != RunOrigin.Ui && provenance.origin != RunOrigin.Mcp && provenance.origin != RunOrigin.Channel) return
+    if (provenance.origin != RunOrigin.Ui) return
     scope.launch(Dispatchers.IO + store.meter(id)) {
         runCatching {
             val env = TaskEnvironment.of(this@nameConversation)
@@ -245,7 +176,7 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
     run.job = scope.launch(meter) {
         center.markRunning(run)
         val result = try {
-            val prior = runCatching { store.turns(run.conversationId) }.getOrDefault(emptyList()).map(::withKeptState)
+            val prior = runCatching { store.turns(run.conversationId) }.getOrDefault(emptyList())
             run.execute(prior)
         } catch (e: CancellationException) {
             TaskState.Cancelled
@@ -275,9 +206,9 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
         // 要补写交代的(停下有交代可写、没办成):收尾前登记,前台收到终态时就知道还有交代要来
         val failNote = end is TaskState.Failed && !run.conditionCheck && run.runId.value != null
         if (stopRunId != null || failNote) taskState._closing.update { it + run.conversationId }
-        run.mcpExternalId?.let { (application as com.wangzan101.mika.MikaApp).remoteTasks.ended(it, end, run.steers.value, run.runId.value, run.sharedFiles.value) }
         run.end(end)
-        if (!run.conditionCheck) recordTurn(store, run, end, run.runId.value, run.sharedFiles.value, run.audios.value, run.photos.value, run.videos.value, run.joinedSteers(), run.usedGroups, run.joinedInterrupted(), run.joinedFinished())
+        if (!run.conditionCheck) recordTurn(store, run, end, run.runId.value, run.sharedFiles.value,
+            run.joinedSteers(), run.usedGroups, run.joinedInterrupted(), run.joinedFinished())
         stopRunId?.let { summarizeStop(run, it, draft, store) }
         if (end is TaskState.Failed && !run.conditionCheck) run.runId.value?.let { summarizeFailure(run, it, end.reason, store) }
         if (run.conditionCheck) {
@@ -287,7 +218,7 @@ internal fun TaskService.launch(run: TaskRun, store: ConversationStore) {
                 run.triggerThreadId.orEmpty(), outcome)
             if (outcome is ConditionOutcome.Error) {
                 val failure = TaskState.Failed(tr(R.string.task_check_unfinished, outcome.reason), FailKind.Environment)
-                recordTurn(store, run, failure, run.runId.value, audios = run.audios.value, videos = run.videos.value)
+                recordTurn(store, run, failure, run.runId.value)
                 runCatching { notifyResult(run, prepareResult(run, failure, RunDeliveryIds.condition(run.key))) }
                     .onFailure { MikaLog.w(TAG, "condition failure notification failed", it) }
             }

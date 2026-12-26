@@ -160,7 +160,7 @@ internal fun ShellService.afterTaskRow(t: Any, playing: Map<Int, Set<String>>?):
         standard = type == null || type == ACTIVITY_TYPE_UNDEFINED || type == ACTIVITY_TYPE_STANDARD,
         own = pkgs.any { it in ownPackages },
         playing = playingIn(t, playing),
-        muted = synchronized(muted) { pkgs.any { muted.contains(AppsAfterTask.keyOf(it, user, myUser)) } },
+        muted = false,
     )
 }
 

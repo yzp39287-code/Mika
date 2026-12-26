@@ -1,4 +1,4 @@
-package com.wangzan101.mika.core.agent
+﻿package com.wangzan101.mika.core.agent
 
 import com.wangzan101.mika.core.screen.observation.Place
 import com.wangzan101.mika.core.tool.placeOf
@@ -16,7 +16,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.wangzan101.mika.core.testing.BATCHABLE
 import com.wangzan101.mika.core.testing.verb
-import com.wangzan101.mika.core.testing.SANDBOX_TOOLS
 
 private class NamedModel(override val name: String, toolCalls: Boolean = true, vision: Boolean = false) : ChatModel {
     override val capabilities = Capabilities(toolCalls = toolCalls, vision = vision, contextTokens = 64_000, reasoning = false)
@@ -116,10 +115,6 @@ class ModelRouterTest {
         assertTrue(ModelRouter.mainOnly("phone_system_command", com.wangzan101.mika.core.tool.Verb.PhoneCommand))
     }
 
-    @Test fun sandboxToolsAreMainOnlyAndNotBatchable() {
-        assertTrue(SANDBOX_TOOLS.all { ModelRouter.mainOnly(it, verb(it)) })
-        assertTrue(SANDBOX_TOOLS.none { it in BATCHABLE })
-    }
 }
 
 /** 「在哪」分手机 App 与网站:换到网页、打开网址都算换了地方。 */
@@ -132,12 +127,4 @@ class PlaceTrackingTest {
         org.junit.Assert.assertNull(placeOf(o("""{"ok":true}""")))
     }
 
-    @Test fun navigatingIsASwitch() {
-        val t = StepTrack()
-        t.after(verb("phone_tap"), true, false, true, false, "网站 a.com")
-        t.after(verb("phone_tap"), true, false, true, false, "网站 a.com")
-        org.junit.Assert.assertTrue(t.context(3, false).sameAppAsLast)
-        t.after(verb("web_navigate"), true, false, true, false, "网站 a.com")
-        org.junit.Assert.assertFalse(t.context(4, false).sameAppAsLast)
-    }
 }

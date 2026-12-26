@@ -12,7 +12,7 @@ import com.wangzan101.mika.chat.ui.ChatCopy
 import com.wangzan101.mika.chat.ui.ChatViewModel
 import com.wangzan101.mika.chat.ui.TaskActions
 import com.wangzan101.mika.core.agent.TaskState
-import com.wangzan101.mika.core.cap.sandbox.SandboxStatus
+import com.wangzan101.mika.cap.sandbox.SandboxStatus
 import com.wangzan101.mika.diag.MikaLog
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.memory.AppLearningActions

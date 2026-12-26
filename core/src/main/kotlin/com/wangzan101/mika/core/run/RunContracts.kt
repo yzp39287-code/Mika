@@ -46,10 +46,9 @@ data class RunSpec(
     }
 }
 
-/** [RunSpec.guest] 那一轮还给的通用工具:等一等、没办成就结束、搜网页、读网页。都不碰主人的数据。 */
+/** [RunSpec.guest] 那一轮还给的通用工具:等一等、没办成就结束。都不碰主人的数据。 */
 val GUEST_VERBS: Set<Verb> = setOf(
     Verb.Wait, Verb.EndNotDone,
-    Verb.WebSearch, Verb.WebFetch,
 )
 
 /** 从本次对话送给运行的输入。取消走控制通道,不会等在插话队列里。 */

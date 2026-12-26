@@ -61,17 +61,7 @@ import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaSize
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
-import com.wangzan101.mika.voice.HoldToTalk
-import com.wangzan101.mika.voice.VoiceSource
 import com.wangzan101.mika.i18n.trPlural
-import com.wangzan101.mika.voice.ui.VoiceBarCover
-import com.wangzan101.mika.voice.ui.VoiceConverting
-import com.wangzan101.mika.voice.ui.VoiceFloat
-import com.wangzan101.mika.voice.ui.VoicePlaceholder
-import com.wangzan101.mika.voice.ui.VoiceSheetHost
-import com.wangzan101.mika.voice.ui.holdToTalk
-import com.wangzan101.mika.voice.ui.rememberVoiceHold
-import com.wangzan101.mika.voice.ui.voiceState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -125,21 +115,8 @@ internal fun Composer(
     reduceMotion: Boolean = false,
     /** 输入框聚焦状态变化:空对话的示例跟它同步进退,不等收键盘的动画放完。 */
     onFieldFocusChanged: (Boolean) -> Unit = {},
-    /** 按住说话从这里开会话;null 时输入框只能打字。 */
-    voice: VoiceSource? = null,
-    /** 说完的字;调用方把它接在已有的字后面,不自动发送。 */
-    onVoiceText: (String) -> Unit = {},
-    /** 松开在「在听」卡片里(「松开 发送」)说完的字:调用方接上已有的字直接发出。没给时没有「松开 发送」。 */
-    onVoiceSend: ((String) -> Unit)? = null,
-    /** 「还不能语音输入」里的「去选」:到设置里选转文字。 */
-    onPickSpeech: () -> Unit = {},
-    /** 「还不能语音输入」里的「下载离线语音包」:到离线语音包那一页。 */
-    onOpenVoicePacks: () -> Unit = {},
-    /** 听筒按钮:进语音通话;为 null 时不显示。 */
     /** 任务在跑时说的话交给谁:卡片顶上写「插话给『…』」。 */
     steerTarget: String? = null,
-    /** 按着说话时为 true:对话内容跟着虚化。 */
-    onVoiceHolding: (Boolean) -> Unit = {},
     sendFromIme: Boolean = false,
     draftKey: String? = null,
     /** 前台在办、此刻卡片不在屏幕上的几件:有就在输入栏上方一行提示。 */
@@ -165,31 +142,10 @@ internal fun Composer(
     val field = remember { FocusRequester() }
     val ime = WindowInsets.ime
     val nav = WindowInsets.navigationBars
-    // 「松开 发送」和发送键一样直接发出
-    val vh = androidx.compose.runtime.key(draftKey) { rememberVoiceHold(voice, onVoiceText, onVoiceSend?.let { send -> { text -> send(text) } }) }
-    val vState = voiceState(vh)
-    val voiceHolding = vh?.holding == true
-    LaunchedEffect(voiceHolding) { onVoiceHolding(voiceHolding) }
     LaunchedEffect(editRequest) {
         if (editRequest > 0) {
             field.requestFocus()
             keyboard?.show()
-        }
-    }
-    // 输入框聚焦时长按留给系统的选字、粘贴(悬浮、分体、实体键盘也一样);没聚焦时输入框上盖一层按住说话的手势
-    val voiceGesture = vh != null && (!fieldFocused || voiceHolding)
-    // 键盘从弹着到收起(返回键、键盘自己的收起键):输入框跟着失焦,又能按住说话。只看键盘的变化,实体键盘(从不弹出)不受影响
-    LaunchedEffect(ime, density, vh != null) {
-        if (vh == null) return@LaunchedEffect
-        var wasUp = false
-        // 有的输入法在动画、切候选栏时会短暂报 0 高度：马上失焦会把正在打的字框收掉，收起要持续一会儿才算
-        snapshotFlow { ime.getBottom(density) > 0 }.collectLatest { up ->
-            val dropped = wasUp && !up
-            wasUp = up
-            if (dropped) {
-                delay(IME_HIDE_SETTLE_MS)
-                if (ime.getBottom(density) <= 0 && fieldFocused) focus.clearFocus()
-            }
         }
     }
     // 输入框外面的字一变(说完填进来、点了示例),光标放到末尾,接着说或接着打都在后面
@@ -234,11 +190,6 @@ internal fun Composer(
                     }
                 }
             }
-            if (vh != null) {
-                val title = if (busy && !steerTarget.isNullOrBlank()) stringResource(R.string.voice_steer_to, steerTarget)
-                else stringResource(R.string.voice_listening)
-                VoiceFloat(vh, vState, title, haze, reduceMotion)
-            }
             Box(Modifier.fillMaxWidth()) {
             // 实底卡片:半透明玻璃在两行身后衬的底不一致会显出两个色,输入栏不走高斯模糊
             GlassBar(Modifier.fillMaxWidth().keepsKeyboard()) {
@@ -252,17 +203,14 @@ internal fun Composer(
                 val oneLine = !fieldFocused && text.isEmpty() && attachments.isEmpty() && quote == null && editing == null && !chipShown
                 ComposerLayout(oneLine, reduceMotion, Modifier.weight(1f)) {
                     Box(Modifier.fillMaxWidth()) {
-                        val converting = vState is HoldToTalk.State.Converting
-                        if (text.isEmpty() && !converting) {
-                            if (vh != null) VoicePlaceholder(mode)
-                            else Text(ChatCopy.placeholder(mode, hasHistory), style = MikaType.Body, color = c.ink3, maxLines = 1)
+                        if (text.isEmpty()) {
+                            Text(ChatCopy.placeholder(mode, hasHistory), style = MikaType.Body, color = c.ink3, maxLines = 1)
                         }
                         BasicTextField(
                             shownValue,
                             { v -> fieldValue = v; if (v.text != text) onText(v.text) },
                             Modifier.fillMaxWidth().testTag("composer-field").focusRequester(field)
-                                .alpha(if (converting) 0f else 1f)
-                                .onFocusChanged { fieldFocused = it.isFocused; onFieldFocusChanged(it.isFocused) },
+                                                                .onFocusChanged { fieldFocused = it.isFocused; onFieldFocusChanged(it.isFocused) },
                             textStyle = MikaType.Body.copy(color = c.ink, textDirection = TextDirection.Content),
                             cursorBrush = SolidColor(c.accent),
                             maxLines = 5,
@@ -274,11 +222,6 @@ internal fun Composer(
                                 if (ready) onSend()
                             }) else KeyboardActions.Default,
                         )
-                        // 服务商松开后在转:输入框里转圈,转好的字填进来
-                        if (converting) VoiceConverting(Modifier.align(Alignment.CenterStart))
-                        if (voiceGesture && vh != null) {
-                            Box(Modifier.matchParentSize().holdToTalk(vh) { field.requestFocus(); keyboard?.show() })
-                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (showAttach) {
@@ -302,16 +245,6 @@ internal fun Composer(
                         // 显式跨区动作:只在这里出现,点了交给确认面板;不会因为发送自动跨区。
                         if (handoverShown && onHandover != null) {
                             HandoverButton(enabled = !importing, onClick = onHandover, modifier = Modifier.padding(end = 8.dp))
-                        }
-                        // 话筒常驻:按住才听,点一下提示按住(引擎不可用则直接弹说明页);键盘出来以后长按输入框留给系统选字
-                        if (vh != null) {
-                            val hint = stringResource(R.string.voice_hold_to_talk)
-                            Box(
-                                Modifier.size(MikaSize.IconButton).testTag("composer-mic").holdToTalk(vh) { if (vh.engineUsable) vh.toast = hint else vh.explainUnavailable() },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(MikaIcons.Mic, hint, Modifier.size(MikaSize.Icon), tint = c.ink)
-                            }
                         }
                         // 在干活时(任务在跑、Mika 在回话或派出的事在跑)没字就停止;写了字停止让位给发送,发出去的话交给 Mika
                         if ((busy || working) && !canSend) {
@@ -338,9 +271,7 @@ internal fun Composer(
                     }
                 }
             }
-            if (vh != null) VoiceBarCover(vh, vState, reduceMotion, Modifier.matchParentSize())
             }
-            if (vh != null) VoiceSheetHost(vh, onPickSpeech, onOpenVoicePacks)
         }
     }
 }

@@ -5,7 +5,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import com.wangzan101.mika.cap.sandbox.FileTooLarge
 import com.wangzan101.mika.cap.sandbox.SharedFile
-import com.wangzan101.mika.core.cap.sandbox.ShareRules
+import com.wangzan101.mika.cap.sandbox.ShareRules
 import com.wangzan101.mika.core.workspace.GatedFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext

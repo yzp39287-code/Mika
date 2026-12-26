@@ -11,7 +11,7 @@ import com.wangzan101.mika.chat.AttachFilesProvider
 import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.chat.SharedDraftCopy
 import com.wangzan101.mika.chat.WorkspaceResolver
-import com.wangzan101.mika.core.cap.sandbox.ShareRules
+import com.wangzan101.mika.cap.sandbox.ShareRules
 import com.wangzan101.mika.ui.viewer.FileViewer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -24,7 +24,6 @@ import com.wangzan101.mika.chat.ui.AttachFiles
 import com.wangzan101.mika.chat.ui.ChatViewModel
 import com.wangzan101.mika.chat.ui.PendingAttachment
 import com.wangzan101.mika.settings.ui.models.use
-import com.wangzan101.mika.voice.ui.nameOf
 
 /** 文件库的来源；工作区路径必须是 /workspace/ 下的路径。 */
 sealed interface LibraryFileHandle {

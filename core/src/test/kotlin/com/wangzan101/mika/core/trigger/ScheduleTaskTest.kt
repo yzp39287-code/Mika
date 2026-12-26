@@ -9,7 +9,6 @@ import com.wangzan101.mika.core.run.RunProvenance
 import com.wangzan101.mika.core.run.RunSpec
 import com.wangzan101.mika.core.tool.ActionPass
 import com.wangzan101.mika.core.tool.FakeScreen
-import com.wangzan101.mika.core.cap.web.FakeWebPort
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -467,15 +466,16 @@ class ScheduleTaskTest {
         assertEquals("unknown_tool", result.content["error"]?.toString()?.trim('"'))
     }
 
-    @Test fun conditionRunOnlyOffersReadToolsAndWebNavigation() {
+    @Test fun conditionRunOnlyOffersReadTools() {
         val spec = RunSpec(RunId("condition"), "check", "thread",
             provenance = RunProvenance(RunOrigin.Trigger, Attendance.Unattended),
-            capabilities = setOf("web", "sandbox"), readOnly = true)
-        val tools = toolDispatcher(FakeScreen(), web = FakeWebPort(), runSpec = spec, scheduleTrigger = { Scheduled(true) })
+            capabilities = setOf("phone"), readOnly = true)
+        val tools = toolDispatcher(FakeScreen(), runSpec = spec, scheduleTrigger = { Scheduled(true) })
         val names = tools.definitions().map { it.name }
-        assertTrue("web_read_page" in names)
-        assertTrue("web_navigate" in names)
-        assertFalse(names.any { it.startsWith("phone_") || it == "run_command" || it == "write_file" || it == "web_interact" })
+        assertTrue("phone_observe" in names)
+        assertTrue("phone_list_apps" in names)
+        assertFalse(names.any { it == "phone_tap" || it == "phone_type_text" || it == "phone_launch_app" })
+        assertFalse(names.any { it == "schedule_task" || it == "ask_user" || it == "request_confirmation" })
     }
 
     // P2b:固定提醒可附带今日日程、绑定一个「去做」要启动的任务;都经 create 的参数映射到 TriggerDefinition

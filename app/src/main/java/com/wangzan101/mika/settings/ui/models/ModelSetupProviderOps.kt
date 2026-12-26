@@ -9,7 +9,6 @@ import com.wangzan101.mika.settings.ProviderConfig
 import com.wangzan101.mika.settings.accountSession
 import com.wangzan101.mika.settings.addProviderKey
 import com.wangzan101.mika.settings.chatGptSession
-import com.wangzan101.mika.settings.configById
 import com.wangzan101.mika.settings.hasKey
 import com.wangzan101.mika.settings.listModels
 import com.wangzan101.mika.settings.rememberModels
@@ -21,7 +20,6 @@ import com.wangzan101.mika.settings.signOutAccount
 import com.wangzan101.mika.settings.signOutChatGpt
 import com.wangzan101.mika.settings.updateProviderBaseUrl
 import com.wangzan101.mika.settings.updateProviderKey
-import com.wangzan101.mika.voice.model.VoiceModelRef
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -136,11 +134,7 @@ fun ModelSetupViewModel.reactivateProviderKeys(providerId: String) {
     sync()
 }
 
-/** 删服务商前预览它名下的语音模型能力引用;删除面板靠它说清影响。 */
-fun ModelSetupViewModel.providerVoiceUsage(providerId: String): List<com.wangzan101.mika.voice.model.VoiceModelRef> =
-    voiceAccounts?.providerVoiceUsage(providerId) ?: emptyList()
-
-/** 删掉服务商和它的 Key;用着它的用途退回默认,依赖它的语音模型一并清掉。 */
+/** 删掉服务商和它的 Key;用着它的用途退回默认。 */
 fun ModelSetupViewModel.removeProvider(providerId: String) {
     scope.launch {
         withContext(io) {
@@ -152,7 +146,6 @@ fun ModelSetupViewModel.removeProvider(providerId: String) {
             }
             // OpenRouter 授权来的 Key 随服务商一起删;OpenRouter 那边的 Key 要用户自己到 Keys 页面删
             store.removeProvider(providerId)
-            voiceAccounts?.deleteProviderWithVoiceUsage(providerId) { store.configById(it) != null }
         }
         _state.update { snapshot(it.copy(listing = it.listing - providerId)) }
     }

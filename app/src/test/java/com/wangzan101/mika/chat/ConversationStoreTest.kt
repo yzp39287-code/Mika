@@ -8,7 +8,6 @@ import com.wangzan101.mika.core.run.record.RunMetricsStore
 import com.wangzan101.mika.core.model.usage.ConversationUsage
 import com.wangzan101.mika.core.model.usage.RequestComposition
 import com.wangzan101.mika.core.agent.Turn
-import com.wangzan101.mika.core.agent.GeneratedAudio
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -991,17 +990,6 @@ class ConversationStoreTest {
         assertTrue(store.list().any { it.id == "a" })
     }
 
-    @Test fun generatedAudiosSurviveReopen() {
-        val dir = tmp.newFolder("audio")
-        val store = ConversationStore(dir)
-        val audios = listOf(
-            GeneratedAudio("/workspace/out/audio/line.wav", 1_200L, "你好", 42L),
-            GeneratedAudio("/workspace/out/audio/two.mp3", null, null, null),
-        )
-        store.append("a", Turn("说一段", "好", "succeeded", audios = audios))
-        assertEquals(audios, ConversationStore(dir).turns("a").single().audios)
-    }
-
     @Test fun projectSidecarPersistsInheritsOnBranchAndCleansOnDelete() {
         val dir = tmp.newFolder("project-sidecar")
         val store = ConversationStore(dir)
@@ -1051,31 +1039,6 @@ class ConversationStoreTest {
         store.delete("p")
         assertEquals(emptyList<ConversationCall>(), ConversationStore(dir).calls("p"))
         assertFalse(dir.listFiles().orEmpty().any { it.name.endsWith(".calls") })
-    }
-
-    @Test fun generatedVideosSurviveReopen() {
-        val dir = tmp.newFolder("video")
-        val store = ConversationStore(dir)
-        val videos = listOf(
-            com.wangzan101.mika.core.agent.GeneratedVideo("/workspace/out/video/take.mp4", 5_000L, 1280, 720, "海边日落", 42L),
-            com.wangzan101.mika.core.agent.GeneratedVideo("/workspace/out/video/raw.mp4"),
-        )
-        store.append("a", Turn("生成一段", "好", "succeeded", videos = videos))
-        assertEquals(videos, ConversationStore(dir).turns("a").single().videos)
-    }
-
-    @Test fun miniAppMarksSurviveReopen() {
-        val dir = tmp.newFolder("miniapp")
-        val store = ConversationStore(dir)
-        val marks = listOf(
-            com.wangzan101.mika.core.miniapp.MiniAppMark("ledger-3f9a", "记账"),
-            com.wangzan101.mika.core.miniapp.MiniAppMark("ledger-3f9a", "记账", batch = 7L),
-        )
-        store.append("a", Turn("记一笔午饭 18", "记好了", "succeeded", miniapps = marks))
-        assertEquals(marks, ConversationStore(dir).turns("a").single().miniapps)
-        // 旧记录没有这一项:读出来是空的
-        store.append("b", Turn("你好", "你好", "succeeded"))
-        assertEquals(emptyList<com.wangzan101.mika.core.miniapp.MiniAppMark>(), ConversationStore(dir).turns("b").single().miniapps)
     }
 
     @Test fun deskChildUsageForwardsToActiveParentAndStopsAfterParentDelete() = runBlocking {

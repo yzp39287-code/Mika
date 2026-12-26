@@ -131,26 +131,6 @@ class LoopPoliciesTest {
 
     // ---- 结果之后的说明 ----
 
-    @Test fun imageNotes() {
-        assertEquals(Feedback["recalled_note"], NoticePolicy.imageNote(Verb.ViewPastScreens, false))
-        assertEquals(Feedback["file_image_note"], NoticePolicy.imageNote(Verb.ReadFile, true))
-        assertEquals(Feedback["screenshot_note"], NoticePolicy.imageNote(Verb.Observe, false))
-        assertEquals(Feedback["action_frame_note"], NoticePolicy.imageNote(Verb.Tap, false))
-    }
-
-    @Test fun knowledgeLookups() {
-        assertEquals(listOf(KnowledgeLookup.App("com.x")), NoticePolicy.knowledgeAfter(Verb.Observe, Place.app("com.x"), true))
-        // 打开一个 App 后也要补它的资料(没在开局 top 3 里的,靠这里补进来)
-        assertEquals(listOf(KnowledgeLookup.App("com.x")), NoticePolicy.knowledgeAfter(Verb.LaunchApp, Place.app("com.x"), true))
-        assertEquals(listOf(KnowledgeLookup.Site("example.com")), NoticePolicy.knowledgeAfter(Verb.Observe, Place.site("WWW.Example.com"), true))
-        assertEquals(listOf(KnowledgeLookup.Site("shop.example.com")), NoticePolicy.knowledgeAfter(Verb.Navigate, Place.site("shop.example.com"), true))
-        assertEquals(emptyList<KnowledgeLookup>(), NoticePolicy.knowledgeAfter(Verb.Navigate, Place.site("shop.example.com"), false))
-        // 动作把任务带到了别处,只有看过那里才找资料;打开网页不算看了 App
-        assertEquals(emptyList<KnowledgeLookup>(), NoticePolicy.knowledgeAfter(Verb.Tap, Place.app("com.x"), true))
-        assertEquals(emptyList<KnowledgeLookup>(), NoticePolicy.knowledgeAfter(Verb.Navigate, Place.app("com.x"), true))
-        assertEquals(emptyList<KnowledgeLookup>(), NoticePolicy.knowledgeAfter(Verb.Observe, null, true))
-    }
-
     @Test fun placeFromUrlWhenResultHasNoPlace() {
         val nav = buildJsonObject { put("ok", true); put("url", "https://shop.example.com/a") }
         assertEquals(Place.site("shop.example.com"), placeAfter(Verb.Navigate, nav))

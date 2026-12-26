@@ -30,7 +30,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.wangzan101.mika.R
 import com.wangzan101.mika.cap.phone.shell.HelperHub
 import com.wangzan101.mika.cap.sandbox.GrantedFolderFiles
-import com.wangzan101.mika.core.cap.sandbox.FolderFiles
+import com.wangzan101.mika.cap.sandbox.FolderFiles
 import com.wangzan101.mika.settings.DeviceDirectoryStore
 import com.wangzan101.mika.settings.DeviceDirectoryStore.WriteAccess
 import com.wangzan101.mika.ui.components.*

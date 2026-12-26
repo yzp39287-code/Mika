@@ -41,45 +41,7 @@ import com.wangzan101.mika.ui.theme.MikaSize
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 
-/** 聊天页右上角 ⋯:Skydive 实时操控、通话记录、这个对话里的事、通话设置、导出对话(对话里有消息时才有)。新对话在顶栏的笔和侧栏里,这里不重复。 */
-@Composable
-internal fun ChatMoreMenu(
-    haze: HazeState?,
-    onRecords: () -> Unit,
-    onTasks: () -> Unit,
-    onCallSettings: () -> Unit,
-    onExport: (() -> Unit)? = null,
-    /** 「Skydive 实时操控」:放在最上面;为 null 时不显示。 */
-    onSkydive: (() -> Unit)? = null,
-    /** 对话区不再展示「这个对话里的事」任务列表;Work 区的任务在 Work 页看。 */
-    showTasks: Boolean = true,
-    /** 放在顶栏共用的玻璃块里:只画图标,不自带底。 */
-    bare: Boolean = false,
-) {
-    val c = MikaTheme.colors
-    var open by remember { mutableStateOf(false) }
-    val label = stringResource(R.string.more)
-    Box {
-        if (bare) {
-            TopBarIcon(MikaIcons.More, label, "chat-more") { open = true }
-        } else GlassSurface(modifier = Modifier.size(MikaSize.IconButton), haze = haze, shape = CircleShape) {
-            Box(
-                Modifier.fillMaxSize().clip(CircleShape).clickable(onClickLabel = label) { open = true }.testTag("chat-more"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(MikaIcons.More, label, Modifier.size(MikaSize.Icon), tint = c.ink)
-            }
-        }
-        // 圆角跟着顶栏那几块按钮走(TopBarShape,14dp),不再用卡片那档 16dp
-        DropdownMenu(open, { open = false }, shape = TopBarShape) {
-            onSkydive?.let { go -> MenuRow(R.string.skydive_title, MikaIcons.TouchControl, "chat-menu-skydive") { open = false; go() } }
-            MenuRow(R.string.voicecall_records, MikaIcons.Clock, "chat-menu-records") { open = false; onRecords() }
-            if (showTasks) MenuRow(R.string.chat_menu_tasks, MikaIcons.ListChecks, "chat-menu-tasks") { open = false; onTasks() }
-            MenuRow(R.string.voicecall_settings, MikaIcons.Wave, "chat-menu-call-settings") { open = false; onCallSettings() }
-            onExport?.let { export -> MenuRow(R.string.export_conversation, MikaIcons.Share, "chat-menu-export") { open = false; export() } }
-        }
-    }
-}
+/** 聊天页右上角 ⋯ 的功能入口已随精简移除(Skydive、通话记录、通话设置、导出、这个对话里的事)。 */
 
 /** 顶栏三块玻璃的形状:圆角收一点,不做成胶囊。 */
 internal val TopBarShape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)

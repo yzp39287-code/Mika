@@ -3,15 +3,26 @@ package com.wangzan101.mika.settings.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,18 +48,21 @@ import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.cap.phone.a11y.launchableApps
 import com.wangzan101.mika.core.cap.phone.OperatingPace
-import com.wangzan101.mika.proactive.LazyPage
-import com.wangzan101.mika.proactive.card
-import com.wangzan101.mika.proactive.label
 import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.ui.components.AppIcon
+import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.LoadingNote
 import com.wangzan101.mika.ui.components.MikaDialog
+import com.wangzan101.mika.ui.components.PageBackground
 import com.wangzan101.mika.ui.components.RadioRow
 import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.SearchField
+import com.wangzan101.mika.ui.components.TopBar
+import com.wangzan101.mika.ui.theme.MikaIcons
+import com.wangzan101.mika.ui.theme.MikaRadius
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaSize
+import com.wangzan101.mika.ui.theme.MikaSpace
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 import kotlinx.coroutines.CancellationException
@@ -171,18 +185,17 @@ fun AppPaceScreen(
     val globalName = paceName(global)
     val followName = stringResource(R.string.settings_pace_follow_global)
 
-    LazyPage(stringResource(R.string.settings_pace), onBack, state) {
+    AppPacePage(stringResource(R.string.settings_pace), onBack, state) {
         // 上面是所有 App 的全局档,下面按应用单独设;没单独设的跟着全局
-        label("global") { stringResource(R.string.settings_pace_all_apps) }
-        card("global") {
-            OperatingPace.entries.forEach { p ->
-                row(p.name) { first ->
-                    RadioRow(paceLabel(p), selected = p == global, onClick = { onGlobal(p) }, subtitle = paceDetail(p), first = first,
-                        modifier = Modifier.testTag("pace-global-${p.name.lowercase(Locale.ROOT)}"))
-                }
+        item(key = "label:global", contentType = 2) { GroupLabel(stringResource(R.string.settings_pace_all_apps)) }
+        val roles = OperatingPace.entries
+        itemsIndexed(roles, key = { i, _ -> "card:global/#$i" }, contentType = { _, _ -> 1 }) { i, p ->
+            AppPaceCardRow(i, roles.size) {
+                RadioRow(paceLabel(p), selected = p == global, onClick = { onGlobal(p) }, subtitle = paceDetail(p), first = i == 0,
+                    modifier = Modifier.testTag("pace-global-${p.name.lowercase(Locale.ROOT)}"))
             }
         }
-        label("per-app") { stringResource(R.string.settings_pace_per_app) }
+        item(key = "label:per-app", contentType = 2) { GroupLabel(stringResource(R.string.settings_pace_per_app)) }
         item(key = "search", contentType = 3) {
             Column {
             Text(stringResource(R.string.settings_pace_per_app_sub), Modifier.padding(start = 4.dp, bottom = 8.dp), style = MikaType.Caption, color = MikaTheme.colors.ink3)
@@ -195,15 +208,19 @@ fun AppPaceScreen(
         }
         if (current == null) {
             item(key = "loading") { LoadingNote(stringResource(R.string.appaccess_loading), Modifier.testTag("app-pace-loading")) }
-            return@LazyPage
+            return@AppPacePage
         }
         if (custom.isNotEmpty()) {
-            label("custom") { "${stringResource(R.string.settings_pace_per_app_custom)} · ${custom.size}" }
-            card("custom") { custom.forEach { item -> row(item.packageName) { first -> AppPaceRow(item, item.pace?.let { paceName(it) } ?: followName, first) { editing = item } } } }
+            item(key = "label:custom", contentType = 2) { GroupLabel("${stringResource(R.string.settings_pace_per_app_custom)} · ${custom.size}") }
+            itemsIndexed(custom, key = { i, _ -> "card:custom/#$i" }, contentType = { _, _ -> 1 }) { i, item ->
+                AppPaceCardRow(i, custom.size) { AppPaceRow(item, item.pace?.let { paceName(it) } ?: followName, i == 0) { editing = item } }
+            }
         }
         if (others.isNotEmpty()) {
-            label("others") { stringResource(R.string.settings_pace_per_app_others, globalName) }
-            card("others") { others.forEach { item -> row(item.packageName) { first -> AppPaceRow(item, item.pace?.let { paceName(it) } ?: followName, first) { editing = item } } } }
+            item(key = "label:others", contentType = 2) { GroupLabel(stringResource(R.string.settings_pace_per_app_others, globalName)) }
+            itemsIndexed(others, key = { i, _ -> "card:others/#$i" }, contentType = { _, _ -> 1 }) { i, item ->
+                AppPaceCardRow(i, others.size) { AppPaceRow(item, item.pace?.let { paceName(it) } ?: followName, i == 0) { editing = item } }
+            }
         }
     }
 
@@ -330,3 +347,39 @@ private fun paceDetail(p: OperatingPace): String = stringResource(
         OperatingPace.HUMAN -> R.string.settings_pace_human_detail
     },
 )
+
+// ---- 页面的骨架:长列表一行一项按需渲染 ----
+
+/** 带返回的顶栏下面一个按需渲染的列表(和 [PageScaffold] 一样的留白,只是不一次把所有行都画出来)。 */
+@Composable
+private fun AppPacePage(title: String, onBack: () -> Unit, state: LazyListState, content: LazyListScope.() -> Unit) {
+    PageBackground {
+        Column(Modifier.fillMaxSize()) {
+            TopBar(title, MikaIcons.Back, onBack, stringResource(R.string.back))
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars),
+                state = state,
+                contentPadding = PaddingValues(start = MikaSpace.Page, end = MikaSpace.Page, top = MikaSpace.S4, bottom = MikaSpace.S24),
+                content = content,
+            )
+        }
+    }
+}
+
+/** 一张卡拆成懒加载的行时,每行的圆角:首行上圆、末行下圆。 */
+private fun appPaceRowShape(i: Int, n: Int): RoundedCornerShape {
+    val r = MikaRadius.Card
+    return RoundedCornerShape(
+        topStart = if (i == 0) r else 0.dp, topEnd = if (i == 0) r else 0.dp,
+        bottomStart = if (i == n - 1) r else 0.dp, bottomEnd = if (i == n - 1) r else 0.dp,
+    )
+}
+
+/** 懒加载列表里的一张分组卡片的一行([GroupCard] 的样子,拆成一行一项)。 */
+@Composable
+private fun AppPaceCardRow(i: Int, n: Int, content: @Composable () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().padding(bottom = if (i == n - 1) 12.dp else 0.dp)
+            .clip(appPaceRowShape(i, n)).background(MikaTheme.colors.surface),
+    ) { content() }
+}

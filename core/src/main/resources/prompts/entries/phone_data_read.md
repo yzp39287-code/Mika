@@ -1,1 +1,1 @@
-Read the phone's SMS, call log, contacts, calendar, health, photos and files, clipboard, location, app usage and settings directly; also brings in phone_data_write and sms_send to change the data that can be changed (calendar events are read-only), and copy_media_to_workspace to copy listed photos and files into /workspace.
+Read the phone's data directly: clipboard, device status, app usage and storage, installed apps, system settings, and read-only calendar events. From your next call on you also get phone_data_write to change the data that can be changed.

@@ -3,10 +3,8 @@ package com.wangzan101.mika.chat.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.gestures.scrollBy
-import com.wangzan101.mika.export.ExportConversationDialog
 import com.wangzan101.mika.core.agent.QuoteMessage
 import com.wangzan101.mika.ui.components.GlassSurface
-import com.wangzan101.mika.voicecall.ui.CallRecordsSheet
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
@@ -80,8 +78,6 @@ import com.wangzan101.mika.ui.theme.MikaSize
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.ui.theme.WordmarkWeight
-import com.wangzan101.mika.voice.HoldToTalk
-import com.wangzan101.mika.voice.VoiceSource
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,7 +89,6 @@ import com.wangzan101.mika.settings.ui.StatusCopy
 import com.wangzan101.mika.task.ui.RecommendedTaskDialog
 import com.wangzan101.mika.task.ui.TaskFillDialog
 import com.wangzan101.mika.ui.LocalAdaptiveLayout
-import com.wangzan101.mika.voice.ui.voiceDim
 
 /**
  * 对话页(纯聊天区):顶栏(左边打开侧栏、中间对话标题和此刻在做什么、右边隐私锁/通话/更多、新对话),对话在顶栏和玻璃输入栏之间滚动。
@@ -125,8 +120,6 @@ fun ChatScreen(
     /** 任务要用手机而手机操作没准备好:在那轮问答下面放一行去设置(配不上具体轮次时挂在最后)。 */
     phoneSetupNeed: com.wangzan101.mika.cap.phone.setup.PhoneSetupPrompt.Need? = null,
     openPhoneSetup: () -> Unit = {},
-    /** 输入栏按住说话从这里开会话;null 时只能打字。 */
-    voice: VoiceSource? = null,
     /** 「还不能语音输入」里的「去选」。 */
     openSpeechModel: () -> Unit = {},
     /** 「还不能语音输入」里的「下载离线语音包」。 */
@@ -180,12 +173,7 @@ fun ChatScreen(
         DeviceFileBrowser(vm, id, ui.attachments.size) { deviceBrowserConversation = null }
     }
     val pendingJump by vm.jump.collectAsState()
-    val callLog by remember(ui.conversationId) { vm.calls(ui.conversationId) }.collectAsState(emptyList())
-    val calls = remember(shownExchanges, callLog) { callMarks(shownExchanges, callLog) }
     val others by vm.otherRunning.collectAsState()
-    val keptAny by vm.keptPage.collectAsState()
-    // 只管这个对话留下的那一页
-    val kept = keptAny?.takeIf { it.conversationId == ui.conversationId }
     // 纯聊天区不展示任何前台任务画面/画中画:运行小窗与任务卡片只在干事区出现。
     // frames/webOpen/pipInput/screens/pipSoundOn 参数保留给现有调用方,但不再读。
     // 注册文字的 Android 状态保存;平时由进程内的 ViewModel 管理完整会话草稿。
@@ -197,9 +185,7 @@ fun ChatScreen(
     // 推荐任务可以直接填进空输入框;已有内容时先确认,不能因误触把草稿换掉。
     var pendingExample by rememberSaveable(ui.conversationId) { mutableStateOf<String?>(null) }
     var showUsage by rememberSaveable(ui.conversationId) { mutableStateOf(false) }
-    var showRecords by rememberSaveable(ui.conversationId) { mutableStateOf(false) }
     var showTasks by rememberSaveable(ui.conversationId) { mutableStateOf(false) }
-    var showExport by rememberSaveable(ui.conversationId) { mutableStateOf(false) }
     // 面板开着时选照片会把首页的草稿提升成对话(id 从 null 变成新值),所以不跟对话 id 绑;换对话时用户本来就会先关掉
     var showPlus by rememberSaveable { mutableStateOf(false) }
     var showMainModel by rememberSaveable(ui.conversationId) { mutableStateOf(false) }
@@ -219,7 +205,6 @@ fun ChatScreen(
         } else fillDraft(task.prompt)
     }
     var branchFileNotice by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var voiceHolding by remember { mutableStateOf(false) }
     var editRequest by remember { mutableIntStateOf(0) }
     var composerHeight by rememberSaveable { mutableIntStateOf(0) }
     // 输入框有没有焦点:空对话的示例跟它同步进退(收键盘的动画不用等)
@@ -274,7 +259,7 @@ fun ChatScreen(
         value = ui.conversationId?.let { id -> vm.deskTaskTitles(listOf(id))[id] }
     }
     val needs = emptyList<String>()
-    val rowCount = chatItemCount(shownExchanges, kept, setupRow, hasBlocked = ui.blocked != null, calls, needs, desk)
+    val rowCount = chatItemCount(shownExchanges, setupRow, hasBlocked = ui.blocked != null, needs, desk)
     // 此刻露在顶栏和输入栏之间的行;在办的事卡片不在里面时,输入栏上方出一行提示
     val visibleMarginPx = with(density) { 32.dp.roundToPx() }
     val visibleKeys by remember(listState, visibleMarginPx) {
@@ -289,7 +274,7 @@ fun ChatScreen(
     val canScrollForward by remember { derivedStateOf { listState.canScrollForward } }
     val showScrollToBottom = shownExchanges.isNotEmpty() && !followingTail && canScrollForward
     val scrollMarker = "${ui.conversationId}:${shownExchanges.size}:${last?.steps?.size}:${last?.steers?.size}:${last?.status?.hashCode()}:${ui.blocked?.hashCode()}" +
-        ":${callLog.size}:${callLog.lastOrNull()?.endMs}"
+        ""
     val jump = pendingJump?.takeIf { it.conversationId == ui.conversationId }
     // 目标行的高亮:只在目标还是当前对话时算。
     val highlightKey = cardFlash?.takeIf { it.conversationId == ui.conversationId }?.key ?: jumpHighlight
@@ -302,7 +287,7 @@ fun ChatScreen(
     // 滚到前台派出的一件任务的卡片(找不到发起那一轮时是末尾的问题卡)并短暂高亮;两样都没有时返回 false
     val jumpToTask: (String) -> Boolean = { taskId ->
         val key = if (taskId in desk.carded) deskCardKey(taskId) else needCardKey(taskId)
-        val index = chatItemKeys(shownExchanges, kept, setupRow, hasBlocked = ui.blocked != null, calls, needs, desk).indexOf(key)
+        val index = chatItemKeys(shownExchanges, setupRow, hasBlocked = ui.blocked != null, needs, desk).indexOf(key)
         if (index < 0) false
         else {
             scrollToBottomJob?.cancel()
@@ -317,7 +302,7 @@ fun ChatScreen(
     LaunchedEffect(scrollMarker, jump) {
         // 从搜索或文件库过来:先滚到目标消息,期间不要跟末尾;目标不在了就退回原来的逻辑。
         if (jump != null) {
-            val keys = chatItemKeys(shownExchanges, kept, setupRow, hasBlocked = ui.blocked != null, calls, needs, desk)
+            val keys = chatItemKeys(shownExchanges, setupRow, hasBlocked = ui.blocked != null, needs, desk)
             val index = chatTargetKey(shownExchanges, jump.target)?.let(keys::indexOf) ?: -1
             if (index >= 0) {
                 previousScrollMarker = scrollMarker
@@ -416,14 +401,14 @@ fun ChatScreen(
     }
     val menuOpen = menu != null
     /** 空对话:只有问候和推荐卡片,左右不套消息列表那圈留白,由卡片自己和输入栏对齐。 */
-    val emptyConversation = shownExchanges.isEmpty() && ui.blocked == null && calls.isEmpty()
+    val emptyConversation = shownExchanges.isEmpty() && ui.blocked == null
     PageBackground {
         CompositionLocalProvider(
             LocalMessageMenu provides menuHost,
             LocalResendEditedTurn provides { idx -> if (vm.editableTurn("u$idx") != null) confirmResendTurn = idx },
         ) {
             LazyColumn(
-                Modifier.fillMaxSize().testTag("chat-list").behindMenu(menuOpen) { lift.value }.voiceDim(voiceHolding, reduceMotion).hazeSource(haze),
+                Modifier.fillMaxSize().testTag("chat-list").behindMenu(menuOpen) { lift.value }.hazeSource(haze),
                 state = listState,
                 contentPadding = with(density) {
                     PaddingValues(
@@ -434,14 +419,14 @@ fun ChatScreen(
             ) {
                 if (emptyConversation) {
                     item("empty") {
-                        EmptyState(ui.conversationId, Modifier.fillParentMaxHeight(), reduceMotion = reduceMotion, fieldFocused = composerFocused, onSkydive = onSkydive, onPick = pickTask)
+                        EmptyState(ui.conversationId, Modifier.fillParentMaxHeight(), reduceMotion = reduceMotion, fieldFocused = composerFocused, onPick = pickTask)
                     }
                 }
                 shownExchanges.forEachIndexed { i, ex ->
-                    callMarkRows(calls.before(i), highlightKey, reduceMotion)
-                    timeMarkAt(shownExchanges, i, calls)?.let { at -> item(timeMarkKey(i)) { TimeMarkLine(at, timeMarkKey(i)) } }
+
+                    timeMarkAt(shownExchanges, i)?.let { at -> item(timeMarkKey(i)) { TimeMarkLine(at, timeMarkKey(i)) } }
                     exchange(
-                        i, ex, ui.conversationId, ui.takeoverStage, vm, reduceMotion, openRun, kept,
+                        i, ex, ui.conversationId, ui.takeoverStage, vm, reduceMotion, openRun,
                         highlightKey = highlightKey,
                         gapAbove = turnGapAbove(shownExchanges, i),
                         deskCards = emptyList(),
@@ -501,16 +486,6 @@ fun ChatScreen(
                             if (onVoiceCall != null) {
                                 TopBarIcon(MikaIcons.Wave, stringResource(R.string.voicecall_menu), "chat-call", onClick = onVoiceCall)
                             }
-                            ChatMoreMenu(
-                                haze,
-                                onRecords = { showRecords = true },
-                                onTasks = {},
-                                onCallSettings = openCallSettings,
-                                onSkydive = onSkydive,
-                                onExport = { showExport = true }.takeIf { ui.conversationId != null && shownExchanges.isNotEmpty() },
-                                showTasks = false,
-                                bare = true,
-                            )
                         }
                     }
                 }
@@ -576,14 +551,7 @@ fun ChatScreen(
             mainModel = ui.mainModel,
             onMainModel = { showMainModel = true },
             onResetMainModel = { vm.chooseMainModel(null) },
-            voice = voice,
-            // 说的话接在已有的字后面;任务在跑时先作为补充消息排队
-            onVoiceText = { vm.input(HoldToTalk.join(vm.ui.value.input, it)) },
-            onVoiceSend = { spoken -> vm.submitComposer(check, spoken) { confirmEditSave = true } },
-            onPickSpeech = openSpeechModel,
-            onOpenVoicePacks = openVoicePacks,
             steerTarget = null,
-            onVoiceHolding = { voiceHolding = it },
             editRequest = editRequest,
             deskHidden = emptyList(),
             onTaskOpen = {},
@@ -613,7 +581,7 @@ fun ChatScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .behindMenu(menuOpen) { lift.value }
-                .voiceDim(voiceHolding, reduceMotion)
+
                 .padding(bottom = composerBottomDp + 8.dp),
             haze = haze,
             reduceMotion = reduceMotion,
@@ -677,18 +645,6 @@ fun ChatScreen(
         // 面板里的「当前模型」跟着本对话在主模型入口里存的选择走,和这个对话下一次任务用的一致
         if (showUsage) ConversationUsageSheet(ui.conversationId, onDismiss = { showUsage = false }, onOpenUsage = openUsage,
             mainOverride = ui.mainModel.override)
-    if (showExport) {
-        ui.conversationId?.let { id ->
-            ExportConversationDialog(id, ChatCopy.title(shownExchanges), onDismiss = { showExport = false })
-        }
-    }
-    if (showRecords) {
-        CallRecordsSheet(
-            callLog, current = callLog.lastOrNull { it.endMs == null }?.id.orEmpty(),
-            onPick = { call -> showRecords = false; ui.conversationId?.let { vm.openConversationAt(it, ChatTarget.Call(call)) } },
-            onDismiss = { showRecords = false },
-        )
-    }
     // 对话区不再有「这个对话里的事」任务列表:任务在 Work 区看。
     queueActions?.let { item ->
             ActionSheet(
@@ -907,9 +863,8 @@ fun ChatScreen(
     }
 }
 
-/** 发送键与「松开 发送」共用入口。先填入转写，再按提交时的编辑状态处理。 */
-internal fun ChatViewModel.submitComposer(check: Prerequisites.Check, spoken: String? = null, confirmEdit: () -> Unit) {
-    if (spoken != null) input(HoldToTalk.join(ui.value.input, spoken))
+/** 发送键入口:按提交时的编辑状态处理。 */
+internal fun ChatViewModel.submitComposer(check: Prerequisites.Check, confirmEdit: () -> Unit) {
     val current = ui.value
     val editing = current.editing
     when {

@@ -1,7 +1,6 @@
 package com.wangzan101.mika.task
 
 import com.wangzan101.mika.diag.MikaLog
-import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.i18n.tr
 import android.app.ActivityManager
 import android.app.Notification
@@ -22,7 +21,6 @@ import com.wangzan101.mika.core.agent.AgentLoop
 import com.wangzan101.mika.core.agent.FailKind
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.run.ChannelPeer
-import com.wangzan101.mika.core.run.Channel
 import com.wangzan101.mika.core.run.Delivery
 import com.wangzan101.mika.core.run.RunId
 import com.wangzan101.mika.core.run.SendOutcome
@@ -39,11 +37,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
-import com.wangzan101.mika.core.cap.web.KeptPageClose
 
 /**
  * 这条通知照发、照进通知栏,但不响、不振、不弹横幅:用系统的分组提醒规则(只让组摘要提醒,这条是组里的普通通知,
@@ -107,16 +103,14 @@ class TaskService : Service() {
     internal suspend fun awaitPackage(pkg: String, runKey: String, timeoutMs: Long, free: suspend () -> Boolean) =
         center.awaitApp(pkg, runKey, timeoutMs, free)
 
-    /** [source] 是机主的渠道对话时提问发到那里(确认类提问写明回「1」同意);没有时在手机上问。 */
-    internal fun interaction(threadId: String, source: ChannelPeer? = null, runKey: String? = null): ChannelInteraction {
-        val peer = source ?: ChannelPeer(LocalChannel.ID, "phone-owner", threadId)
-        return ChannelInteraction(outbox, channelFor(peer), peer, runKey, remote = source != null,
+    /** 在手机上提问:送达走本机通知(没有外部渠道)。 */
+    internal fun interaction(threadId: String, runKey: String? = null): ChannelInteraction {
+        val peer = ChannelPeer(LocalChannel.ID, "phone-owner", threadId)
+        return ChannelInteraction(outbox, localChannel, peer, runKey, remote = false,
             confirmText = { tr(R.string.channel_confirm_ask, it) })
     }
 
-    /** 任务结束后留在后台的那一页(见 [com.wangzan101.mika.cap.web.PageKeeper]):留着时服务不退,前台通知换成它的。 */
-    internal val keeper get() = (application as com.wangzan101.mika.MikaApp).pageKeeper
-
+    /** 任务结束后清理完成的服务状态。 */
     internal fun otherRunHasDisplay(run: TaskRun) = center.running().any { it !== run && it.displayId.value >= 0 }
     internal fun hasActiveRuns() = center.running().isNotEmpty()
     internal fun hasQueuedRuns() = center.queued().isNotEmpty()
@@ -143,16 +137,6 @@ class TaskService : Service() {
     override fun onCreate() {
         super.onCreate()
         ensureChannels(this)
-        // 留着的那一页变了:通知跟着换;关掉了而没有任务时退出前台、停掉服务
-        // 只跟「留着 → 换了 / 关了」:开头那个「没有」不算,免得和正在开始的任务抢着停服务
-        scope.launch {
-            var had = false
-            keeper.page.collect { p ->
-                if (p == null && !had) return@collect
-                had = p != null
-                onKeptPage(p)
-            }
-        }
         // 没结束的运行在 App 启动时就处理过了;这里只补一道(进程里只做一次),并把此刻在跑的运行排除在外
         (application as com.wangzan101.mika.MikaApp).runRecovery.recover(center.runs().map { RunId(it.key) }.toSet())
     }
@@ -186,32 +170,9 @@ class TaskService : Service() {
                     triggerActionGoal = intent.getStringExtra(EXTRA_TRIGGER_ACTION),
                     triggerThreadId = intent.getStringExtra(EXTRA_TRIGGER_THREAD),
                     triggerCondition = intent.getStringExtra(EXTRA_TRIGGER_CONDITION),
-                    preauthorizedCallNumber = intent.getStringExtra(EXTRA_PREAUTHORIZED_CALL_NUMBER),
-                    miniappScope = intent.getStringExtra(EXTRA_MINIAPP),
-                    miniappFeed = intent.getStringExtra(EXTRA_MINIAPP_FEED),
-                    channelPeer = triggerChannelPeer(intent))
+                    preauthorizedCallNumber = intent.getStringExtra(EXTRA_PREAUTHORIZED_CALL_NUMBER))
             } finally { TriggerHandoffWake.release() }
-            ACTION_START_MCP -> intent.getStringExtra(EXTRA_MCP_ID)?.let { id ->
-                if ((application as com.wangzan101.mika.MikaApp).remoteTasks.claimStart(id)) {
-                    begin(intent.getStringExtra(EXTRA_GOAL).orEmpty(), intent.getStringExtra(EXTRA_CONVERSATION),
-                        provenance = RunProvenance(RunOrigin.Mcp,
-                            Attendance.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_ATTENDANCE) } ?: Attendance.Unattended),
-                        mcpExternalId = id)
-                }
-            }
-            ACTION_START_CHANNEL -> {
-                val peer = ChannelPeer(intent.getStringExtra(EXTRA_CHANNEL_ID).orEmpty(),
-                    intent.getStringExtra(EXTRA_PEER_ID).orEmpty(), intent.getStringExtra(EXTRA_CONVERSATION).orEmpty(),
-                    intent.getStringExtra(EXTRA_PEER_GROUP), intent.getStringExtra(EXTRA_PEER_REPLY_REFERENCE))
-                begin(intent.getStringExtra(EXTRA_GOAL).orEmpty(), peer.threadId,
-                    provenance = RunProvenance(RunOrigin.Channel, Attendance.Reachable),
-                    channelPeer = peer, channelMessageId = intent.getStringExtra(EXTRA_CHANNEL_MESSAGE_ID))
-            }
-            ACTION_CANCEL_MCP -> intent.getStringExtra(EXTRA_MCP_ID)?.let { id -> center.runs().firstOrNull { it.mcpExternalId == id } }
-                ?.let { r -> if (center.cancelIfQueued(r)) cancelQueued(r) else r.cancel() }
             ACTION_CANCEL -> if (run != null && center.cancelIfQueued(run)) cancelQueued(run) else run?.cancel()
-            ACTION_STOP_CHANNEL_THREAD -> stopChannelThread(intent.getStringExtra(EXTRA_CHANNEL_ID).orEmpty(),
-                intent.getStringExtra(EXTRA_CONVERSATION).orEmpty())
             ACTION_RESUME -> run?.resume()
             ACTION_TAKE_OVER -> run?.takeOver(waitKeyOf(intent))
             ACTION_HAND_BACK -> run?.handBack(waitKeyOf(intent))
@@ -223,7 +184,6 @@ class TaskService : Service() {
                     ?: intent.getStringExtra(EXTRA_ANSWER)
                 if (!text.isNullOrBlank()) run?.answer(text.trim(), ::answerTooLate)
             }
-            ACTION_CLOSE_KEPT_PAGE -> keeper.close(KeptPageClose.User)
             ACTION_APPROVE, ACTION_APPROVE_TASK, ACTION_DECLINE -> {
                 val key = if (intent.hasExtra(ConfirmationNotifier.EXTRA_REQUEST)) intent.getIntExtra(ConfirmationNotifier.EXTRA_REQUEST, 0) else null
                 val choice = when (intent.action) {
@@ -234,7 +194,7 @@ class TaskService : Service() {
                 run?.confirm(choice, key)
             }
         }
-        if (!taskState._busy.value && keeper.page.value == null) stopSelf(startId)
+        if (!taskState._busy.value) stopSelf(startId)
         return START_NOT_STICKY
     }
 
@@ -257,17 +217,12 @@ class TaskService : Service() {
         pocketGuard.close()
         TriggerHandoffWake.release()
         scope.cancel()
-        // 服务没了就撑不住进程:留着的那一页如实关掉,对话里记下
-        keeper.close(KeptPageClose.AppExit)
-        getSystemService(NotificationManager::class.java).cancel(ID_KEPT)
         if (center.runs().isNotEmpty()) {
             // 这些任务等不到回答了:它们等用户时发的「需要你」通知一并撤掉
             clearStaleAttention(this)
             // 标中断后当场善后(定时窗口、补送、告知、写进对话):进程还在,不等下次启动;用 App 级作用域,服务没了也做完
             // 还在排队、没开始的定时运行不标中断(见 RunStore.interruptUnfinished),下面 recoverAfterServiceStop 按排队重派或交代「未能启动」
             center.store.interruptUnfinished()
-            val app = application as com.wangzan101.mika.MikaApp
-            center.runs().forEach { r -> r.mcpExternalId?.let { app.remoteTasks.ended(it, TaskState.Failed(tr(R.string.task_interrupted), FailKind.Interrupted), r.steers.value, r.runId.value, r.sharedFiles.value) } }
             (application as com.wangzan101.mika.MikaApp).runRecovery.settleInterrupted()
             taskState._state.value = TaskState.Failed(tr(R.string.task_interrupted), FailKind.Interrupted)
             taskState._runs.value = emptyList()
@@ -359,17 +314,13 @@ class TaskService : Service() {
         const val ACTION_ENQUEUE_FOLLOWUP = "com.wangzan101.mika.task.ENQUEUE_FOLLOWUP"
         const val ACTION_DRAIN_FOLLOWUPS = "com.wangzan101.mika.task.DRAIN_FOLLOWUPS"
         const val ACTION_START_TRIGGER = "com.wangzan101.mika.task.START_TRIGGER"
-        const val ACTION_START_MCP = "com.wangzan101.mika.task.START_MCP"
-        const val ACTION_START_CHANNEL = "com.wangzan101.mika.task.START_CHANNEL"
-        const val ACTION_CANCEL_MCP = "com.wangzan101.mika.task.CANCEL_MCP"
         const val ACTION_CANCEL = "com.wangzan101.mika.task.CANCEL"
-        internal const val ACTION_STOP_CHANNEL_THREAD = "com.wangzan101.mika.task.STOP_CHANNEL_THREAD"
         const val ACTION_RESUME = "com.wangzan101.mika.task.RESUME"
         const val ACTION_TAKE_OVER = "com.wangzan101.mika.task.TAKE_OVER"
         const val ACTION_HAND_BACK = "com.wangzan101.mika.task.HAND_BACK"
         const val ACTION_FINISHED_MYSELF = "com.wangzan101.mika.task.FINISHED_MYSELF"
         const val ACTION_SKIP = "com.wangzan101.mika.task.SKIP"
-        /** 网页接管界面按了系统返回键:先放着,回到等待接管。 */
+        /** 接管界面按了系统返回键:先放着,回到等待接管。 */
         const val ACTION_PUT_ASIDE = "com.wangzan101.mika.task.PUT_ASIDE"
         /** 接管通知按钮带的「第几次等待」,见 [Takeover.waitKey]。 */
         const val EXTRA_WAIT_KEY = "com.wangzan101.mika.task.WAIT_KEY"
@@ -377,8 +328,6 @@ class TaskService : Service() {
         const val ACTION_APPROVE = "com.wangzan101.mika.task.APPROVE"
         /** 这次任务内同类都同意(只有能这样选的确认才有这个按钮,见 [TaskState.WaitingConfirmation.taskWide])。 */
         const val ACTION_APPROVE_TASK = "com.wangzan101.mika.task.APPROVE_TASK"
-        /** 关掉任务结束后留在后台的那一页(通知上的按钮)。 */
-        const val ACTION_CLOSE_KEPT_PAGE = "com.wangzan101.mika.task.CLOSE_KEPT_PAGE"
         const val ACTION_DECLINE = "com.wangzan101.mika.task.DECLINE"
         /** 定时任务连着失败到这么多次(含这次)起,结果通知里写明连续失败。 */
         internal const val FAILURE_STREAK_NOTICE = 3
@@ -392,18 +341,6 @@ class TaskService : Service() {
         internal const val EXTRA_TRIGGER_THREAD = "trigger_thread"
         internal const val EXTRA_TRIGGER_CONDITION = "trigger_condition"
         internal const val EXTRA_PREAUTHORIZED_CALL_NUMBER = "preauthorized_call_number"
-        /** 小应用数据来源的计划:所属小应用的 id,这次 Run 只许写它(设计稿 §9.1)。 */
-        internal const val EXTRA_MINIAPP = "miniapp"
-        internal const val EXTRA_MINIAPP_FEED = "miniapp_feed"
-        internal const val EXTRA_MCP_ID = "mcp_id"
-        internal const val EXTRA_ATTENDANCE = "attendance"
-        internal const val EXTRA_CHANNEL_ID = "channel_id"
-        internal const val EXTRA_PEER_ID = "peer_id"
-        /** 群里那一轮的群 id(见 ChannelPeer.group);私聊不带。 */
-        internal const val EXTRA_PEER_GROUP = "peer_group"
-        internal const val EXTRA_PEER_REPLY_REFERENCE = "peer_reply_reference"
-        internal const val EXTRA_TRIGGER_CHANNEL_THREAD = "trigger_channel_thread"
-        internal const val EXTRA_CHANNEL_MESSAGE_ID = "channel_message_id"
         internal const val EXTRA_ANSWER = "answer"
         /** 通知按钮所属任务的编号([TaskRun.key])。 */
         const val EXTRA_RUN = "com.wangzan101.mika.task.RUN"
@@ -425,8 +362,6 @@ class TaskService : Service() {
         )
         internal const val ID_PROGRESS = 1
         internal const val ID_ATTENTION = 3
-        /** 留在后台的那一页的常驻通知(全局只有一页,不分槽位)。 */
-        internal const val ID_KEPT = 4
         /** 解锁守卫与回锁失败警告共用的编号(全局一个,警告换下守卫)。 */
         internal const val ID_RELOCK = 5
         /** 回锁前等主屏空闲的宽限:等待期里用户动过主屏时,这段没再动才锁。 */
@@ -434,7 +369,6 @@ class TaskService : Service() {
         /** 回锁动作发出后等系统确认的次数与间隔。 */
         internal const val RELOCK_POLL_TRIES = 20
         internal const val RELOCK_POLL_MS = 100L
-        internal const val REQUEST_CLOSE_KEPT = 99
         /** 第 n 个槽位的任务通知编号与请求码都加 n × 它;第一个槽位与只跑一个任务时一样。 */
         internal const val SLOT_STRIDE = 100
         /** 并行时结果通知的编号段,在槽位编号之外;循环使用,最多同时留这么多条。 */
@@ -454,8 +388,6 @@ class TaskService : Service() {
         /**
          * 开始任务;其他对话忙时排队。messageId 非空时按插话处理。
          * [goal] 是用户的原话;[brief] 是前台派活时附的补充说明,以 Mika 的说明进任务上下文,不当用户原话。
-         * 进来的字去掉小应用页面值的标记(粘贴、分享、语音、前台转来的字碰巧带着这两个看不见的字符,不能被当成页面填进来的值);
-         * 只有小应用页面派的活([startFromPage])带着标记进来。
          */
         fun start(context: Context, goal: String, conversationId: String? = null, messageId: String? = null, brief: String? = null) {
             // 防御性拒绝:隐私对话(pv_)和区标记读不懂的会话不启动;旧数据缺省是对话区,照旧放行
@@ -474,10 +406,6 @@ class TaskService : Service() {
             return zone == null || zone == com.wangzan101.mika.ui.zone.CONVERSATION_ZONE_CHAT || zone == com.wangzan101.mika.ui.zone.CONVERSATION_ZONE_WORK
         }
 
-        /** 小应用页面派的活(ask_mika):目标里页面填进来的值带着 [PageValues.mark] 的标记,原样交给任务,交给模型时包成数据。 */
-        fun startFromPage(context: Context, goal: String, conversationId: String) =
-            send(context, startExtras(goal, conversationId, null, null, fromPage = true))
-
         private fun send(context: Context, extras: List<Pair<String, String>>) {
             context.startForegroundService(
                 Intent(context, TaskService::class.java).setAction(ACTION_START)
@@ -486,10 +414,9 @@ class TaskService : Service() {
         }
 
         /** [start] 发出的请求带的几项;没有的不带。 */
-        internal fun startExtras(goal: String, conversationId: String?, messageId: String?, brief: String?,
-            fromPage: Boolean = false): List<Pair<String, String>> =
-            listOfNotNull(EXTRA_GOAL to (if (fromPage) goal else PageValues.plain(goal)), conversationId?.let { EXTRA_CONVERSATION to it },
-                messageId?.let { EXTRA_MESSAGE_ID to it }, brief?.let { EXTRA_BRIEF to PageValues.plain(it) })
+        internal fun startExtras(goal: String, conversationId: String?, messageId: String?, brief: String?): List<Pair<String, String>> =
+            listOfNotNull(EXTRA_GOAL to goal, conversationId?.let { EXTRA_CONVERSATION to it },
+                messageId?.let { EXTRA_MESSAGE_ID to it }, brief?.let { EXTRA_BRIEF to it })
 
         /**
          * 用户明确选了「排队」:先在调用方把原话写进持久账本,再让服务认领。
@@ -498,8 +425,7 @@ class TaskService : Service() {
          */
         fun enqueueFollowUp(context: Context, conversationId: String, messageId: String, said: String,
             source: QueuedSource = QueuedSource.Explicit, startIfIdle: Boolean = true): Boolean {
-            // 用户排进来的话:去掉小应用页面值的标记(见 [start])
-            val text = PageValues.plain(said)
+            val text = said
             if (text.isBlank()) return false
             val app = context.applicationContext as? com.wangzan101.mika.MikaApp ?: return false
             val item = QueuedFollowUp(messageId, conversationId, text, System.currentTimeMillis(), source)
@@ -528,72 +454,26 @@ class TaskService : Service() {
 
         /**
          * [checkGoal] 是只读检查目标,[condition] 是给人看的用户条件原文;动作仍使用 [goal]。
-         * [miniappId] 不为 null 时这是小应用数据来源的计划,Run 只许写这个小应用;[miniappFeed] 是哪条数据来源,写进去的行记在它名下。
          */
         fun startTrigger(context: Context, goal: String, threadId: String, windowKey: String,
-            checkGoal: String? = null, condition: String? = null, preauthorizedCallNumber: String? = null,
-            miniappId: String? = null, miniappFeed: String? = null, channelPeer: ChannelPeer? = null) {
+            checkGoal: String? = null, condition: String? = null, preauthorizedCallNumber: String? = null) {
             val checking = checkGoal != null
             // 闹钟广播一结束系统就不再撑 CPU:撑到服务处理完这次启动(见 [TriggerHandoffWake])
             TriggerHandoffWake.hold(context)
             try {
                 context.startForegroundService(Intent(context, TaskService::class.java).setAction(ACTION_START_TRIGGER)
-                    .putExtra(EXTRA_GOAL, PageValues.plain(checkGoal ?: goal)).putExtra(EXTRA_CONVERSATION, threadId)
+                    .putExtra(EXTRA_GOAL, checkGoal ?: goal).putExtra(EXTRA_CONVERSATION, threadId)
                     .putExtra(EXTRA_TRIGGER_KEY, windowKey).putExtra(EXTRA_TRIGGER_THREAD, threadId)
                     .apply {
-                        if (checking) putExtra(EXTRA_TRIGGER_ACTION, PageValues.plain(goal)).putExtra(EXTRA_TRIGGER_CONDITION, condition?.let(PageValues::plain))
+                        if (checking) putExtra(EXTRA_TRIGGER_ACTION, goal).putExtra(EXTRA_TRIGGER_CONDITION, condition)
                         if (!preauthorizedCallNumber.isNullOrBlank()) {
                             putExtra(EXTRA_PREAUTHORIZED_CALL_NUMBER, preauthorizedCallNumber)
                         }
-                        if (miniappId != null) putExtra(EXTRA_MINIAPP, miniappId)
-                        if (miniappId != null && miniappFeed != null) putExtra(EXTRA_MINIAPP_FEED, miniappFeed)
-                        // 条件检查那一轮不带渠道:只读检查,不该往渠道发;动作那一轮才发回建计划的渠道
-                        if (channelPeer != null && !checking) putExtra(EXTRA_CHANNEL_ID, channelPeer.channelId)
-                            .putExtra(EXTRA_PEER_ID, channelPeer.peerId).putExtra(EXTRA_TRIGGER_CHANNEL_THREAD, channelPeer.threadId)
-                            .putExtra(EXTRA_PEER_GROUP, channelPeer.group)
                     })
             } catch (e: Exception) {
                 TriggerHandoffWake.release()
                 throw e
             }
-        }
-
-        /** 渠道交来的任务保留回复地址；消息编号由登记处持久化去重。 */
-        fun startChannel(context: Context, peer: ChannelPeer, messageId: String, goal: String) {
-            context.startForegroundService(Intent(context, TaskService::class.java).setAction(ACTION_START_CHANNEL)
-                .putExtra(EXTRA_GOAL, PageValues.plain(goal)).putExtra(EXTRA_CONVERSATION, peer.threadId)
-                .putExtra(EXTRA_CHANNEL_ID, peer.channelId).putExtra(EXTRA_PEER_ID, peer.peerId).putExtra(EXTRA_PEER_GROUP, peer.group)
-                .putExtra(EXTRA_PEER_REPLY_REFERENCE, peer.replyReference).putExtra(EXTRA_CHANNEL_MESSAGE_ID, messageId))
-        }
-
-        /** 电脑交来的任务([RemoteTaskHub]):记在 [conversation] 这个对话里,来源记成 MCP。 */
-        fun startMcp(context: Context, goal: String, conversation: String, externalId: String, attendance: Attendance) {
-            context.startForegroundService(Intent(context, TaskService::class.java).setAction(ACTION_START_MCP)
-                .putExtra(EXTRA_GOAL, PageValues.plain(goal)).putExtra(EXTRA_CONVERSATION, conversation)
-                .putExtra(EXTRA_MCP_ID, externalId).putExtra(EXTRA_ATTENDANCE, attendance.name))
-        }
-
-        fun cancelMcp(context: Context, externalId: String) {
-            val state = (context.applicationContext as com.wangzan101.mika.MikaApp).taskState
-            if (state.runs.value.none { it.mcpExternalId == externalId }) return
-            context.startService(Intent(context, TaskService::class.java).setAction(ACTION_CANCEL_MCP)
-                .putExtra(EXTRA_MCP_ID, externalId))
-        }
-
-        /**
-         * 渠道主人发了停止指令:停下这个渠道对话里在跑和排着的任务、还没开始的排队消息,返回停下了几件(按此刻数)。
-         * 没有任务就不起服务。
-         */
-        fun stopChannelThread(context: Context, peer: ChannelPeer): Int {
-            val app = context.applicationContext as? com.wangzan101.mika.MikaApp ?: return 0
-            val count = app.taskState.runs.value.count { it.channelPeer.sameThread(peer) } +
-                app.followUpQueue.pendingFor(peer.threadId).count { it.channelPeer.sameThread(peer) }
-            if (count == 0) return 0
-            runCatching {
-                context.startService(Intent(context, TaskService::class.java).setAction(ACTION_STOP_CHANNEL_THREAD)
-                    .putExtra(EXTRA_CHANNEL_ID, peer.channelId).putExtra(EXTRA_CONVERSATION, peer.threadId))
-            }.onFailure { return 0 }
-            return count
         }
 
         /** [runKey] 见 [send];应用内的按钮带着屏上那个对话的任务编号,不会落到别的任务上。 */

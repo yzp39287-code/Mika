@@ -1,6 +1,5 @@
 package com.wangzan101.mika.task
 
-import com.wangzan101.mika.cap.web.TabBudget
 import com.wangzan101.mika.core.screen.uistate.AppWait
 import com.wangzan101.mika.takeover.TakeoverQueue
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,7 +9,6 @@ import java.util.concurrent.locks.ReentrantLock
 
 /** 进程内的共享资源入口。TaskCenter 管运行队列，这里管运行之间会互相争用的资源。 */
 class ResourceScheduler(
-    val tabBudget: TabBudget = TabBudget(),
     val takeoverQueue: TakeoverQueue = TakeoverQueue(),
     val clipboard: ReentrantLock = ReentrantLock(true),
 ) {

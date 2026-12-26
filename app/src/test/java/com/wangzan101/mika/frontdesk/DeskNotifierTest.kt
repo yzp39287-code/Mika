@@ -3,11 +3,7 @@ package com.wangzan101.mika.frontdesk
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.core.agent.DeskTurn
-import com.wangzan101.mika.core.agent.GeneratedAudio
-import com.wangzan101.mika.core.agent.GeneratedPhoto
-import com.wangzan101.mika.core.agent.GeneratedVideo
 import com.wangzan101.mika.core.agent.Turn
-import com.wangzan101.mika.core.miniapp.MiniAppMark
 import com.wangzan101.mika.core.frontdesk.ActionKind
 import com.wangzan101.mika.core.frontdesk.DeskEvent
 import com.wangzan101.mika.core.frontdesk.DeskReport
@@ -158,61 +154,5 @@ class DeskNotifierTest {
         val (turn, files) = store.records("p").last()
         assertEquals("12 笔", turn.outcome)
         assertTrue(files.toString(), files.isEmpty())
-    }
-
-    // 页面不在时写回的汇报行也带上这件任务最近一轮存的小应用、写进小应用的几批(小应用卡片和「已记进…」那一行)
-    @Test fun reportRowCarriesTheTasksMiniApps() = runBlocking {
-        val store = ConversationStore(tmp.newFolder())
-        val marks = listOf(MiniAppMark("ledger-3f9a", "账本"), MiniAppMark("ledger-3f9a", "账本", 3L))
-        store.append("c1", Turn("帮我做个记账的小应用", "做好了", "succeeded", miniapps = marks))
-        DeskNotifier(store) { }.record("p", DeskReport(DeskEvent.Succeeded("c1", "做好了"), "做记账小应用"))
-        assertEquals(marks, store.turns("p").last().miniapps)
-    }
-
-    @Test fun reportKeepsWorkspaceAudioForExternalRead() = runBlocking {
-        val store = ConversationStore(tmp.newFolder())
-        val audio = GeneratedAudio("/workspace/out/audio/line.wav", 1200, "你好", 42)
-        store.append("c1", Turn("生成语音", "做好了", "succeeded", audios = listOf(audio)))
-        DeskNotifier(store) { }.record("p", DeskReport(DeskEvent.Succeeded("c1", "做好了"), "生成语音"))
-        val records = store.records("p")
-        assertEquals(listOf(audio), records.single().first.audios)
-        val file = ExternalDeskEntry.Located.items("p", records).single()
-        assertEquals("audio", file.item.kind)
-        assertEquals("line.wav", file.item.name)
-        assertTrue(file.item.id.isNotBlank())
-        assertEquals(audio.path, file.path)
-        assertEquals(listOf("c1"), file.workspaces)
-    }
-
-    // 汇报行带上这件任务这一轮生成的图和视频(照片格子、视频卡片),记在汇报那一轮里:任务之后被续聊、生成了新图,旧汇报也不变
-    @Test fun reportRowCarriesTheTasksPhotosAndVideos() = runBlocking {
-        val store = ConversationStore(tmp.newFolder())
-        val photos = listOf(GeneratedPhoto("/workspace/out/image/poster.png", 1024, 1536))
-        val videos = listOf(GeneratedVideo("/workspace/out/video/clip.mp4", 5000))
-        store.append("c1", Turn("画张海报再做段视频", "做好了", "succeeded", photos = photos, videos = videos))
-        DeskNotifier(store) { }.record("p", DeskReport(DeskEvent.Succeeded("c1", "做好了"), "做海报"))
-        store.append("c1", Turn("再画一张", "又画了一张", "succeeded", photos = listOf(GeneratedPhoto("/workspace/out/image/new.png"))))
-        val report = store.turns("p").last()
-        assertEquals(photos, report.photos)
-        assertEquals(videos, report.videos)
-    }
-
-    // 电脑上的 AI 读汇报行里的图和视频:和音频一样只查任务子会话的工作区(主会话里可能有同名的旧图,聊天页也只按任务工作区读);
-    // 只是派了单的普通一轮不是汇报行,图是本对话生成的,仍是本对话加任务两处
-    @Test fun reportKeepsWorkspacePhotosAndVideosForExternalRead() = runBlocking {
-        val store = ConversationStore(tmp.newFolder())
-        val photo = GeneratedPhoto("/workspace/out/image/sunset.png", 1024, 1024)
-        val video = GeneratedVideo("/workspace/out/video/sunset.mp4", 5000)
-        store.append("c1", Turn("画一张日落", "做好了", "succeeded", photos = listOf(photo), videos = listOf(video)))
-        DeskNotifier(store) { }.record("p", DeskReport(DeskEvent.Succeeded("c1", "做好了"), "画日落"))
-        val report = ExternalDeskEntry.Located.items("p", store.records("p"))
-        assertEquals(listOf("image", "video"), report.map { it.item.kind })
-        assertEquals(listOf(photo.path, video.path), report.map { it.path })
-        assertEquals(listOf(listOf("c1"), listOf("c1")), report.map { it.workspaces })
-
-        val plain = ExternalDeskEntry.Located.items(
-            "p", listOf(Turn("画一张日落", "画好了", DeskTurn.STATUS, deskTasks = listOf("c1"), photos = listOf(photo)) to emptyList<SharedFile>()),
-        )
-        assertEquals(listOf("p", "c1"), plain.single().workspaces)
     }
 }

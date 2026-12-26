@@ -45,14 +45,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import com.wangzan101.mika.core.cap.web.WEB
 import com.wangzan101.mika.task.TaskRun.Companion.SHELL_WAIT_MS
 import com.wangzan101.mika.task.TaskRun.Companion.DISPLAY_RETRY_MS
 import com.wangzan101.mika.task.TaskRun.Companion.WAITING_DISPLAY
 import com.wangzan101.mika.task.TaskRun.Companion.A11Y_WAIT_MS
 import com.wangzan101.mika.task.TaskRun.Companion.NO_PHONE_HELPER
 import com.wangzan101.mika.task.TaskRun.Companion.NO_PHONE_HELPER_USB
-import com.wangzan101.mika.task.TaskRun.Companion.NO_PHONE_HELPER_SHIZUKU
 import com.wangzan101.mika.task.TaskRun.Companion.TAG
 
 // 运行装配:接手机、准备手机端口、锁屏关卡
@@ -62,10 +60,8 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
     var accessGuard by a::accessGuard
     val appAccess = (service.application as MikaApp).appAccess
     val metrics = phoneRuntime.mainScreenMetrics()
-    // 在 App 里操作的节奏(设置 › 手机操作 › 操作节奏,未覆盖的 App 跟随全局;评测、真机验收按钩子覆盖,
-    // 钩子设了档位时按应用覆盖不参与——评测要的是确定)
-    val hooked = env.evalHooks.operatingPace
-    val pace = AppPacePlan(hooked ?: FeatureFlags.get(service).operatingPace(), if (hooked == null) FeatureFlags.get(service).appPaceOverrides() else emptyMap())
+    // 在 App 里操作的节奏(设置 › 手机操作 › 操作节奏,未覆盖的 App 跟随全局)
+    val pace = AppPacePlan(FeatureFlags.get(service).operatingPace(), FeatureFlags.get(service).appPaceOverrides())
     // 助手是否连着;没接上手机之前当作连着(网页、沙箱的步骤不看它)
     val shellUp = MutableStateFlow(true)
     val states = DeviceStateWatcher(service) { id -> phone?.shell?.topTaskId(id) ?: -1 }.also { watcher = it }
@@ -78,8 +74,8 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
                 withContext(Dispatchers.IO) { runCatching { AppCopyReader.read(s, launchableApps(service.packageManager, service.packageName)) }.getOrNull() }
             }.orEmpty()
         },
-        // 音频、图片、视频的分享文件总会交给 AndroidScreen(见 connectPhone),这里直接报能分享,不为查能力去接手机
-        canShareAudio = true,
+        // 图片、视频的分享文件交给 AndroidScreen(见 connectPhone),这里按能分享算;音频分享随精简移除
+        canShareAudio = false,
         canShareImage = true,
         canShareVideo = true,
         // 音量、媒体键交给系统音频服务:整机生效,不用先打开 App
@@ -117,10 +113,8 @@ private suspend fun TaskRun.takePhoneSeat() {
 /** 接上手机:连内置助手、等无障碍、备好(到第一次 launch_app 才建的)虚拟屏;缺一样就报 phone_unavailable。 */
 internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan101.mika.settings.AppAccessStore, metrics: DisplayMetrics, pace: AppPacePlan, shellUp: MutableStateFlow<Boolean>, states: DeviceStateWatcher): AndroidScreen {
     var connection by a::connection
-    var mute by a::mute
     var shellDeath by a::shellDeath
     var shellBinder by a::shellBinder
-    var dispatcher by a::dispatcher
     val resources = a.resources
     val side = a.side
     // 版本要求只属于手机操作;旧系统仍可聊天、使用网页和沙箱,也不应被引导去配对不支持的助手。
@@ -134,7 +128,6 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
             throw PhoneUnavailable(
                 when (phoneServices.shellControl.restart) {
                     HelperRestart.UsbCommand, HelperRestart.LocalPort -> NO_PHONE_HELPER_USB
-                    HelperRestart.Shizuku -> NO_PHONE_HELPER_SHIZUKU
                     HelperRestart.Wireless, HelperRestart.None -> NO_PHONE_HELPER
                 },
             )
@@ -176,18 +169,14 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
             )
             side.launch {
                 combine(d.frames, runState._appShown.flow) { frame, shown -> frame to shown }.collect { (frame, shown) ->
-                    if (dispatcher?.surface != WEB) {
-                        val allowed = frame.takeIf { a.previewAllowed() }
-                        if (dispatcher?.surface != WEB) {
-                            runState._frames.value = allowed
-                            runState._phoneFrames.value = allowed.takeIf { shown }
-                        }
-                    }
+                    val allowed = frame.takeIf { a.previewAllowed() }
+                    runState._frames.value = allowed
+                    runState._phoneFrames.value = allowed.takeIf { shown }
                 }
             }
             side.launch {
                 appAccess.state.collect {
-                    if (dispatcher?.surface != WEB && !a.previewAllowed()) {
+                    if (!a.previewAllowed()) {
                         runState._frames.value = null
                         runState._phoneFrames.value = null
                     }
@@ -195,8 +184,6 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
             }
         }
     }
-    val audio = recovery.audioMute(shell, key).also { mute = it }
-    val muter = phoneRuntime.appMuter(shell, audio)
     // 占用登记里的名字:另一份用户里的那份单独占,和本来那份互不挡;占着的任务还在不在用它,问内置助手
     fun claimKey(pkg: String, user: Int?) = if (user == null) pkg else "$pkg@$user"
     fun stillUsed(pkg: String, user: Int?): () -> Boolean = {
@@ -216,15 +203,11 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
         handedOver = { handoverRef?.handedOver == true },
         // 打字一段一段出来;限制浏览快慢的 App(设置里像人/覆盖)打得更慢
         typing = { pkg -> pace.of(pkg).typing() },
-        // 启动前就静上,开头几秒也没声;启动被拒就还原
-        onBeforeOpen = muter::beforeOpen,
-        notOpened = muter::notOpened,
         appAccess = appAccess,
-        shareAudioFile = { path -> phoneRuntime.shareWorkspaceAudio(path) },
         shareImageFile = { path -> shareWorkspaceImage(path) },
         shareVideoFile = { path -> shareWorkspaceVideo(path) },
     )
-    val side0 = PhoneSide(shell, a11y, screen, agentDisplay, muter)
+    val side0 = PhoneSide(shell, a11y, screen, agentDisplay)
     phone = side0
     phoneRuntime.watchTarget(side0, states)
     return screen
@@ -277,9 +260,9 @@ internal suspend fun TaskRun.assembleGate(ph: RunPhone): TaskGate {
     val shellUp = ph.shellUp
     val states = ph.states
     val app = service.application as MikaApp
-    // 「亮屏和解锁」一个开关管所有来源(判定每次重查);渠道任务另要渠道认得是绑定的本人。
-    val unlockAuthorized = taskUnlockAuthorization(provenance.origin, channelPeer,
-        unlockEnabled = { app.deviceAccess.settings.enabled }, channelUnlock = app.channels::unlockCheck)
+    // 「亮屏和解锁」一个开关管所有来源(判定每次重查)。
+    val unlockAuthorized = taskUnlockAuthorization(provenance.origin,
+        unlockEnabled = { app.deviceAccess.settings.enabled })
     // 本机任务(界面/定时)走本机那个占位;远程来源走远程占位,一次失败互不连累
     fun useLocalUnlock() = (provenance.origin == RunOrigin.Ui || provenance.origin == RunOrigin.Trigger) &&
         app.deviceAccess.settings.enabled

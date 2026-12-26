@@ -9,8 +9,7 @@ import android.webkit.MimeTypeMap
 import com.wangzan101.mika.core.workspace.GatedFile
 import com.wangzan101.mika.core.workspace.SandboxPaths
 import com.wangzan101.mika.core.workspace.WorkspaceFileGate
-import com.wangzan101.mika.core.cap.sandbox.SANDBOX_WORKSPACE_MAX_BYTES
-import com.wangzan101.mika.core.cap.sandbox.ShareRules
+import com.wangzan101.mika.cap.sandbox.ShareRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext

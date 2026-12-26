@@ -10,7 +10,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Surface
-import com.wangzan101.mika.media.copyStridedFrame
 import com.wangzan101.mika.shell.IMikaShell
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -203,12 +202,6 @@ class AgentDisplay(
         if (!hasFrame || bmp == null) null else uprightDisplayFrame(bmp, frameGeometry, paint = paint)
     }
 
-    /** 最新一帧转正后缩到宽 [width] 的副本(ChatGPT Skydive 推流用);还没有画面为 null。调用方负责 recycle。 */
-    fun latestFrameScaled(width: Int): Bitmap? = synchronized(frameLock) {
-        val bmp = fullFrame
-        if (!hasFrame || bmp == null || released) null else uprightDisplayFrame(bmp, frameGeometry, width, paint)
-    }
-
     /** 静态页面未触发新帧时，直接从缓存整帧按当前清晰度重新发布缩略预览帧。 */
     private fun refreshPreviewFrame(): Bitmap? = synchronized(frameLock) {
         val bmp = fullFrame
@@ -249,4 +242,24 @@ class AgentDisplay(
         const val INTERACTIVE_SHORT_SIDE = 720
         const val INTERACTIVE_FRAME_INTERVAL_MS = 33L
     }
+}
+
+/**
+ * 把 ImageReader 的一帧(RGBA_8888)拷进按行跨度(rowStride / pixelStride)分配的位图 [target]。
+ * 最后一行可能不带对齐填充,缓冲比整块位图短:这时先垫进一块等长的缓冲再拷,不让 copyPixelsFromBuffer 抛异常。
+ * [scratch] 是上次垫用的缓冲;返回这次用的(可能是新的),调用方存下来下一帧传回。
+ */
+private fun copyStridedFrame(target: Bitmap, src: ByteBuffer, scratch: ByteBuffer?): ByteBuffer? {
+    src.rewind()
+    val needed = target.byteCount
+    if (src.remaining() >= needed) {
+        target.copyPixelsFromBuffer(src)
+        return scratch
+    }
+    val s = scratch?.takeIf { it.capacity() == needed } ?: ByteBuffer.allocateDirect(needed)
+    s.clear()
+    s.put(src)
+    s.rewind()
+    target.copyPixelsFromBuffer(s)
+    return s
 }

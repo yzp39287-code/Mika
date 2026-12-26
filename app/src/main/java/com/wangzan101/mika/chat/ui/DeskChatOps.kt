@@ -427,11 +427,8 @@ internal class DeskChatOps(
             val tasks = mutableListOf(taskId)
             suspend fun finishNotice(text: String, stopped: Boolean) = withContext(NonCancellable) {
                 val output = line.taskOutput(taskId)
-                update(runId) { it.copy(deskReply = text, status = ExchangeStatus.Done(text, null), files = output.files, miniapps = output.miniapps,
-                    photos = output.photos, videos = output.videos, audios = output.audios) }
-                if (!stopped) autoRead(runId)
-                line.persist(Turn("", text, DeskTurn.REPORT_STATUS, runId = runId, atMs = startedAt, deskTasks = tasks, miniapps = output.miniapps,
-                    photos = output.photos, videos = output.videos, audios = output.audios), output.files)
+                update(runId) { it.copy(deskReply = text, status = ExchangeStatus.Done(text, null), files = output.files) }
+                line.persist(Turn("", text, DeskTurn.REPORT_STATUS, runId = runId, atMs = startedAt, deskTasks = tasks), output.files)
             }
             try {
                 line.notice(brain, noticeText(report), taskId, reply, tasks, sink(runId))
@@ -467,15 +464,11 @@ internal class DeskChatOps(
             else it.copy(exchanges = it.exchanges + Exchange("", emptyList(), ExchangeStatus.Done(text, null), live = true, runId = runId,
                 startedAt = at, deskReply = text, deskTasks = listOf(taskId)))
         }
-        autoRead(runId)
         withContext(NonCancellable) {
-            // 文件卡片、小应用卡片、照片和音视频后补:读子会话要走 IO,不能挡在结果原文前面,也不随停止丢掉
+            // 文件卡片后补:读子会话要走 IO,不能挡在结果原文前面,也不随停止丢掉
             val output = line.taskOutput(taskId)
-            if (output != TaskOutput()) update(runId) {
-                it.copy(files = output.files, miniapps = output.miniapps, photos = output.photos, videos = output.videos, audios = output.audios)
-            }
-            line.persist(Turn("", text, DeskTurn.REPORT_STATUS, runId = runId, atMs = at, deskTasks = listOf(taskId), miniapps = output.miniapps,
-                photos = output.photos, videos = output.videos, audios = output.audios), output.files)
+            if (output.files.isNotEmpty()) update(runId) { it.copy(files = output.files) }
+            line.persist(Turn("", text, DeskTurn.REPORT_STATUS, runId = runId, atMs = at, deskTasks = listOf(taskId)), output.files)
         }
         return true
     }
@@ -500,7 +493,6 @@ internal class DeskChatOps(
 
         override fun finished(spoken: String, failure: String?, stopped: Boolean) {
             update(runId) { it.copy(deskReply = spoken, status = failure?.let(ExchangeStatus::Failed) ?: ExchangeStatus.Done(spoken, null)) }
-            if (!stopped) autoRead(runId)
         }
     }
 
@@ -528,19 +520,6 @@ internal class DeskChatOps(
         _ui.update { ui ->
             if (ui.conversationId != conversationId) ui
             else ui.copy(exchanges = ui.exchanges.map { if (it.runId == runId) change(it) else it })
-        }
-    }
-
-    /**
-     * 正常说完的这一轮按设置自动朗读;停下的不读(任务路径停下的一轮为 Cancelled,也不读)。
-     * 只派了任务、没说话的一轮不读:迁移后的朗读入口对空文本也会先解析朗读模型,解析失败会报错。
-     * 汇报在后台线程上收尾;去重键和任务路径一样在 [ChatViewModel.scope] 里读写,所以切回那里再做。
-     */
-    private fun autoRead(runId: String) {
-        vm.scope.launch {
-            val ui = _ui.value
-            if (ui.conversationId != conversationId) return@launch
-            ui.exchanges.firstOrNull { it.runId == runId && !it.deskReply.isNullOrBlank() }?.let(vm.live::maybeAutoRead)
         }
     }
 

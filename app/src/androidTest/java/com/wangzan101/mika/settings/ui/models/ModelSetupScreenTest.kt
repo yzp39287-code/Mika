@@ -42,9 +42,6 @@ import com.wangzan101.mika.settings.ProviderPresets
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.settings.RoleChoice
 import com.wangzan101.mika.settings.RoleChoices
-import com.wangzan101.mika.settings.TtsProtocol
-import com.wangzan101.mika.settings.VoiceChoice
-import com.wangzan101.mika.settings.VoiceSettings
 import com.wangzan101.mika.settings.connect
 import com.wangzan101.mika.settings.modelFor
 import com.wangzan101.mika.ui.theme.MikaTheme
@@ -59,7 +56,6 @@ import com.wangzan101.mika.setup.ui.WelcomeCopy
 import com.wangzan101.mika.setup.ui.WelcomeScreen
 import com.wangzan101.mika.ui.appString
 import com.wangzan101.mika.ui.awaitOne
-import com.wangzan101.mika.voice.ui.VoiceModelContent
 
 /** 欢迎页、配置模型一页(上手和设置共用)、选用途页、服务商详情、全部模型和「用作」面板(只用假数据,不联网)。 */
 @RunWith(AndroidJUnit4::class)
@@ -76,7 +72,7 @@ class ModelSetupScreenTest {
         saveUntested = { calls += "save untested" },
         openProvider = { calls += "provider $it" }, pickRole = { calls += "role $it" }, next = { calls += "next" },
         openUsage = { calls += "usage" }, openDecision = { calls += "decision" }, openSignIn = { calls += "signin $it" },
-        openAdvanced = { calls += "advanced" }, openWebSearch = { calls += "web search" },
+        openAdvanced = { calls += "advanced" },
         openDirectory = { calls += "directory $it" },
         directory = VendorDirectoryActions(pick = { calls += "vendor ${it.id}" }, signIn = { calls += "accounts" }, local = {}, custom = {}),
     )
@@ -137,7 +133,7 @@ class ModelSetupScreenTest {
         assertEquals(listOf("directory Chat", "provider p2", "role Vision", "next"), calls)
     }
 
-    /** 模型页只列主模型和看图模型,网页搜索和「高级设置」各一行;轻量模型在高级设置里。 */
+    /** 模型页只列主模型和看图模型,以及「高级设置」一行;网页搜索入口已随功能删除,轻量模型在高级设置里。 */
     @Test fun settingsPageShowsMainAndVisionWithoutBottomButton() {
         show(connected(RoleChoices(main = "c1", vision = RoleChoice.Off, light = RoleChoice.SameAsMain)), onboarding = false)
         compose.onNodeWithText(ModelsCopy.TITLE).assertIsDisplayed()
@@ -149,9 +145,9 @@ class ModelSetupScreenTest {
         compose.onNodeWithText(ModelsCopy.OFF_NOTE).assertIsDisplayed()
         compose.onNodeWithTag("role-light").assertDoesNotExist()
         compose.onNodeWithTag("models-decision").assertDoesNotExist()
-        compose.onNodeWithTag("models-web-search").performScrollTo().performClick()
+        compose.onNodeWithTag("models-web-search").assertDoesNotExist()
         compose.onNodeWithTag("models-advanced").performScrollTo().performClick()
-        assertEquals(listOf("web search", "advanced"), calls)
+        assertEquals(listOf("advanced"), calls)
     }
 
     /** 高级设置页:轻量模型、决策模型的入口都在。 */
@@ -162,96 +158,6 @@ class ModelSetupScreenTest {
         compose.onNodeWithTag("role-light").performClick()
         compose.onNodeWithTag("models-decision").performClick()
         assertEquals(listOf("role Light", "decision"), calls)
-    }
-
-    @Test fun settingsShowsSelectedTtsModelInTheSameRoleCardStyle() {
-        val provider = deepseek
-        val ui = connected().copy(providers = listOf(provider, qwen))
-        compose.setContent {
-            MikaTheme {
-                ModelSetupContent(
-                    ui, onboarding = false, actions = ModelSetupActions(openVoice = { calls += "voice" }),
-                    voiceChoice = VoiceChoice(provider.id, "tts-a", TtsProtocol.OpenAiSpeech), onBack = {},
-                )
-            }
-        }
-        // 模型名和服务商在同一行副标题里(「tts-a · DeepSeek」)
-        compose.onNodeWithTag("role-voice").performScrollTo()
-            .assertTextContains("tts-a", substring = true).assertTextContains("DeepSeek", substring = true).performClick()
-        assertEquals(listOf("voice"), calls)
-    }
-
-    @Test fun liveMigratedCatalogShowsVoiceGroupWithoutViewModelCatalog() {
-        // 设置页的 vm 不带语音控制器(sttCatalog 为空),只靠页面收集的目录判断是否迁移
-        val snapshot = com.wangzan101.mika.voice.model.VoiceCatalogSnapshot(
-            services = listOf(com.wangzan101.mika.voice.model.SttSelectionController.SYSTEM_STT_SERVICE),
-            models = listOf(com.wangzan101.mika.voice.model.SttSelectionController.SYSTEM_STT_MODEL),
-            legacyMigrationComplete = true,
-        )
-        compose.setContent {
-            MikaTheme {
-                ModelSetupContent(
-                    connected(), onboarding = false,
-                    actions = ModelSetupActions(
-                        openSpeech = {}, openVoice = {}, openCallMode = {}, openVoiceCatalog = {},
-                    ),
-                    liveVoiceCatalog = snapshot,
-                    onBack = {},
-                )
-            }
-        }
-        compose.onNodeWithTag("role-voice").assertDoesNotExist()
-        compose.onNodeWithTag("voice-hub-call-mode").performScrollTo().assertExists()
-    }
-
-    @Test fun migratedCatalogShowsOneVoiceGroupWithThreeUses() {
-        val snapshot = com.wangzan101.mika.voice.model.VoiceCatalogSnapshot(
-            services = listOf(com.wangzan101.mika.voice.model.SttSelectionController.SYSTEM_STT_SERVICE),
-            models = listOf(com.wangzan101.mika.voice.model.SttSelectionController.SYSTEM_STT_MODEL),
-            legacyMigrationComplete = true,
-        )
-        val ui = connected().copy(sttCatalog = snapshot)
-        compose.setContent {
-            MikaTheme {
-                ModelSetupContent(
-                    ui, onboarding = false,
-                    actions = ModelSetupActions(
-                        openSpeech = { calls += "stt" }, openVoice = { calls += "tts" },
-                        openCallMode = { calls += "callMode" }, openVoiceCatalog = { calls += "services" },
-                    ),
-                    onBack = {},
-                )
-            }
-        }
-        compose.onNodeWithTag("role-voice").assertDoesNotExist()
-        compose.onNodeWithTag("voice-hub-stt").performScrollTo().performClick()
-        compose.onNodeWithTag("voice-hub-tts").performScrollTo().performClick()
-        compose.onNodeWithTag("voice-hub-call-mode").performScrollTo().performClick()
-        // 语音账号在「服务商」里管,模型页不再单列「语音服务」
-        compose.onNodeWithTag("voice-hub-services").assertDoesNotExist()
-        assertEquals(listOf("stt", "tts", "callMode"), calls)
-    }
-
-    @Test fun voiceSettingsShowsSavedChoiceWithoutModelList() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val prefsName = "voice-inline-${tmp.root.name}"
-        val prefs = context.getSharedPreferences(prefsName, android.content.Context.MODE_PRIVATE)
-        val settings = VoiceSettings(prefs)
-        val store = navStore()
-        val p = store.connect("Mixed", deepseek.kind, "https://mixed.test/v1", null,
-            listOf(ListedModel("speech-a"), ListedModel("speech-b"), ListedModel("chat-only")))
-        val choice = VoiceChoice(p.id, "speech-a", TtsProtocol.OpenAiSpeech, "voice-a", speed = 1.25f)
-        settings.setChoice(choice)
-        var backs = 0
-        try {
-            compose.setContent { MikaTheme { VoiceModelContent(store, settings) { backs++ } } }
-            compose.onNodeWithText("voice-a").performScrollTo().assertIsDisplayed()
-            assertEquals(0, backs)
-            compose.onNodeWithContentDescription("返回").performClick()
-            assertEquals(1, backs)
-        } finally {
-            context.deleteSharedPreferences(prefsName)
-        }
     }
 
     @Test fun settingsPageOpensTokenUsageButOnboardingDoesNotShowIt() {

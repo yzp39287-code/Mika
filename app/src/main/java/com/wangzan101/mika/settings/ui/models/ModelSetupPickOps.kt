@@ -12,7 +12,6 @@ import com.wangzan101.mika.settings.ModelContextSettings
 import com.wangzan101.mika.settings.ModelOption
 import com.wangzan101.mika.settings.ModelOptions
 import com.wangzan101.mika.settings.Provider
-import com.wangzan101.mika.settings.ProviderConfig
 import com.wangzan101.mika.settings.RoleChoice
 import com.wangzan101.mika.settings.choose
 import com.wangzan101.mika.settings.configFor
@@ -29,18 +28,13 @@ import com.wangzan101.mika.settings.setModelContext
 import com.wangzan101.mika.settings.setModelServiceTier
 import com.wangzan101.mika.settings.setModelVision
 import com.wangzan101.mika.settings.setReasoningEffort
-import com.wangzan101.mika.voice.SpeechChoice
-import com.wangzan101.mika.voice.TranscribeMethod
-import com.wangzan101.mika.voice.model.VoiceAccount
-import com.wangzan101.mika.voice.model.VoiceCapability
-import com.wangzan101.mika.voice.model.VoiceModelRef
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.wangzan101.mika.settings.ui.models.ModelSetupViewModel.ProbeOutcome
 
-// 模型设置:选用途、备用、模型组、语音模型与各模型设置
+// 模型设置:选用途、备用、模型组与各模型设置
 /** 把这家默认的那个模型(见 [ModelOptions.defaultMain])设为主模型:和 [pick] 一样先试调用,进度在 [ModelSetupUi.manualPick]。 */
 fun ModelSetupViewModel.useAsMain(providerId: String) {
     val p = store.provider(providerId) ?: return
@@ -240,69 +234,9 @@ suspend fun ModelSetupViewModel.ensureConfig(providerId: String, model: String):
     store.ensureConfig(providerId, model, caps)
 }
 
-/** 选「手机自带」或「不用」,当场生效。 */
-fun ModelSetupViewModel.pickSpeech(choice: SpeechChoice) {
-    if (choice is SpeechChoice.Provider) return
-    if (stt?.migrated == true) {
-        when (choice) {
-            SpeechChoice.Auto, SpeechChoice.System, SpeechChoice.Off -> {
-                if (choice != SpeechChoice.Off) speech?.retrySystem()
-                stt.select(choice)
-            }
-            else -> return
-        }
-    } else {
-        speech?.set(choice)
-    }
-    _speechProbe.value = emptyMap()
-    sync()
-}
-
-/** 迁移后的目录选择只写模型引用,不试转、不探测协议。 */
-fun ModelSetupViewModel.pickSttModel(ref: VoiceModelRef, onPicked: () -> Unit = {}) {
-    val controller = stt?.takeIf { it.migrated } ?: return
-    controller.select(ref)
-    _speechProbe.value = emptyMap()
-    sync()
-    onPicked()
-}
-
-/**
- * 迁移后按目录引用直接选择;迁移前不再拿静音试转探测接口,直接按服务商类型落成显式选择(默认接口),
- * 然后调 [onPicked]。旧选择经迁移后仍带着显式 [TranscribeMethod],运行时不重新探测。
- */
-fun ModelSetupViewModel.pickSpeechModel(providerId: String, model: String, onPicked: () -> Unit = {}) {
-    val m = model.trim()
-    if (m.isEmpty() || _state.value.speechTesting != null) return
-    val migrated = stt?.takeIf { it.migrated }
-    if (migrated != null) {
-        val snapshot = migrated.catalog.state.value
-        val matches = snapshot.models.filter { candidate ->
-            candidate.id == m && candidate.stt != null && snapshot.services.any { service ->
-                service.id == candidate.serviceId && (
-                    service.id == "provider:$providerId" ||
-                        (service.account as? VoiceAccount.ExistingProvider)?.providerId == providerId
-                    )
-            }
-        }.map { VoiceModelRef(it.serviceId, it.id, VoiceCapability.STT) }
-        if (matches.size == 1) pickSttModel(matches.single(), onPicked)
-        return
-    }
-    val settings = speech ?: return
-    val p = store.provider(providerId) ?: return
-    // 迁移前没有目录可依,按服务商类型落成显式选择;默认接口,不再试转探测
-    val method = if (p.kind == ProviderConfig.Kind.Gemini) TranscribeMethod.GeminiInline else TranscribeMethod.AudioTranscriptions
-    settings.set(SpeechChoice.Provider(p.id, m, method))
-    sync()
-    onPicked()
-}
-
 internal fun ModelSetupViewModel.proxyReason(e: ModelError.Proxy): String = tr(
     if (e.failure == ProxyFailure.AuthFailed) R.string.net_proxy_auth_failed else R.string.net_proxy_unreachable,
 )
-
-/** 选择页打开时,上次试转的结果作废。 */
-fun ModelSetupViewModel.clearSpeechProbe() { _speechProbe.value = emptyMap() }
 
 /** 选择页、「用作」面板打开时清掉上次保存的结果;还在试调用的留着(结束时自己更新)。 */
 fun ModelSetupViewModel.clearManualPick() = _state.update { it.copy(manualPick = it.manualPick.filterValues { v -> v == ListState.Running }) }

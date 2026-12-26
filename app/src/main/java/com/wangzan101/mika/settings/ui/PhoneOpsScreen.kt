@@ -1,6 +1,5 @@
 package com.wangzan101.mika.settings.ui
 
-import com.wangzan101.mika.cap.phone.setup.PhoneSetupCopy
 import com.wangzan101.mika.ui.components.MikaSwitch
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -20,8 +19,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.wangzan101.mika.core.device.shell.HelperRestart
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -44,15 +41,13 @@ import com.wangzan101.mika.ui.components.LocalFocusTarget
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import com.wangzan101.mika.ui.theme.MikaIcons
-import com.wangzan101.mika.memory.ui.Link
 import com.wangzan101.mika.core.cap.phone.OperatingPace
 
 /**
  * 设置 › 手机操作:一页说完,不再分二级页;正常时用不着看的行不常驻。从上往下:
  * - 状态卡:无障碍、内置助手、系统版本合在一起说,就绪写经哪条路连着;有问题写哪里坏了,给和设置首页同一个修复按钮。
- * - 连接方式:一行写在用哪条,点开就地展开几条路——无线调试(写配对状态,点了重新配对)、用电脑启动(点开显示命令)、
- *   Shizuku(点了授权或看教程)、root(手机有 root 才出现)。没连上、或从搜索找无线调试 / Shizuku 进来时默认展开。
- *   Shizuku 不用选:装好并授权就优先用,用不了退回无线调试。断开在系统的无线调试、Shizuku 里做,这里不放。
+ * - 连接方式:一行写在用哪条,点开就地展开两条路——无线调试(写配对状态,点了重新配对)、用电脑启动(点开显示命令)。
+ *   没连上、或从搜索找无线调试进来时默认展开。断开在系统的无线调试里做,这里不放。
  * - 做事时:应用访问、文件夹访问、操作节奏;下面一句说口袋模式(一直开着,不给开关)。
  *   付款一律先问,不再有「自主模式」。
  * - 熄屏和锁屏时:见 ScreenOffSetup.kt。
@@ -66,16 +61,11 @@ fun PhoneOpsScreen(
     androidRelease: String,
     onProblem: (Problem) -> Unit,
     onBack: () -> Unit,
-    onRefreshShizuku: () -> Unit = {},
     /** 无线调试一行:点了重新配对。 */
     onRepair: () -> Unit = {},
-    rootPresent: Boolean = false,
     /** 「用电脑启动」展开后显示的命令和复制。 */
     usbCommand: String = "",
     onCopyUsbCommand: () -> Unit = {},
-    onGrantShizuku: () -> Unit = {},
-    onOpenShizukuGuide: () -> Unit = {},
-    onOpenRoot: () -> Unit = {},
     /** 「自动跳过开屏广告」:你自己打开 App 时 Mika 经无障碍替你点跳过;为空时不显示。 */
     splashSkip: Boolean = true,
     onSplashSkip: ((Boolean) -> Unit)? = null,
@@ -99,7 +89,6 @@ fun PhoneOpsScreen(
     screenOff: (@Composable () -> Unit)? = null,
     scrollState: ScrollState = rememberScrollState(),
 ) {
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onRefreshShizuku() }
     val check = Prerequisites.check(status, hasMainModel = true)
     PageScaffold(stringResource(R.string.settings_phone_ops), onBack, scrollState = scrollState) {
         val modern = status.sdkInt >= Prerequisites.MIN_SDK
@@ -107,7 +96,7 @@ fun PhoneOpsScreen(
         // 安卓 12 以下手机操作不可用(状态卡已说明),不列连接方式、应用访问和开屏广告
         if (modern) {
             Spacer(Modifier.height(12.dp))
-            ConnectionRows(status, rootPresent, usbCommand, onCopyUsbCommand, onRepair, onGrantShizuku, onOpenShizukuGuide, onOpenRoot)
+            ConnectionRows(status, usbCommand, onCopyUsbCommand, onRepair)
         }
         WorkRows(
             blockedApps.takeIf { modern }, onOpenAppAccess, folders, onOpenFolders,
@@ -193,29 +182,23 @@ private fun WorkRows(
 }
 
 /**
- * 连接方式:一行写此刻经哪条路连着,点开就地展开几条启动内置助手的路,右边写各自在这台手机上的状态。
- * 没连上时、或从搜索 / 修复按钮找无线调试、Shizuku 进来时默认展开。root 只在手机有 root 时出现。
+ * 连接方式:一行写此刻经哪条路连着,点开就地展开启动内置助手的几条路,右边写各自在这台手机上的状态。
+ * 没连上时、或从搜索 / 修复按钮找无线调试进来时默认展开。
  */
 @Composable
 private fun ConnectionRows(
     status: SystemStatus,
-    rootPresent: Boolean,
     usbCommand: String,
     onCopyUsbCommand: () -> Unit,
     onRepair: () -> Unit,
-    onGrantShizuku: () -> Unit,
-    onOpenShizukuGuide: () -> Unit,
-    onOpenRoot: () -> Unit,
 ) {
     var usbOpen by rememberSaveable { mutableStateOf(false) }
     val focusId = LocalFocusTarget.current?.current?.id
     var open by rememberSaveable {
-        mutableStateOf(status.builtinShell != BuiltinShellStatus.Running || focusId == SettingsFocusKey.WIRELESS || focusId == SettingsFocusKey.SHIZUKU)
+        mutableStateOf(status.builtinShell != BuiltinShellStatus.Running || focusId == SettingsFocusKey.WIRELESS)
     }
     val helper = status.builtinShell
     val paired = status.wirelessPaired ?: (helper != BuiltinShellStatus.NotPaired)
-    val shizuku = status.shizuku
-    val installed = shizuku.installed || shizuku.running
     GroupCard {
         FoldRow(
             title = stringResource(R.string.phone_connection),
@@ -238,7 +221,7 @@ private fun ConnectionRows(
                     paired -> stringResource(R.string.phone_wireless_paired)
                     else -> stringResource(R.string.phone_wireless_not_paired)
                 },
-                // 助手经别的路(USB、Shizuku、root)连着时,没配对无线调试不算问题
+                // 助手经 USB 连着时,没配对无线调试不算问题
                 if (paired || helper == BuiltinShellStatus.Running) ValueTone.Plain else ValueTone.Bad,
             )
             RowChevron()
@@ -251,40 +234,6 @@ private fun ConnectionRows(
             Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
                 UsbStartCard(status.helperRestart, usbCommand, onCopyUsbCommand)
             }
-        }
-        // Shizuku 在跑却没就绪(多半是没授权),才算出了问题
-        val bad = !shizuku.ready && shizuku.running
-        ListRow(
-            MikaIcons.Shield, stringResource(R.string.phone_shizuku_group),
-            tone = if (shizuku.ready) TileTone.Ok else if (bad) TileTone.Bad else TileTone.Neutral,
-            // 要授权就授权、装了就打开它、没装就看教程
-            onClick = if (installed) onGrantShizuku else onOpenShizukuGuide,
-            modifier = Modifier.testTag("phone-shizuku-status").focusHighlightTarget(SettingsFocusKey.SHIZUKU),
-        ) {
-            RowValue(
-                stringResource(
-                    when {
-                        !installed -> R.string.phone_shizuku_not_installed
-                        !shizuku.running -> R.string.phone_shizuku_not_running
-                        !shizuku.permissionGranted -> R.string.phone_shizuku_perm_needed
-                        else -> R.string.phone_shizuku_ready
-                    }
-                ),
-                when {
-                    shizuku.ready -> ValueTone.Ok
-                    bad -> ValueTone.Bad
-                    else -> ValueTone.Plain
-                },
-            )
-            RowChevron()
-        }
-        // root 只在手机有 root 时出现
-        if (rootPresent) ListRow(
-            MikaIcons.Key, PhoneSetupCopy.ROOT_GROUP,
-            onClick = onOpenRoot, modifier = Modifier.testTag("helper-start-root"),
-        ) {
-            RowValue(PhoneSetupCopy.ROOT_AVAILABLE)
-            RowChevron()
         }
         }
     }
@@ -317,11 +266,10 @@ private fun PhoneOpsStatusCard(status: SystemStatus, problems: List<Problem>, on
     }
 }
 
-/** 内置助手此刻经哪条路连着(手机操作页状态卡用):Shizuku 就绪就走它,否则看它是怎么起的;说不准就不写。 */
+/** 内置助手此刻经哪条路连着(手机操作页状态卡用):看它是怎么起的;说不准就不写。 */
 @Composable
-internal fun helperChannel(status: SystemStatus): String? = when {
-    status.shizuku.ready -> stringResource(R.string.phone_transport_shizuku)
-    status.helperRestart == HelperRestart.Wireless -> stringResource(R.string.phone_transport_wireless)
-    status.helperRestart == HelperRestart.UsbCommand || status.helperRestart == HelperRestart.LocalPort -> stringResource(R.string.phone_via_usb)
+internal fun helperChannel(status: SystemStatus): String? = when (status.helperRestart) {
+    HelperRestart.Wireless -> stringResource(R.string.phone_transport_wireless)
+    HelperRestart.UsbCommand, HelperRestart.LocalPort -> stringResource(R.string.phone_via_usb)
     else -> null
 }

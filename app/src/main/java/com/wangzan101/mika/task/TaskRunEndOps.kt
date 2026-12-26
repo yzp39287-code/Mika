@@ -22,13 +22,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.update
-import com.wangzan101.mika.core.cap.web.KeptPageClose
 import com.wangzan101.mika.task.TaskService.Companion.openApp
-import com.wangzan101.mika.task.TaskService.Companion.ACTION_CLOSE_KEPT_PAGE
 import com.wangzan101.mika.task.TaskService.Companion.CHANNEL_PROGRESS
 import com.wangzan101.mika.task.TaskService.Companion.ID_PROGRESS
-import com.wangzan101.mika.task.TaskService.Companion.ID_KEPT
-import com.wangzan101.mika.task.TaskService.Companion.REQUEST_CLOSE_KEPT
 import com.wangzan101.mika.task.TaskService.Companion.TAG
 import com.wangzan101.mika.task.TaskService.Companion.cancel
 import com.wangzan101.mika.task.TaskService.Companion.answer
@@ -87,17 +83,6 @@ internal fun TaskService.onRunEnded(run: TaskRun, store: ConversationStore) {
             ready.forEach(::startFollowUp)
             return
         }
-        // 还留着一页在后台运行:前台通知换成它的,服务不退(进程靠它撑着);关掉时由 [onKeptPage] 退出
-        val kept = keeper.page.value
-        if (kept != null) {
-            synchronized(notifyLock) {
-                startForeground(ID_KEPT, keptNotification(kept))
-                getSystemService(NotificationManager::class.java).cancel(id(ID_PROGRESS, run))
-            }
-            foreground = null
-            taskState._busy.value = false
-            return
-        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         // 先取编号再放开:放开之后才到的新任务会带来更新的编号,这里的 stopSelf 就不会把它停掉
         val id = lastStartId
@@ -121,56 +106,8 @@ internal fun TaskService.onRunEnded(run: TaskRun, store: ConversationStore) {
     ready.forEach(::startFollowUp)
 }
 
-/**
- * 留着的那一页变了:还留着就发(或换)它的常驻通知——没有任务在跑时它就是前台通知;关掉了就撤掉通知,
- * 这时没有任务就退出前台、停掉服务。
- */
-internal fun TaskService.onKeptPage(page: com.wangzan101.mika.cap.web.KeptPage?) {
-    val nm = getSystemService(NotificationManager::class.java)
-    synchronized(notifyLock) {
-        val idle = center.runs().isEmpty()
-        if (page != null) {
-            if (idle && foreground == null) startForeground(ID_KEPT, keptNotification(page)) else nm.notify(ID_KEPT, keptNotification(page))
-            return
-        }
-        nm.cancel(ID_KEPT)
-        if (!idle || taskState._busy.value) return
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf(lastStartId)
-    }
-}
-
-/** 留在后台的那一页的常驻通知:站点、离自动关还剩多久(倒计时),按钮「关闭网页」「打开对话」。 */
-internal fun TaskService.keptNotification(page: com.wangzan101.mika.cap.web.KeptPage): Notification {
-    val close = PendingIntent.getService(
-        this, REQUEST_CLOSE_KEPT, Intent(this, TaskService::class.java).setAction(ACTION_CLOSE_KEPT_PAGE),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-    return Notification.Builder(this, CHANNEL_PROGRESS)
-        .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle(tr(R.string.kept_notif_title))
-        .setContentText(page.host)
-        .setOngoing(true)
-        .setOnlyAlertOnce(true)
-        // 时间那里倒计时到自动关的那一刻(通知文字不会过时)
-        .setWhen(page.closesAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
-        .setContentIntent(openApp(page.conversationId))
-        .addAction(Notification.Action.Builder(null, tr(R.string.kept_close), close).build())
-        .addAction(Notification.Action.Builder(null, tr(R.string.kept_open_chat), openApp(page.conversationId)).build())
-        .build()
-}
-
-/**
- * 给模型的上文里,留页那一轮的页面此刻是不是还开着:记着「留着」却已经不在了(Mika 中途退出过)的,按已关算。
- */
-internal fun TaskService.withKeptState(t: Turn): Turn =
-    if (t.keptPage != null && t.keptPageClosed == null && keeper.page.value?.runId != t.runId) t.copy(keptPageClosed = KeptPageClose.AppExit.wire) else t
-
 /** 任务结束时记一轮,后续消息可带上它作参考。写盘失败不影响任务结果。 */
 internal fun TaskService.recordTurn(store: ConversationStore, run: TaskRun, end: TaskState, runId: String?, files: List<SharedFile> = emptyList(),
-    audios: List<com.wangzan101.mika.core.agent.GeneratedAudio> = emptyList(),
-    photos: List<com.wangzan101.mika.core.agent.GeneratedPhoto> = emptyList(),
-    videos: List<com.wangzan101.mika.core.agent.GeneratedVideo> = emptyList(),
     steers: List<String> = emptyList(), groups: List<String> = emptyList(), interrupted: List<String> = emptyList(),
     finished: List<String> = emptyList()) {
     val goal = run.shownGoal
@@ -181,10 +118,7 @@ internal fun TaskService.recordTurn(store: ConversationStore, run: TaskRun, end:
         is TaskState.Failed -> Turn(goal, end.reason, "failed")
         TaskState.Cancelled -> Turn(goal, Conversation.CANCELLED_OUTCOME, "cancelled", outcomeSystemType = "task_cancelled")
         else -> return
-    }.copy(runId = runId, remoteTaskId = run.mcpExternalId, steers = steers, groups = groups, interruptedReplies = interrupted, finishedReplies = finished,
-        audios = audios, photos = photos, videos = videos, miniapps = run.miniapps.value)
-        // 这一轮留下了一页:记下站点(已经关了的连同原因),对话页那一轮下面据此显示
-        .let { t -> keeper.recordFor(runId)?.let { (host, closed) -> t.copy(keptPage = host, keptPageClosed = closed) } ?: t }
+    }.copy(runId = runId, steers = steers, groups = groups, interruptedReplies = interrupted, finishedReplies = finished)
     // 带上创建时的对话代次:对话在收尾前被删了的话,这一轮写不回去(不会把已删的对话写回来)
     runCatching { store.append(run.conversationId, turn, files, runEpoch = run.conversationEpoch) }
         .onFailure { MikaLog.w(TAG, "could not save conversation turn", it) }

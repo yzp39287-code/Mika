@@ -3,7 +3,6 @@ package com.wangzan101.mika.chat
 import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.core.agent.AttachmentLines
 import com.wangzan101.mika.core.agent.QuoteMessage
-import com.wangzan101.mika.core.agent.AttachedPage
 
 /** 已保存消息里的文件记录。只读对话，不检查文件是否仍可打开。 */
 class FileLibrary(private val conversations: ConversationStore) {
@@ -22,7 +21,7 @@ class FileLibrary(private val conversations: ConversationStore) {
                 val messages = listOf(turn.userText) + turn.steers
                 messages.forEachIndexed { messageIndex, text ->
                     val messageSource = source.copy(steerIndex = if (messageIndex == 0) null else messageIndex - 1)
-                    AttachmentLines.parse(QuoteMessage.words(AttachedPage.words(text))).files.distinct().forEach { (path, size) ->
+                    AttachmentLines.parse(QuoteMessage.words(text)).files.distinct().forEach { (path, size) ->
                         val occurrence = InputFileSource(messageSource, size)
                         val key = conversationId to path
                         val index = inputsByPath[key]

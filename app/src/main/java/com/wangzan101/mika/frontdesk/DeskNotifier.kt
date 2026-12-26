@@ -8,16 +8,12 @@ import com.wangzan101.mika.R
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.core.agent.DeskTurn
-import com.wangzan101.mika.core.agent.GeneratedAudio
-import com.wangzan101.mika.core.agent.GeneratedPhoto
-import com.wangzan101.mika.core.agent.GeneratedVideo
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.frontdesk.ActionKind
 import com.wangzan101.mika.core.frontdesk.DeskEvent
 import com.wangzan101.mika.core.frontdesk.DeskReport
 import com.wangzan101.mika.core.frontdesk.DeskSink
 import com.wangzan101.mika.core.frontdesk.ReportPolicy
-import com.wangzan101.mika.core.miniapp.MiniAppMark
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.i18n.trPlural
 import com.wangzan101.mika.task.TaskService
@@ -29,10 +25,6 @@ import java.util.UUID
 /** 后台任务最近一轮留给汇报那一行的东西,见 [DeskNotifier.taskOutput]。 */
 data class TaskOutput(
     val files: List<SharedFile> = emptyList(),
-    val miniapps: List<MiniAppMark> = emptyList(),
-    val photos: List<GeneratedPhoto> = emptyList(),
-    val videos: List<GeneratedVideo> = emptyList(),
-    val audios: List<GeneratedAudio> = emptyList(),
 )
 
 /** 一条要发出去的前台通知:点开进 [conversationId];[needsYou] 为 true 时走「需要你处理」频道。 */
@@ -60,8 +52,7 @@ class DeskNotifier(
         if (outcome != null) withContext(Dispatchers.IO) {
             val output = taskOutput(conversations, event.taskId)
             conversations.append(conversationId, Turn(userText = "", outcome = outcome, status = STATUS,
-                runId = DeskTurn.RUN_PREFIX + UUID.randomUUID(), deskTasks = listOf(event.taskId), miniapps = output.miniapps,
-                photos = output.photos, videos = output.videos, audios = output.audios), output.files)
+                runId = DeskTurn.RUN_PREFIX + UUID.randomUUID(), deskTasks = listOf(event.taskId)), output.files)
         }
         // 哪些发通知由 ReportPolicy 定
         if (!ReportPolicy.notifies(event)) return
@@ -96,7 +87,7 @@ class DeskNotifier(
          */
         fun taskOutput(conversations: ConversationStore, taskId: String): TaskOutput =
             runCatching { conversations.records(taskId).lastOrNull() }.getOrNull()
-                ?.let { (turn, files) -> TaskOutput(files, turn.miniapps, turn.photos, turn.videos, turn.audios) } ?: TaskOutput()
+                ?.let { (_, files) -> TaskOutput(files) } ?: TaskOutput()
 
         /** 一件任务这次变化的一句话(不带任务名),按界面语言。 */
         fun line(event: DeskEvent): String = when (event) {

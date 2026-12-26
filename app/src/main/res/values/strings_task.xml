@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notif_channel_prepare">Background setup</string>
-    <string name="notif_preparing">Mika is getting ready</string>
     <string name="notif_result_title">Mika task result</string>
     <string name="parallel_needs_14">Operating the phone for several tasks at once needs Android 14 or later</string>
     <string name="parallel_low_ram">This phone has little memory, so it operates one app at a time</string>
@@ -30,7 +28,6 @@
     </plurals>
     <string name="fail_no_main_model">No usable main model yet. Add a model with tool calling in Settings.</string>
     <string name="fail_model_untested">The main model hasn’t passed a test on %1$s yet. Go to Settings › Model › %1$s and tap “Test again” to check it.</string>
-    <string name="fail_no_web">Web isn’t available on this device, so the condition check can’t run</string>
     <string name="task_waiting_display">Queued: starts after the other task finishes</string>
     <string name="task_waiting_seat">Waiting for “%1$s” to finish with the phone</string>
     <string name="task_waiting_seat_other">Waiting for another task to finish with the phone</string>
@@ -61,7 +58,6 @@
     <string name="task_running">Running</string>
     <string name="chip_thinking">Thinking</string>
     <string name="chip_take_over">Take over</string>
-    <string name="channel_task_accepted">Mika is thinking…</string>
     <string name="task_step_note">Step %1$d: %2$s</string>
     <string name="task_wait_unlock">Waiting for unlock</string>
     <string name="task_wait_unlock_body">Will continue once you unlock your phone</string>
@@ -78,9 +74,5 @@
     <string name="screens_needs_you">Needs you</string>
     <string name="trigger_failed_streak">Scheduled task failed %1$d times in a row</string>
     <string name="trigger_failed_streak_hint">You can pause or change this plan on the Scheduled tasks page.</string>
-    <string name="task_no_phone_helper_shizuku">Phone control isn’t ready. Start Shizuku and grant Mika permission (or check Phone control in Settings). Web and file tasks aren’t affected.</string>
-    <string name="task_video_submitted">Video job submitted</string>
-    <string name="task_video_queued">Video job queued</string>
-    <string name="task_video_running">Generating video…</string>
     <string name="skill_learned_trial">Mika learned a skill, now on trial: %1$s</string>
 </resources>

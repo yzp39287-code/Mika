@@ -36,7 +36,7 @@ class UiPagesDocumentedTest {
     private val pages by lazy { routes + activities }
 
     @Test fun pagesAreFound() {
-        assertTrue("没读到 Route 枚举(`app/ui/Navigation.kt` 改了写法?)", routes.size >= 20)
+        assertTrue("没读到 Route 枚举(`app/ui/Navigation.kt` 改了写法?)", routes.size >= 15)
         assertTrue("没读到清单里的 activity", activities.size >= 5)
         assertTrue("没读到 docs/dev 下的文档", docs.length > 10_000)
     }
@@ -69,12 +69,8 @@ class UiPagesDocumentedTest {
         /** activity-alias 写的是同一个页面的另一个名字(`<activity-alias` 不匹配这里的 `<activity` 加空白)。 */
         private val ACTIVITY = Regex("""<activity\s[^>]*?android:name="\.([\w.]+)"""", RegexOption.DOT_MATCHES_ALL)
 
-        /** 文档里不写类名、用这个说法指它的页面。 */
-        private val NAMED = mapOf(
-            "RealtimeVoice" to "实时语音",
-            "MiniAppImportActivity" to "小应用",
-            "MikaAssistActivity" to "默认数字助理",
-        )
+        /** 文档里不写类名、用这个说法指它的页面。个人精简版删除的页面不再登记。 */
+        private val NAMED = emptyMap<String, String>()
 
         /** 不画界面的入口:转个手就结束,没有可写的页面。 */
         private val NOT_A_PAGE = setOf(

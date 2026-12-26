@@ -1,5 +1,4 @@
 package com.wangzan101.mika.chat.ui
-import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.chat.RetryAttachmentStatus
 import com.wangzan101.mika.chat.CurrentChat
 import com.wangzan101.mika.chat.ConversationStore
@@ -110,8 +109,8 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
             return false
         }
         if (ui.importing) return false
-        // 输入框里的字(打的、说的、粘贴的):去掉小应用页面值的标记,见 PageValues
-        val words = PageValues.plain(text).trim()
+        // 输入框里的字(打的、说的、粘贴的)
+        val words = text.trim()
         val routed = if (vm.pureChat) routeChat(words, ui) else route(words, ui, check)
         if (routed == Routed.Sent) {
             _ui.value.conversationId?.let(vm::flushPendingMainModel)
@@ -283,9 +282,6 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
                         it.copy(deskReply = spoken, status = failure?.let(ExchangeStatus::Failed) ?: ExchangeStatus.Done(spoken, null))
                     }
                     persistChat(id, epoch, Turn(goal, spoken, DeskTurn.STATUS, note = failure, runId = runId, atMs = startedAt))
-                    if (failure == null) {
-                        _ui.value.exchanges.firstOrNull { it.runId == runId }?.let(vm.live::maybeAutoRead)
-                    }
                 }
             }
         }

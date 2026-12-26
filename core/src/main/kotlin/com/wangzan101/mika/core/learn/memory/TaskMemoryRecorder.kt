@@ -42,7 +42,7 @@ object TaskMemoryRecorder {
 
         return TaskMemory(
             id = id,
-            // 照原样存(小应用页面值的标记留着,见 PageValues):按字搜时 TaskMemoryIndex 自己按原字比
+            // 照原样存:按字搜时 TaskMemoryIndex 自己比对
             goal = goal.clip(GOAL_MAX),
             conclusion = conclusion(events).clip(CONCLUSION_MAX),
             apps = apps(events, acts),
@@ -54,7 +54,7 @@ object TaskMemoryRecorder {
 
     /**
      * 只要结局那个词(「办成」「完成」「失败」…),不带回答或理由的文字。回答里多半转述了别人写的东西的任务用它
-     * (读过通知的,见 [com.wangzan101.mika.core.proactive.NoticeRuns]):摘要会被以后的任务搜到,那段字不留。
+     * (摘要会被以后的任务搜到):摘要里不留原文。
      */
     fun outcome(events: List<RunEvent>): String = conclusion(events, text = false)
 

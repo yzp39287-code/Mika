@@ -1,7 +1,5 @@
 package com.wangzan101.mika.core.learn.replay
 
-import com.wangzan101.mika.core.miniapp.PageValues
-
 /**
  * 从模板的固定字面片段之间取参数,保留完整原文(包括参数首尾的空白)。只接受唯一的分法。
  * 不做语义改写;复杂/歧义模板交还原模型,且两条路径都经 RouteMatcher.validated 校验。
@@ -13,9 +11,8 @@ internal object RouteSlots {
     private const val MAX_SEARCH = 128
 
     fun extract(route: Route, said: String): List<String>? {
-        // 原话和模板都按原字比(去掉小应用页面值的标记,见 PageValues)
-        val goal = PageValues.plain(said)
-        val template = PageValues.plain(route.template)
+        val goal = said
+        val template = route.template
         if (goal.length > MAX_CHARS || template.length > MAX_CHARS || route.slots !in 0..MAX_SLOTS) return null
         val holes = SLOT.findAll(template).toList()
         val ids = holes.map { it.groupValues[1].toIntOrNull() ?: return null }

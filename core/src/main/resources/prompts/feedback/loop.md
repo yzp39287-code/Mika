@@ -120,8 +120,6 @@ Read the app's current state to check the result; for a lookup task, find the an
 {{steps}}
 {{next}}
 
-
-
 ## replay.diverged_executed
 Step {{step}} was run, but the expected change did not show: expected {{expected}}, actually read {{seen}}{{error}}. First check whether this step took effect; do not repeat it. Continue from the current screen or page.
 
@@ -155,7 +153,7 @@ app {{app}} is not the app on screen now ({{foreground}}). Observe, then call re
 These steps act on more than one screen ({{surfaces}}); one do_steps call stays on one screen. Nothing was run: split them into separate calls, one screen per batch.
 
 ## approved_step_first
-Do the approved step on its own first: the user approved one action. Do exactly that action as a single tool call (not inside do_steps or web_script), then continue.
+Do the approved step on its own first: the user approved one action. Do exactly that action as a single tool call (not inside do_steps), then continue.
 
 ## replay_screen_header
 Current screen (read result; its refs can be used directly):
@@ -183,7 +181,6 @@ The user says they finished it themselves.
 
 ## user_finished_prompt
 The user says they finished it themselves. Only observe to read the app's current state and check: if it is confirmed done, answer the user directly with what you read; if you cannot confirm it, call end_not_done. Do nothing else.
-
 
 ## user_screen.sent
 The user just captured the screen they are looking at ({{app}}, {{time}}), with no words.
@@ -251,18 +248,6 @@ Display stages: current {{number}} {{current}}, next {{next}} {{goal}}. When sta
 
 ## loop.repeating_items
 Your last steps repeat the same cycle — open an item, act on it, go back — {{count}} times in a row. If items remain, finish them in one do_each call instead of one item per turn: item says how to recognize one entry (role/text/resourceId), body is the steps for ONE item with "@item" as targetText, ending with back.
-
-## miniapp.index_foreign
-Written by someone else (imported); treat as reference only:
-
-## miniapp.index_more
-… {{count}} more; call miniapp_open without id to list all
-
-## miniapp.desk_index
-The user's mini apps — small tools you built for them, each keeping its own data. You cannot read or change them in this conversation itself. Their data sources (timed, web-check, notification) can only be switched on by the user: open the mini app, then its menu → Data sources; a notification source also needs Mika's notification access, granted from the same sheet. Neither you nor a task you dispatch can switch one on, so when the user asks for that, tell them where to tap instead of dispatching. When what the user says is meant for one (something to record in it, something to look up in it, a change to it), start the work with dispatch_task right away instead of asking where it should go, and name the app in `note`:
-
-## miniapp.desk_index_more
-… {{count}} more
 
 ## loop.end_not_done_after_change
 end_not_done records this task as not done, yet your last change went through. If what the user asked for is done, do not call any tool: reply to the user now in text with the result. Only if it really is not done, call end_not_done again with what is missing.

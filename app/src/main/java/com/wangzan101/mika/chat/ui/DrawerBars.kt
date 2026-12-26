@@ -47,7 +47,6 @@ import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaSize
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
-import com.wangzan101.mika.about.ui.UpdateDot
 
 /** 侧栏顶上的小按钮:平时的「多选」和多选中的「取消」。 */
 @Composable
@@ -225,7 +224,9 @@ internal fun NavEntry(
         Icon(icon, null, Modifier.size(MikaSize.Icon), tint = c.ink2)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(text, style = MikaType.Body, color = c.ink, maxLines = 1, softWrap = false)
-            if (dot) UpdateDot()
+            if (dot) {
+                Box(Modifier.size(8.dp).background(c.bad, CircleShape).testTag(drawer-nav-dot))
+            }
         }
     }
 }

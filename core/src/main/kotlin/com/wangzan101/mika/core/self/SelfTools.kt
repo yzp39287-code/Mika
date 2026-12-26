@@ -162,101 +162,6 @@ internal object MikaCopy : SelfTool {
     }
 }
 
-/** 在用户看得见的浏览器里打开一页;用户当次点头才开。 */
-internal object MikaOpenInBrowser : SelfTool {
-    override val verb = Verb.SelfOpenBrowser
-    override val label = "在浏览器里打开"
-    override val risk = Risk.External
-    override val approvalRisk = ApprovalRisk(ActionRisk.External)
-    override val logged = true
-    override val def = ToolDef(
-        "mika_open_in_browser",
-        Prompts.tool("mika_open_in_browser"),
-        mapOf(
-            "url" to str("http/https URL to open in the user's browser."),
-            "show" to bool("Switch to the page now (default true). Background tabs need multi-tab support."),
-        ),
-        listOf("url"),
-    )
-
-    override fun available(ctx: ToolContext) = ctx.config.selfOperate != null
-
-    override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
-        val url = a.str("url", max = SelfUrlPolicy.MAX_URL)!!.trim()
-        SelfUrlPolicy.check(url)?.let { return fail("invalid_url", it) }
-        val show = a.bool("show", true)
-        val port = operate(ctx)
-        val state = port.browserState()
-        if (state.loaned) return fail("page_in_use", "That page is borrowed by a task right now; do not take it over.")
-        if (!show && !state.multiTab) return fail("not_supported", "Background tabs need multi-tab; open the page in the browser instead.")
-        return ToolExecution(port.openInBrowser(url, show, a.str("reason", max = 200)).toJson())
-    }
-
-    override fun logTarget(o: kotlinx.serialization.json.JsonObject, r: ToolExecution, ctx: ToolContext): String? =
-        o.argStr("url")?.let(SelfUrlPolicy::host) ?: o.argStr("url")
-}
-
-/** 用浏览器的默认搜索引擎搜索并打开结果页。 */
-internal object MikaSearchInBrowser : SelfTool {
-    override val verb = Verb.SelfSearch
-    override val label = "在浏览器里搜索"
-    override val risk = Risk.External
-    override val approvalRisk = ApprovalRisk(ActionRisk.External)
-    override val logged = true
-    override val def = ToolDef(
-        "mika_search_in_browser",
-        Prompts.tool("mika_search_in_browser"),
-        mapOf(
-            "query" to str("What to search for, 1-200 characters."),
-            "show" to bool("Switch to the results now (default true)."),
-        ),
-        listOf("query"),
-    )
-
-    override fun available(ctx: ToolContext) = ctx.config.selfOperate != null
-
-    override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
-        val query = a.str("query", max = 200)!!.trim()
-        if (query.isEmpty()) return fail("invalid_query", "query must not be blank")
-        val show = a.bool("show", true)
-        val port = operate(ctx)
-        val state = port.browserState()
-        if (state.loaned) return fail("page_in_use", "That page is borrowed by a task right now; do not take it over.")
-        if (!show && !state.multiTab) return fail("not_supported", "Background tabs need multi-tab; open the results in the browser instead.")
-        return ToolExecution(port.searchInBrowser(query, show).toJson())
-    }
-
-    override fun logTarget(o: kotlinx.serialization.json.JsonObject, r: ToolExecution, ctx: ToolContext): String? = o.argStr("query")
-}
-
-/** 站点登记表:哪些已登录、哪些最近被验证码/风控拦过。只读。 */
-internal object MikaSites : SelfTool {
-    override val verb = Verb.SelfSites
-    override val label = "查看网站登录"
-    override val risk = Risk.Read
-    /** 走只读调用那条路,不碰屏幕。 */
-    override val offScreen = false
-    override val concurrency = Concurrency.ParallelSafe
-    override val def = ToolDef("mika_sites", Prompts.tool("mika_sites"))
-
-    override fun available(ctx: ToolContext) = ctx.config.selfOperate != null
-
-    override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
-        val sites = operate(ctx).sites()
-        return ok {
-            putJsonArray("sites") {
-                sites.forEach { s ->
-                    addJsonObject {
-                        put("host", s.host)
-                        put("loggedIn", s.loggedIn)
-                        if (s.challenged) put("challenged", true)
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** 用户浏览器此刻的页面;只读。 */
 internal object MikaUserPage : SelfTool {
     override val verb = Verb.SelfUserPage
@@ -281,34 +186,6 @@ internal object MikaUserPage : SelfTool {
     }
 }
 
-/** 打开「给 Mika 登录」页,让用户自己登录。 */
-internal object MikaLoginSite : SelfTool {
-    override val verb = Verb.SelfLogin
-    override val label = "请你登录网站"
-    override val risk = Risk.External
-    override val approvalRisk = ApprovalRisk(ActionRisk.External)
-    override val logged = true
-    override val def = ToolDef(
-        "mika_login_site",
-        Prompts.tool("mika_login_site"),
-        mapOf("host" to str("Site host to sign in to, e.g. example.com.")),
-        listOf("host"),
-    )
-
-    override fun available(ctx: ToolContext) = ctx.config.selfOperate != null
-
-    override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
-        val raw = a.str("host", max = 300)!!.trim()
-        val host = SelfUrlPolicy.hostOf(raw) ?: return fail("invalid_host", "host must be a site host such as example.com")
-        val port = operate(ctx)
-        val state = port.browserState()
-        if (state.loaned) return fail("page_in_use", "That page is borrowed by a task right now; do not take it over.")
-        return ToolExecution(port.loginSite(host).toJson())
-    }
-
-    override fun logTarget(o: kotlinx.serialization.json.JsonObject, r: ToolExecution, ctx: ToolContext): String? = o.argStr("host")
-}
-
 /** 用户说登录好了:核对一次并记下登录状态。 */
 internal object MikaConfirmLogin : SelfTool {
     override val verb = Verb.SelfConfirmLogin
@@ -323,51 +200,9 @@ internal object MikaConfirmLogin : SelfTool {
         ToolExecution(operate(ctx).confirmLogin().toJson())
 }
 
-/** 常用网站:list / add / remove;改动可逆,不要当次同意。 */
-internal object MikaFavorites : SelfTool {
-    override val verb = Verb.SelfFavorites
-    override val label = "常用网站"
-    override val risk = Risk.Write
-    override val logged = true
-    override val def = ToolDef(
-        "mika_favorites",
-        Prompts.tool("mika_favorites"),
-        mapOf(
-            "op" to str("list (default), add, or remove.", listOf("list", "add", "remove")),
-            "host" to str("Site host for add/remove, e.g. example.com."),
-        ),
-    )
-
-    override fun available(ctx: ToolContext) = ctx.config.selfOperate != null
-
-    override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
-        val op = a.str("op") ?: "list"
-        if (op !in setOf("list", "add", "remove")) throw ArgError("op", "must be list, add or remove")
-        val host = if (op == "list") null else {
-            val raw = a.str("host", max = 300) ?: return fail("missing_host", "host is required for add and remove.")
-            SelfUrlPolicy.hostOf(raw) ?: return fail("invalid_host", "host must be a site host such as example.com")
-        }
-        val list = operate(ctx).favorites(op, host)
-        return ok {
-            putJsonArray("favorites") {
-                list.forEach { f ->
-                    addJsonObject {
-                        put("host", f.host)
-                        put("loggedIn", f.loggedIn)
-                    }
-                }
-            }
-        }
-    }
-
-    override fun logTarget(o: kotlinx.serialization.json.JsonObject, r: ToolExecution, ctx: ToolContext): String? =
-        listOfNotNull(o.argStr("op"), o.argStr("host")).joinToString(" ").ifEmpty { null }
-}
-
-
 internal object SelfGroup {
     val tools: List<AgentTool> = listOf(
         MikaStatus, MikaOpenScreen, MikaOpenFile, MikaNotify, MikaCopy,
-        MikaOpenInBrowser, MikaSearchInBrowser, MikaSites, MikaUserPage, MikaLoginSite, MikaConfirmLogin, MikaFavorites,
+        MikaUserPage, MikaConfirmLogin,
     )
 }

@@ -15,7 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.wangzan101.mika.ChineseUi
 import com.wangzan101.mika.cap.phone.PhoneServices
-import com.wangzan101.mika.core.cap.sandbox.FolderFiles
+import com.wangzan101.mika.cap.sandbox.FolderFiles
 import com.wangzan101.mika.settings.DeviceDirectoryStore
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

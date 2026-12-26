@@ -4,7 +4,7 @@ import androidx.annotation.StringRes
 import java.text.Normalizer
 
 /** 搜索跳往的模型子页。 */
-enum class SettingsModelRoute { Usage, Speech, Voice, CallMode, VoiceServices, Image, Video }
+enum class SettingsModelRoute { Usage }
 
 /** 搜索结果点开后去哪:设置里的一个子页(可选定位到页内某一项),或交给设置外面打开的页面与弹窗。 */
 internal sealed interface SettingsDestination {
@@ -13,7 +13,6 @@ internal sealed interface SettingsDestination {
     data class ModelRoute(val route: SettingsModelRoute) : SettingsDestination
     data object Plans : SettingsDestination
     data object Files : SettingsDestination
-    data object MiniApps : SettingsDestination
     data object Personas : SettingsDestination
     data object Memory : SettingsDestination
     data object Skills : SettingsDestination
@@ -23,14 +22,8 @@ internal sealed interface SettingsDestination {
 
 /** 只在某种能力或开关在时才出现的入口;和设置里对应那一行的显示条件一一对应。 */
 internal enum class SettingsRequirement {
-    /** 系统版本够内置助手用(「恢复与修复」「兼容性自检」)。 */
+    /** 系统版本够内置助手用(手机操作、兼容性自检)。 */
     Recovery,
-    /** 这台手机支持文件与计算环境。 */
-    Sandbox,
-    /** 外部 MCP 服务器设置接进来了。 */
-    McpServers,
-    /** 手机上有 su。 */
-    Root,
     /** 调试版与性能测试版才有的开发者选项。 */
     Developer,
     /** 「个人助手设为首屏」打开着。 */

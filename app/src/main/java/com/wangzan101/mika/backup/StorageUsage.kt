@@ -1,7 +1,6 @@
 package com.wangzan101.mika.backup
 
 import android.content.Context
-import com.wangzan101.mika.voice.model.VoiceModelEnvironment
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -27,9 +26,9 @@ object StorageUsage {
             StorageItem.RUNS to listOfNotNull(File(files, "runs"), context.getExternalFilesDir(null)?.let { File(it, "runs") }),
             StorageItem.WORKSPACES to listOf(File(files, "sandbox/work")),
             StorageItem.SANDBOX to listOf(File(files, "sandbox/rootfs")),
-            StorageItem.VOICE_PACKS to listOf(File(files, VoiceModelEnvironment.VOICE_PACK_DIR)),
-            StorageItem.MINI_APPS to listOf(File(files, "miniapps")),
-            StorageItem.WEBVIEW to data.listFiles { f -> f.name.startsWith("app_webview") }.orEmpty().toList(),
+            StorageItem.VOICE_PACKS to emptyList(),
+            StorageItem.MINI_APPS to emptyList(),
+            StorageItem.WEBVIEW to emptyList(),
             StorageItem.TRACES to listOf(File(context.noBackupFilesDir, "harness-traces")),
             StorageItem.CACHE to listOfNotNull(context.cacheDir, context.externalCacheDir),
         )

@@ -19,7 +19,6 @@ import com.wangzan101.mika.settings.ui.models.refresh
 
 /** 跟着屏上这个对话的任务:状态、步骤、文件、插话的去向,切走时停到一边,切回来接上。 */
 internal class ChatLiveFollow(private val vm: ChatViewModel, private val session: ChatSession) {
-    private var autoReadKey by session::autoReadKey
     private val _ui = session._ui
     private val _deleted = session._deleted
     private val parked = session.parked
@@ -42,25 +41,10 @@ internal class ChatLiveFollow(private val vm: ChatViewModel, private val session
     private val runState = vm.runState
     private val runNotes = vm.runNotes
     private val sharedFiles = vm.sharedFiles
-    private val generatedAudios = vm.generatedAudios
-    private val generatedPhotos = vm.generatedPhotos
-    private val generatedVideos = vm.generatedVideos
-    private val generatedMiniApps = vm.generatedMiniApps
     private val toolLabels = vm.toolLabels
     private val activities = vm.activities
     private val steers = vm.steers
     private val clock = vm.clock
-    private val autoRead = vm.autoRead
-
-    /** 开了自动朗读时读一条完成的回答;同一条只读一次。前台路径说完一句也走这里(见 [DeskChatOps])。 */
-    internal fun maybeAutoRead(ex: Exchange) {
-        if (!autoRead.value) return
-        val status = ex.status as? ExchangeStatus.Done ?: return
-        val key = ex.runId ?: "${ex.startedAt}-${status.answer.hashCode()}"
-        if (key == autoReadKey) return
-        autoReadKey = key
-        vm.speak(status.answer)
-    }
 
     /** 把屏上这个对话正在跟的那一问一答停到一边(换到别的对话之前调用)。 */
     fun parkLive() {
@@ -116,47 +100,11 @@ internal class ChatLiveFollow(private val vm: ChatViewModel, private val session
         }
     }
 
-    fun onAudios(audios: List<com.wangzan101.mika.core.agent.GeneratedAudio>) {
-        if (liveIndex < 0) return
-        _ui.update { ui ->
-            val exchanges = ui.exchanges.toMutableList()
-            if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].copy(audios = audios)
-            ui.copy(exchanges = exchanges)
-        }
-    }
-
     fun onSharedFiles(files: List<SharedFile>) {
         if (liveIndex < 0) return
         _ui.update { ui ->
             val exchanges = ui.exchanges.toMutableList()
             if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].copy(files = files)
-            ui.copy(exchanges = exchanges)
-        }
-    }
-
-    fun onPhotos(photos: List<com.wangzan101.mika.core.agent.GeneratedPhoto>) {
-        if (liveIndex < 0) return
-        _ui.update { ui ->
-            val exchanges = ui.exchanges.toMutableList()
-            if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].copy(photos = photos)
-            ui.copy(exchanges = exchanges)
-        }
-    }
-
-    fun onVideos(videos: List<com.wangzan101.mika.core.agent.GeneratedVideo>) {
-        if (liveIndex < 0) return
-        _ui.update { ui ->
-            val exchanges = ui.exchanges.toMutableList()
-            if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].copy(videos = videos)
-            ui.copy(exchanges = exchanges)
-        }
-    }
-
-    fun onMiniApps(miniapps: List<com.wangzan101.mika.core.miniapp.MiniAppMark>) {
-        if (liveIndex < 0) return
-        _ui.update { ui ->
-            val exchanges = ui.exchanges.toMutableList()
-            if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].copy(miniapps = miniapps)
             ui.copy(exchanges = exchanges)
         }
     }
@@ -224,10 +172,6 @@ internal class ChatLiveFollow(private val vm: ChatViewModel, private val session
         if (!screenSeen && screenOpen.value) screenSeen = true
         _ui.update { it.copy(takeoverStage = takeoverStage.value) }
         onSharedFiles(sharedFiles.value)
-        onAudios(generatedAudios.value)
-        onPhotos(generatedPhotos.value)
-        onVideos(generatedVideos.value)
-        onMiniApps(generatedMiniApps.value)
         onActivities(activities.value)
         onSteers(steers.value)
         onState(shown.second)
@@ -263,9 +207,7 @@ internal class ChatLiveFollow(private val vm: ChatViewModel, private val session
                 tracked.remove(mine)
                 // 停止后补上的交代记在存下的那份里
                 val m = if (mine.status is ExchangeStatus.Cancelled && s.status is ExchangeStatus.Cancelled && s.status.summary != null) mine.copy(status = s.status) else mine
-                // 留页的记录(留下的站点、后来关掉的原因)也只在存下的那份里
-                val k = if (s.keptPage != null) m.copy(keptPage = s.keptPage, keptPageClosed = s.keptPageClosed) else m
-                if (k.goal.isEmpty()) k.copy(goal = s.goal) else k
+                if (m.goal.isEmpty()) m.copy(goal = s.goal) else m
             }.asReversed()
             val exchanges = (vm.desking?.withPendingReplies(conversationId, merged, tracked) ?: (merged + tracked)) + listOfNotNull(live)
             if (exchanges == ui.exchanges) return@update ui
@@ -285,12 +227,7 @@ internal class ChatLiveFollow(private val vm: ChatViewModel, private val session
                 // 原话、文件按对话取:这条状态属于屏上这个对话的任务
                 val goal = it.conversationId?.let(runGoal).orEmpty()
                 val files = if (session.ownTask()) sharedFiles.value else emptyList()
-                val audios = if (session.ownTask()) generatedAudios.value else emptyList()
-                val photos = if (session.ownTask()) generatedPhotos.value else emptyList()
-                val videos = if (session.ownTask()) generatedVideos.value else emptyList()
-                val miniapps = if (session.ownTask()) generatedMiniApps.value else emptyList()
-                val ex = Exchange(goal, emptyList(), ExchangeStatus.Working, live = true, files = files, audios = audios, photos = photos, videos = videos,
-                    miniapps = miniapps, startedAt = clock())
+                val ex = Exchange(goal, emptyList(), ExchangeStatus.Working, live = true, files = files, startedAt = clock())
                 it.copy(exchanges = it.exchanges + ex,
                     queued = it.queued.filterNot { q -> q.text == goal })
             }
@@ -318,7 +255,6 @@ internal class ChatLiveFollow(private val vm: ChatViewModel, private val session
                 },
             )
         }
-        _ui.value.exchanges.getOrNull(liveIndex)?.let(::maybeAutoRead)
         if (!s.active() && s != TaskState.Idle) {
             liveIndex = -1
             // 这一轮可能已先一步存进对话、补到了屏上:按运行编号并成一条

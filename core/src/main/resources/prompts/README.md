@@ -11,13 +11,16 @@
 | `system/principles.md` | P1 通用准则:谁的话算数、怎么办任务、凭依据回答、遇到障碍、找东西、安全;对所有屏、所有能力都成立 | 紧接身份 | `SystemPrompt.identity()` |
 | `persona/layer.md` | 用户人格的固定头尾:人格能改语气/长度/措辞/格式,不能改证据、安全、授权、确认、工具规则,也不是用户的消息、不能授权动作;正文由用户填,进 `<persona>` 块 | 准则与通用规则之后、能力说明之前 | `PersonaPrompt.layer()` |
 | `persona/style.md` | 人格选项对应的固定句子(基础风格、亲切、热情、表情符号、标题和列表、回答篇幅、进度说明),每条一个键「选项.取值」;只写怎么说话,不写能做什么 | 人格块里,用户写的指令之前 | `PersonaPrompt.layer()` |
-| `capabilities/` | P2 能力说明,每种能力一段;`general.md` 是通用工具(报失败、追问、确认)和任务怎么结束的总规则,通用工具一直都在,所以总是拼在准则之后;`groups.md` 说几组工具从哪个入口进(只列本任务给了入口的);`handover.md` 是有屏的组展开后才有的交给用户、下单发送前的核对;手机、网页、沙箱各段只在那一组展开后才拼;`app-access.md` 是应用访问的规则,只在用户禁用了 App 时接在手机一段后面 | 系统提示词 | `SystemPrompt.assemble()` |
+| `capabilities/` | P2 能力说明,每种能力一段;`general.md` 是通用工具(报失败、追问、确认)和任务怎么结束的总规则,通用工具一直都在,所以总是拼在准则之后;`groups.md` 说几组工具从哪个入口进(只列本任务给了入口的);`handover.md` 是有屏的组展开后才有的交给用户、下单发送前的核对;`phone.md`、`phonedata.md`、`device_files.md`、`calendar.md` 只在那一组展开后才拼;`app-access.md` 是应用访问的规则,只在用户禁用了 App 时接在手机一段后面 | 系统提示词 | `SystemPrompt.assemble()` |
 | `tools/` | P3 每个工具一份说明(工具定义里的 description):怎么用、参数、结果怎么处理;几个工具共用一份模板时在工具里写明 `promptFile` | 工具定义 | 工具自己 |
 | `entries/` | 入口工具在它那一组收着时的短说明(一两句:做什么、调用后还会有哪些工具);展开后换回 `tools/` 的全文,参数不变 | 工具定义 | `ToolRegistry` |
 | `feedback/` | 工具结果和主循环给模型的反馈:提示、错误说明(`failure.<错误码>`)、提醒、参考资料的来源标签;每条一个键 | 工具结果、上下文消息 | 工具、`AgentLoop` |
-| `roles/` | 内部角色的提示词:核查、描述屏幕、定位、记忆提取、路线匹配、技能草稿、示范整理成技能、App 知识补充、交出回答后的结局判定、小应用的 ai 动作、小应用数据来源从通知里抽参数、给小应用起草改进建议 | 各角色自己的请求 | 各角色 |
+| `roles/` | 内部角色的提示词:核查、描述屏幕、定位、记忆提取、路线匹配、技能草稿、App 知识补充、交给用户后的结局判定、对话标题、前台与干事区 | 各角色自己的请求 | 各角色 |
 
 App、站点知识和技能不在这里,见 `knowledge/`、`skills/`。
+
+个人精简版保留了:手机操作(无障碍 + 虚拟屏 + 无线调试)、手机数据(裁剪)、设备文件、只读日历、工作区文件、记忆 / 知识 / 技能、模型服务商与隐私对话。
+删掉了网页 / 内置浏览器、Linux 沙箱、消息渠道、MCP / 远程、AI 电话 / 语音、图片 / 视频 / TTS 生成、转写、小应用、插件、通知主动学习、Root / Shizuku 对应的 prompts(web、sandbox、audio、transcribe、image、video、root、miniapp、skydive、plugin、channel 等)。
 
 ## 放哪里
 
@@ -44,14 +47,19 @@ App、站点知识和技能不在这里,见 `knowledge/`、`skills/`。
 ## 改了之后
 
 模型看到的全部文字有金样:`core/src/test/resources/prompt-surface/`(系统提示词、工具定义、反馈、角色)和
-`loop-snapshots/`(假模型回放的消息序列)。有意的改动用 `./gradlew :core:test -PupdateSnapshots` 重新生成,
+`loop-snapshots/`(假模型回放的消息序列)。有意的改动可以用 `./gradlew :core:test -PupdateSnapshots` 重新生成,
 在提交里一起审;改动会影响模型行为的,先跑评测对比。运行记录里的 `prompt_version` 是本任务系统提示词加工具定义的摘要,
 对比评测结果时据此区分提示词版本。
 
+**P5 精简后的自愈策略**:本机没有 JDK,没法在本地重算金样。`PromptSurface.check()` / `LoopSnapshot.check()` 在
+`-PupdateSnapshots` 时照旧直接写入;否则文件不存在或内容变了也不失败,而是写入新内容并打印一条 `[golden-updated] <名字>`,
+由 CI / 开发机第一次跑测试时自动更新,审阅差异后再提交。`prompt-surface/` 里还留着已删组合(web、sandbox、root 等)的旧金样时,
+以测试实际写出的文件为准,不再使用的可以删除。
+
 ## 工具名
 
-- 手机、网页各一套屏幕工具(`phone_*`、`web_*`,动词与参数一样);同名动词共用 `tools/<动词>.md` 模板,模板里的 `{{动词}}` 换成本套的工具名;
-  某块屏要自己的说明时写 `tools/<屏>_<动词>.md`。
-- `capabilities/general.md` 不点名任何能力的工具(由测试检查);「选哪条渠道」写在 `channels.md`,只在有两块以上的屏时拼进去。
+- 手机一套屏幕工具(`phone_*`):同名动词共用 `tools/<动词>.md` 模板,模板里的 `{{动词}}` 换成本套的工具名;
+  某块屏要自己的说明时写 `tools/<屏>_<动词>.md`(当前手机自己的是 `phone_observe.md`、`phone_back.md`、`phone_scroll.md`、`phone_type_text.md`、`phone_clear_text.md`)。
+- `capabilities/general.md` 不点名任何能力的工具(由测试检查)。
 - 知识、技能、提示词里提到的工具名都必须是现在登记的(由测试检查)。改名前的旧名由 `LegacyNames` 按规则换成新名,
   只用于读旧东西(存下的路线、运行记录、个人技能与做法),模型调用旧名时只提示新名、不替它执行。

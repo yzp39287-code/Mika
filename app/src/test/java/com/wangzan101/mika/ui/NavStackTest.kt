@@ -110,21 +110,21 @@ class NavStackTest {
         assertTrue(nav.reopenDrawer)
     }
 
-    // 通话页:正在通话时再点通话回到它(上面压着的页退掉);挂断时它从栈里抽走,压在下面也一样
-    @Test fun callPageComesBackAndLeaves() {
+    // 通知/待办落点页:再从别处进来时回到它(上面压着的页退掉);它被移除时从栈里抽走,压在下面也一样
+    @Test fun pushedPageComesBackAndLeaves() {
         val nav = NavStack()
-        nav.bringToTop(Route.VoiceCall)
-        assertEquals(listOf(Route.Chat, Route.VoiceCall), nav.stack)
-        nav.push(Route.Run)
-        nav.bringToTop(Route.VoiceCall)
-        assertEquals(listOf(Route.Chat, Route.VoiceCall), nav.stack)
-        nav.leave(Route.VoiceCall)
+        nav.bringToTop(Route.Run)
+        assertEquals(listOf(Route.Chat, Route.Run), nav.stack)
+        nav.push(Route.Plans)
+        nav.bringToTop(Route.Run)
+        assertEquals(listOf(Route.Chat, Route.Run), nav.stack)
+        nav.leave(Route.Run)
         assertEquals(listOf(Route.Chat), nav.stack)
-        nav.push(Route.VoiceCall)
-        nav.push(Route.CallMode)
-        nav.leave(Route.VoiceCall)
-        assertEquals(listOf(Route.Chat, Route.CallMode), nav.stack)
-        nav.leave(Route.VoiceCall)
-        assertEquals(listOf(Route.Chat, Route.CallMode), nav.stack)
+        nav.push(Route.Run)
+        nav.push(Route.Plans)
+        nav.leave(Route.Run)
+        assertEquals(listOf(Route.Chat, Route.Plans), nav.stack)
+        nav.leave(Route.Run)
+        assertEquals(listOf(Route.Chat, Route.Plans), nav.stack)
     }
 }

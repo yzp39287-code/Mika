@@ -6,7 +6,6 @@ import com.wangzan101.mika.core.screen.observation.ObsKind
 import com.wangzan101.mika.core.screen.observation.Observation
 import com.wangzan101.mika.core.screen.observation.Trust
 import com.wangzan101.mika.core.screen.observation.Untrusted
-import com.wangzan101.mika.core.miniapp.MINIAPP
 import com.wangzan101.mika.core.prompt.Prompts
 import com.wangzan101.mika.core.run.record.Redactor
 import com.wangzan101.mika.core.run.Attendance
@@ -101,11 +100,11 @@ internal object SpawnAgent : AgentTool {
         val child = RunSpec(RunId(UUID.randomUUID().toString()), goal, parent.threadId,
             provenance = RunProvenance(RunOrigin.Child, Attendance.Unattended,
                 groupChat = parent.provenance.groupChat, ownerParent = parent.provenance.ownerTask),
-            // 和主任务一样能操作(点、滑、填、跑命令),确认照主任务那一套。一次只派一个时主任务在等它,手机屏借给它;
-            // 并排派的几个各开一个网页标签页,手机屏只有一块,不给。数据来源的 Run 派出的子任务也只能看它那一个小应用(设计稿 §10.1)
-            capabilities = if (parallelChild) setOf("web", "sandbox", MINIAPP) else setOf("phone", "web", "sandbox", MINIAPP),
+            // 和主任务一样能操作手机(点、滑、填),确认照主任务那一套。一次只派一个时主任务在等它,手机屏借给它;
+            // 并排派的几个没有手机屏可用,不给手机能力
+            capabilities = if (parallelChild) emptySet() else setOf("phone"),
             parent = parent.id, stepBudget = steps,
-            parallelChild = parallelChild, miniappScope = parent.miniappScope)
+            parallelChild = parallelChild)
         val result = host.spawn(child, format)
         val text = result.text.take(limit)
         return ToolExecution(buildJsonObject {

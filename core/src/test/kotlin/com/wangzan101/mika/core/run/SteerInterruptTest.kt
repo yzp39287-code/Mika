@@ -8,9 +8,6 @@ import com.wangzan101.mika.core.action.OutwardPacing
 import com.wangzan101.mika.core.agent.AgentLoop
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.assembly.toolDispatcher
-import com.wangzan101.mika.core.screen.uistate.DwellInterrupted
-import com.wangzan101.mika.core.cap.web.PageDwell
-import com.wangzan101.mika.core.cap.web.PagePacing
 import com.wangzan101.mika.core.safety.guard.OperationGuards
 import com.wangzan101.mika.core.model.Author
 import com.wangzan101.mika.core.model.Capabilities
@@ -234,23 +231,4 @@ class SteerInterruptTest {
         assertEquals(listOf("@e1", "@e1"), screen.taps)
     }
 
-    @Test fun steerDuringPageDwellStopsItAndTheDwellIsKeptBeforeTheNextPageChange() = runTest {
-        val inbox = RunInbox()
-        val d = dwell()
-        d.seen("https://shop.example.com/")
-        d.seen("https://shop.example.com/list?page=2")
-        val owed = PagePacing.human(Random(11)).let { p -> p.noteLoad("https://shop.example.com/", 0); p.noteLoad("https://shop.example.com/list?page=2", 0) }
-        assertTrue("$owed", owed > 2_000)
-        launch { delay(1_000); inbox.send(RunInput.Steer("m1", "换一家")) }
-        val stopped = runCatching { withContext(inbox.signal) { d.before() } }.exceptionOrNull()
-        assertTrue("$stopped", stopped is DwellInterrupted)
-        assertEquals(1_000L, currentTime)
-        inbox.takeSteers()
-        // 没停够的那部分不算停过:下次换页之前补足
-        assertEquals(owed - 1_000, withContext(inbox.signal) { d.before() })
-        assertEquals(owed, currentTime)
-        assertEquals(0, d.before())
-    }
-
-    private fun TestScope.dwell() = PageDwell(PagePacing.human(Random(11)), clock = { currentTime }, sleep = { delay(it) })
 }

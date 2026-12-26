@@ -8,8 +8,6 @@ import com.wangzan101.mika.core.learn.memory.UserUtterances
 import com.wangzan101.mika.core.model.ModelReply
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.StopReason
-import com.wangzan101.mika.core.cap.sandbox.FakeSandbox
-import com.wangzan101.mika.core.cap.sandbox.SandboxStatus
 import com.wangzan101.mika.core.screen.uistate.ActionResult
 import com.wangzan101.mika.core.screen.uistate.ScreenCheck
 import com.wangzan101.mika.core.screen.uistate.ScreenDiagnosis
@@ -21,7 +19,6 @@ import com.wangzan101.mika.core.prompt.Feedback
 import com.wangzan101.mika.core.tool.FakeScreen
 import com.wangzan101.mika.core.tool.ToolDispatcher
 import com.wangzan101.mika.core.tool.execute
-import com.wangzan101.mika.core.cap.web.FakeWebPort
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import com.wangzan101.mika.core.safety.guard.GuardVerdict
@@ -38,11 +35,12 @@ internal object PromptSurfaceFeedback {
 
     /** 各错误码经一次失败的点击转成的说明(端口报什么码,模型就看到对应的说明)。 */
     private val FAILURE_CODES = listOf(
-        "app_in_use_by_user", "app_in_use_by_other_task", "app_not_found", "no_focus", "not_editable", "no_app_open", "no_history",
-        "tab_crashed", "obscured", "offscreen", "key_not_allowed", "no_tab_open", "handed_over", "site_mode_unavailable",
-        "downloads_unavailable", "devtools_unavailable", "input_uncertain", "not_a_select", "no_such_option", "option_disabled",
-        "select_disabled", "select_not_applied", "web_surface_inactive", "upload_not_opened", "upload_unavailable", "focus_moved",
-        "link_unresolved", "invalid_link", "phone_unavailable", "ref_expired", "keep_open_unavailable", "users_page", "some_new_code", "Not A Code!",
+        "app_in_use_by_user", "app_in_use_by_other_task", "app_wait_would_deadlock", "app_wait_timed_out", "opened_elsewhere",
+        "app_not_found", "copy_not_opened", "copy_not_found", "app_not_in_front", "no_focus", "editor_not_visible",
+        "point_not_typed", "cannot_share", "not_supported", "not_a_wheel", "wheel_at_end", "wheel_unreadable",
+        "wheel_not_moving", "wheel_not_reached", "not_editable", "no_app_open", "obscured", "offscreen", "key_not_allowed",
+        "key_inject_denied", "after_task_unavailable", "link_unresolved", "invalid_link", "double_tap_unsupported",
+        "dialog_open", "page_limit", "skipped_for_new_message", "phone_unavailable", "ref_expired", "some_new_code", "Not A Code!",
     )
 
     private class Checked(private val c: ScreenCheck?, private val base: FakeScreen = FakeScreen()) : ScreenPort by base {
@@ -100,30 +98,6 @@ internal object PromptSurfaceFeedback {
             "unsupported browser" to ScreenCheck(ScreenState.NORMAL, "com.x", false, takeoverReason = ScreenDiagnosis.UNSUPPORTED_BROWSER),
         )) add("phone_diagnose $label", toolDispatcher(Checked(c)), "phone_diagnose")
 
-        val web = FakeWebPort()
-        val onWeb = toolDispatcher(FakeScreen(), web = web, workspacePath = { com.wangzan101.mika.core.workspace.WorkspacePathCheck.NotFound })
-        add("interact on phone", onWeb, "web_interact", """{"action":"key","key":"Enter"}""")
-        add("script on phone", onWeb, "web_script", """{"code":"return 1"}""")
-        add("navigate", onWeb, "web_navigate", """{"url":"https://shop.example.com/"}""")
-        add("tabs switch unknown", onWeb, "web_tabs", """{"action":"switch","tabId":"zz"}""")
-        add("capture without devtools", onWeb, "web_capture")
-        add("wait without devtools", onWeb, "web_wait_for", """{"condition":"network_idle"}""")
-        web.devtools = true
-        web.waitOutcome = com.wangzan101.mika.core.cap.web.WaitOutcome(false, 5000, web.url)
-        add("wait not met", onWeb, "web_wait_for", """{"condition":"text_present","value":"x"}""")
-        add("capture unknown id", onWeb, "web_capture", """{"id":"r9"}""")
-        add("upload outside", onWeb, "web_upload", """{"ref":"@e1","snapshotId":"w1","paths":["/sdcard/a.jpg"]}""")
-        add("upload missing", onWeb, "web_upload", """{"ref":"@e1","snapshotId":"w1","paths":["/workspace/a.jpg"]}""")
-        add("downloads", onWeb, "web_downloads")
-        web.crash = true
-        add("read page crashed", onWeb, "web_read_page")
-        web.crash = false
-        web.handedOver = true
-        add("read page handed over", onWeb, "web_read_page")
-        web.handedOver = false
-        web.downloadsAvailable = false
-        add("downloads unavailable", onWeb, "web_downloads")
-
         val mem = MemoryStore(object : MemoryPersistence {
             override fun load(): List<MemoryItem> = emptyList()
             override fun save(items: List<MemoryItem>) {}
@@ -142,9 +116,6 @@ internal object PromptSurfaceFeedback {
             })
         add("history turn not found", withHistory, "history_read", """{"turn":5}""")
         add("history not recorded", withHistory, "history_read", """{"turn":1}""")
-
-        val notReady = toolDispatcher(FakeScreen(), sandbox = FakeSandbox(SandboxStatus.NotInstalled), workspace = { "w" })
-        add("sandbox not ready", notReady, "run_command", """{"command":"ls"}""")
 
         out += "read refuses a write" to phone.executeRead(call("phone_tap", """{"x":1,"y":1}""")).content.toString()
         return PromptSurface.entries(out)
@@ -184,11 +155,11 @@ internal object PromptSurfaceFeedback {
             "final_turn" to final.text,
             "completed_closeout" to completed.text,
             "no_new_data_closeout" to noNewData.text,
-            "screenshot_note" to NoticePolicy.imageNote(Verb.Screenshot, offScreen = false),
-            "file_image_note" to NoticePolicy.imageNote(Verb.ReadFile, offScreen = true),
-            "action_frame_note" to NoticePolicy.imageNote(Verb.Tap, offScreen = false),
+            "screenshot_note" to fileCall("AgentLoopKt", "imageNote", Verb.Observe, false),
+            "file_image_note" to fileCall("AgentLoopKt", "imageNote", Verb.ReadFile, true),
+            "action_frame_note" to fileCall("AgentLoopKt", "imageNote", Verb.Tap, false),
             "batch_view_note" to fileCall("AgentLoopKt", "batchViewNote", ""),
-            "recalled_note" to NoticePolicy.imageNote(Verb.ViewPastScreens, offScreen = false),
+            "recalled_note" to fileCall("AgentLoopKt", "imageNote", Verb.ViewPastScreens, false),
             "nudge_source" to empty.source,
             "unconfirmed_source" to unconfirmed.source,
             "language_source" to language.source,

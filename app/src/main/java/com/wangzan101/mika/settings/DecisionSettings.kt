@@ -4,7 +4,6 @@ import android.content.Context
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.core.model.decision.DecisionConfig
 import com.wangzan101.mika.core.model.decision.DecisionModel
-import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.model.KeyPoolManager
 import com.wangzan101.mika.core.model.decision.DecisionProtocol
 import com.wangzan101.mika.core.model.decision.GoogleDecisionModel
@@ -89,9 +88,8 @@ class DecisionSettings(
 
     /**
      * Unsaved synthetic probes use the same client and accounting, without enabling the service.
-     * 两种决策模型都在这里建,外面套 [PageValues.rendering]:小应用页面填进目标的值发出去前包成不可信数据,和 [buildModel] 一样。
      */
-    internal fun testModel(config: DecisionConfig, apiKey: String): DecisionModel = PageValues.rendering(adapter(config, apiKey))
+    internal fun testModel(config: DecisionConfig, apiKey: String): DecisionModel = adapter(config, apiKey)
 
     private fun adapter(config: DecisionConfig, apiKey: String): DecisionModel {
         val resolvedKey = effectiveApiKey(config, apiKey)

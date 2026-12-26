@@ -9,9 +9,9 @@ import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * 上手页(`strings_setup.xml`)和锁屏凭据页(`strings_device_access.xml`)的文案,在每种非英语语言里都要有译文:
- * 条目数和占位符都对得上、内容却是英文原文的时候,[StringResourcesTest] 查不出来,阿拉伯语目录曾这样整页留着英文。
- * 各语言本来就拼写相同的条目列在 [sameSpelling] 里。
+ * 上手页(`strings_setup.xml`)和锁屏凭据页(`strings_device_access.xml`)的文案,在简体中文和繁体中文里都要有译文:
+ * 条目数和占位符都对得上、内容却是英文原文的时候,[StringResourcesTest] 查不出来。
+ * 各语言本来就拼写相同的条目列在 [sameSpelling] 里。个人版只保留 en / zh / zh-Hant 三种界面语言。
  */
 class ModelSetupTranslationTest {
     private val files = listOf("strings_setup.xml", "strings_device_access.xml")
@@ -19,17 +19,6 @@ class ModelSetupTranslationTest {
     private val others = listOf(
         "values-zh" to Locale.SIMPLIFIED_CHINESE,
         "values-b+zh+Hant" to Locale.TRADITIONAL_CHINESE,
-        "values-ja" to Locale.JAPANESE,
-        "values-ko" to Locale.KOREAN,
-        "values-es" to Locale.forLanguageTag("es"),
-        "values-pt" to Locale.forLanguageTag("pt"),
-        "values-ru" to Locale.forLanguageTag("ru"),
-        "values-tr" to Locale.forLanguageTag("tr"),
-        "values-ar" to Locale.forLanguageTag("ar"),
-        "values-fa" to Locale.forLanguageTag("fa"),
-        // 印尼语的资源文件夹沿用安卓的旧语言代码 in
-        "values-in" to Locale.forLanguageTag("id"),
-        "values-vi" to Locale.forLanguageTag("vi"),
     )
 
     /** 条目名 to 可以与英文拼写相同的语言文件夹;空集合表示每种语言都相同。 */

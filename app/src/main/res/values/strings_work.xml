@@ -64,5 +64,4 @@
     <string name="work_calendar_next">Next month</string>
     <string name="work_calendar_empty">Nothing scheduled this month</string>
     <string name="work_calendar_truncated">Showing the first %1$d events</string>
-    <string name="work_privacy_soon">Private chat is coming soon</string>
 </resources>

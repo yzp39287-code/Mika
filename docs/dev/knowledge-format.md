@@ -1,4 +1,4 @@
-# 内置知识与技能的格式
+﻿# 内置知识与技能的格式
 
 简体中文 | [English](knowledge-format.en.md)
 
@@ -135,7 +135,7 @@ Mika 自己的技能分享成 zip 时,Mika 才有的头部字段挪进 `metadata
 | `skill_import` | 从用户给的链接导入别处的技能,直接放进「我的技能」试用 | `source`(用户原话里的链接或 `owner/repo`);可选 `skills` |
 
 - 进入某个 App 或网站时,它的知识正文已经自动给了模型,`knowledge_read` 主要用来读附件,或读还没进入的 App/网站。
-- `knowledge_read`、`skill_read` 的结果会列出可运行的脚本和它们的 `scriptSource`;用 `run_bundled_script`(`source`、`script`、`args`)在沙箱里运行,见 `docs/dev/skill-scripts.md`。
+- `knowledge_read`、`skill_read` 的结果会列出可运行的脚本和它们的 `scriptSource`;用 `run_bundled_script`(`source`、`script`、`args`)在沙箱里运行,见 prompts/README.md。
 - 网站的站点命令用 `web_run_site_command` 按名字运行,和 `web_evaluate_js` 一样只读。
 - 知识、技能、提示词里出现的工具名必须是现在登记的工具,由测试检查。
 

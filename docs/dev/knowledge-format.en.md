@@ -1,4 +1,4 @@
-# Format of built-in knowledge and skills
+﻿# Format of built-in knowledge and skills
 
 [简体中文](knowledge-format.md) | English
 
@@ -137,6 +137,6 @@ Knowledge (apps and websites) and skills each have a pair of "search / read" too
 | `skill_import` | Imports skills from a link the user gave straight into My skills on trial | `source` (the link or `owner/repo` in the user's words); optional `skills` |
 
 - When Mika enters an app or website, the body of its knowledge has already been given to the model; `knowledge_read` is mainly for reading attachments, or for apps and websites it hasn't entered yet.
-- The results of `knowledge_read` and `skill_read` list runnable scripts and their `scriptSource`; run them in the sandbox with `run_bundled_script` (`source`, `script`, `args`), see `docs/dev/skill-scripts.md`.
+- The results of `knowledge_read` and `skill_read` list runnable scripts and their `scriptSource`; run them in the sandbox with `run_bundled_script` (`source`, `script`, `args`), see prompts/README.md.
 - A website's site commands run by name with `web_run_site_command`, read-only like `web_evaluate_js`.
 - Tool names that appear in knowledge, skills and prompts must be currently registered tools; a test checks this.

@@ -70,7 +70,6 @@ class DiagnosticsTest {
             chatGptSignedIn = false,
         ),
         runs = runs,
-        update = DiagnosticsSnapshot.Update("Done", "0.1.8", "0.1.8"),
     )
 
     @Test
@@ -90,7 +89,7 @@ class DiagnosticsTest {
         val t = Diagnostics.render(snapshot())
         assertTrue(t.startsWith(Diagnostics.HEADER + "\n"))
         val sections = t.lines().filter { it.startsWith("[") }
-        assertEquals(listOf("[App]", "[Device]", "[Phone control]", "[Recovery]", "[Models]", "[Recent runs]", "[Crashes]", "[Recent warnings]", "[Update]"), sections)
+        assertEquals(listOf("[App]", "[Device]", "[Phone control]", "[Recovery]", "[Models]", "[Recent runs]", "[Crashes]", "[Recent warnings]"), sections)
         assertTrue(t.contains("version: 0.1.7 (build cfa4380)"))
         assertTrue(t.contains("installer: com.android.packageinstaller"))
         assertTrue(t.contains("model: Google Pixel 8"))
@@ -98,7 +97,6 @@ class DiagnosticsTest {
         assertTrue(t.contains("rom: Google, skin unknown"))
         assertTrue(t.contains("abi: arm64-v8a, armeabi-v7a"))
         assertTrue(t.contains("arm64 sandbox: supported (Ready)"))
-        assertTrue(t.contains("update available: 0.1.8"))
     }
 
     /** 定时提醒一段只在采集层给到时才出现(旧调用处不受影响),按只读状态行原样列出,段内不含正文。 */
@@ -114,33 +112,10 @@ class DiagnosticsTest {
         val t = Diagnostics.render(snapshot().copy(reminders = reminders))
         val sections = t.lines().filter { it.startsWith("[") }
         assertEquals(
-            listOf("[App]", "[Device]", "[Phone control]", "[Recovery]", "[Models]", "[Scheduled reminders]", "[Recent runs]", "[Crashes]", "[Recent warnings]", "[Update]"),
+            listOf("[App]", "[Device]", "[Phone control]", "[Recovery]", "[Models]", "[Scheduled reminders]", "[Recent runs]", "[Crashes]", "[Recent warnings]"),
             sections,
         )
         assertTrue(t, t.contains("[Scheduled reminders]\noverall: degraded\nexact alarm: denied\npending triggers: 2, next: none\nlast test result: notified"))
-    }
-
-    /** 语音转文字一段:选择、自带识别的情况、手机上登记的识别服务(组件名、开不开放、要的权限);在模型之后。 */
-    @Test
-    fun speechSectionListsRecognitionServices() {
-        val speech = DiagnosticsSnapshot.Speech(
-            choice = "auto", systemAvailable = true, onDevice = false, silent = true, remembered = null,
-            services = listOf("com.example.voice/.Recognizer (not exported) needs android.permission.BIND_VOICE_INTERACTION"),
-        )
-        val t = Diagnostics.render(snapshot().copy(speech = speech))
-        val sections = t.lines().filter { it.startsWith("[") }
-        assertEquals(listOf("[App]", "[Device]", "[Phone control]", "[Recovery]", "[Models]", "[Speech]", "[Recent runs]", "[Crashes]", "[Recent warnings]", "[Update]"), sections)
-        assertTrue(t, t.contains("speech to text: auto"))
-        assertTrue(t, t.contains("built-in recognition: present, marked no response"))
-        assertTrue(t, t.contains("recognition services: 1\n- com.example.voice/.Recognizer (not exported) needs android.permission.BIND_VOICE_INTERACTION"))
-        // 系统设的默认识别服务:没设时照实写(登记了服务不等于设了默认的)
-        assertTrue(t, t.contains("default recognition service: not set"))
-        val set = Diagnostics.render(snapshot().copy(speech = speech.copy(
-            defaultService = "com.example.voice/.Recognizer",
-            services = listOf("com.example.voice/.Recognizer, its own mic permission: NOT granted"),
-        )))
-        assertTrue(set, set.contains("default recognition service: com.example.voice/.Recognizer"))
-        assertTrue(set, set.contains("- com.example.voice/.Recognizer, its own mic permission: NOT granted"))
     }
 
     /** 引导页那几项来自同一个状态机:失败在连接一步,用户确认过无线调试。 */
@@ -171,8 +146,8 @@ class DiagnosticsTest {
             helperLaunchStage = "handoff_timeout", helperHandoffRejection = "StaleApk",
         )))
         assertTrue(rejected, rejected.contains("helper handoff rejection: StaleApk"))
-        val shizukuRestart = Diagnostics.render(snap.copy(setup = snap.setup.copy(restart = HelperRestart.Shizuku)))
-        assertTrue(shizukuRestart, shizukuRestart.contains("helper restart: Shizuku"))
+        val wirelessRestart = Diagnostics.render(snap.copy(setup = snap.setup.copy(restart = HelperRestart.Wireless)))
+        assertTrue(wirelessRestart, wirelessRestart.contains("helper restart: wireless debugging (paired)"))
     }
 
     /** 按键被系统以缺注入权限拒绝(#1107):诊断信息里有一行写明;助手没连着时如实说问不到。 */

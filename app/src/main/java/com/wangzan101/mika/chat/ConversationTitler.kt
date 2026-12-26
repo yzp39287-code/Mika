@@ -1,6 +1,5 @@
 package com.wangzan101.mika.chat
 
-import com.wangzan101.mika.core.agent.AttachedPage
 import com.wangzan101.mika.core.agent.SystemPrompt
 import com.wangzan101.mika.core.model.Author
 import com.wangzan101.mika.core.model.ChatModel
@@ -43,9 +42,8 @@ object ConversationTitler {
         timeoutMs: Long = TIMEOUT_MS,
         language: String? = null,
     ): String? {
-        // 网页说明不算第一句话;只带着选中的字、没写话时按选中的字起
-        val page = AttachedPage.parse(first)
-        val said = page.words.ifBlank { page.page?.selection.orEmpty() }
+        // 网页说明已随浏览器功能移除;只带着引用的字、没写话时按引用的字起
+        val said = first
         val words = UserScreenMessage.parse(said).words.take(MAX_INPUT)
         if (words.isBlank()) return null
         val input = "<message>\n" + words.replace(TAG, "") + "\n</message>"

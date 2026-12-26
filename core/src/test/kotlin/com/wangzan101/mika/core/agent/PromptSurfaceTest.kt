@@ -1,29 +1,47 @@
 package com.wangzan101.mika.core.agent
 
-import com.wangzan101.mika.core.model.TokenEstimate
-import com.wangzan101.mika.core.cap.root.RootPort
-import com.wangzan101.mika.core.cap.root.RootRun
+import com.wangzan101.mika.core.assembly.toolDispatcher
+import com.wangzan101.mika.core.cap.calendar.CalendarReadPort
+import com.wangzan101.mika.core.cap.calendar.CalendarReadResult
+import com.wangzan101.mika.core.cap.calendar.CalendarWindow
+import com.wangzan101.mika.core.cap.devicefiles.DeviceFilesPort
+import com.wangzan101.mika.core.cap.phonedata.PhoneDataPort
 import com.wangzan101.mika.core.learn.knowledge.GuideCatalog
 import com.wangzan101.mika.core.learn.memory.MemoryItem
 import com.wangzan101.mika.core.learn.memory.MemoryPersistence
 import com.wangzan101.mika.core.learn.memory.MemoryStore
 import com.wangzan101.mika.core.learn.memory.UserUtterances
+import com.wangzan101.mika.core.learn.skills.InMemoryPersonalSkills
+import com.wangzan101.mika.core.model.Author
+import com.wangzan101.mika.core.model.Capabilities
+import com.wangzan101.mika.core.model.ChatModel
+import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelReply
 import com.wangzan101.mika.core.model.Part
-import com.wangzan101.mika.core.model.StopReason
-import com.wangzan101.mika.core.cap.sandbox.FakeSandbox
-import com.wangzan101.mika.core.cap.sandbox.SandboxStatus
-import com.wangzan101.mika.core.testing.PromptSurface
-import com.wangzan101.mika.core.tool.FakeScreen
-import com.wangzan101.mika.core.tool.ToolDispatcher
+import com.wangzan101.mika.core.model.Role
+import com.wangzan101.mika.core.model.TokenEstimate
+import com.wangzan101.mika.core.model.ToolSpec
+import com.wangzan101.mika.core.run.ChildPhase
+import com.wangzan101.mika.core.run.ChildResult
+import com.wangzan101.mika.core.run.ChildRunHost
+import com.wangzan101.mika.core.run.RunId
+import com.wangzan101.mika.core.run.RunSpec
+import com.wangzan101.mika.core.run.record.RunEvent
+import com.wangzan101.mika.core.run.record.RunRecords
+import com.wangzan101.mika.core.run.record.RunSummary
 import com.wangzan101.mika.core.screen.vision.JvmTestImageOps
 import com.wangzan101.mika.core.screen.vision.VisionService
 import com.wangzan101.mika.core.screen.vision.says
-import com.wangzan101.mika.core.cap.web.FakeWebPort
+import com.wangzan101.mika.core.testing.PromptSurface
+import com.wangzan101.mika.core.tool.FakeScreen
+import com.wangzan101.mika.core.tool.ToolDispatcher
+import com.wangzan101.mika.core.workspace.DeviceFileImport
+import com.wangzan101.mika.core.workspace.DeviceFilePage
+import com.wangzan101.mika.core.workspace.DeviceFileSearchQuery
+import com.wangzan101.mika.core.workspace.DeviceFileSearchResult
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import org.junit.Test
-import com.wangzan101.mika.core.assembly.toolDispatcher
-import com.wangzan101.mika.core.learn.knowledge.KnowledgeStore
 
 /**
  * 模型能看到的全部提示词表面:每种能力组合的完整系统提示词、每个工具的定义(名字、说明、参数 schema)、
@@ -36,63 +54,54 @@ class PromptSurfaceTest {
         override fun save(items: List<MemoryItem>) {}
     }
 
-    /** 有小应用能力、但一个小应用都没有:开局只多 miniapp_open 的入口。 */
-    private object NoMiniApps : com.wangzan101.mika.core.miniapp.MiniAppPort {
-        override fun list() = emptyList<com.wangzan101.mika.core.miniapp.IndexApp>()
-        override fun card(id: String): String? = null
-        override fun file(id: String, path: String): String? = null
-        override fun query(id: String, action: String?, sql: String?, params: kotlinx.serialization.json.JsonObject, forModel: Boolean) =
-            com.wangzan101.mika.core.miniapp.ActionResult.Rejected("no_app", id)
-        override suspend fun run(id: String, action: String, params: kotlinx.serialization.json.JsonObject, source: String, allowAsk: Boolean, page: com.wangzan101.mika.core.miniapp.PageCaller?) =
-            com.wangzan101.mika.core.miniapp.ActionResult.Rejected("no_app", id)
-        override fun undo(id: String, batch: Long, source: String) = com.wangzan101.mika.core.miniapp.ActionResult.Rejected("no_app", id)
-        override fun batchOf(id: String, table: String, row: Long): Long? = null
-        override suspend fun save(req: com.wangzan101.mika.core.miniapp.SaveRequest) = com.wangzan101.mika.core.miniapp.SaveOutcome.Invalid(listOf("not here"))
-        override fun boundTo(conversationId: String): String? = null
-        override fun signals(id: String, signals: Set<String>) {}
+    private val phoneData = object : PhoneDataPort {
+        override suspend fun read(kind: String, args: JsonObject): JsonObject = error("read call reached phone data")
+        override suspend fun write(kind: String, args: JsonObject): JsonObject = error("write call reached phone data")
+    }
+
+    private val deviceFiles = object : DeviceFilesPort {
+        override suspend fun search(query: DeviceFileSearchQuery): DeviceFileSearchResult = error("read call reached device files")
+        override suspend fun list(path: String?, cursor: String?, limit: Int): DeviceFilePage = error("read call reached device files")
+        override suspend fun importFile(path: String, workspace: String): DeviceFileImport = error("read call reached device files")
+    }
+
+    private val calendar = object : CalendarReadPort {
+        override suspend fun query(window: CalendarWindow, text: String?, limit: Int, includeDetails: Boolean): CalendarReadResult =
+            error("read call reached the calendar")
     }
 
     private class Combo(val tools: () -> ToolDispatcher, val flags: SpeedFlags = SpeedFlags.OFF, val memory: MemoryStore? = null)
 
-    private val bundled = KnowledgeStore(KnowledgeStore.loadBundled())
-    private val LAYERS = linkedMapOf("chat" to emptyList(), "phone" to listOf("phone"), "web" to listOf("web"), "all" to listOf("phone", "web", "sandbox"))
+    private val LAYERS = linkedMapOf("chat" to emptyList(), "phone" to listOf("phone"), "all" to listOf("phone", "phonedata"))
     private val combos: Map<String, Combo> = linkedMapOf(
         "phone" to Combo({ toolDispatcher(FakeScreen()) }),
         "phone-inline-batch" to Combo({ toolDispatcher(FakeScreen(), inlineScreen = true) }, SpeedFlags(inlineScreen = true, batchSteps = true)),
-        "phone-web" to Combo({ toolDispatcher(FakeScreen(), web = FakeWebPort()) }),
-        "phone-sandbox-offline" to Combo({ toolDispatcher(FakeScreen(), sandbox = FakeSandbox(), workspace = { "w" }) }),
-        "phone-web-sandbox-online" to Combo({
-            toolDispatcher(FakeScreen(), web = FakeWebPort(), sandbox = FakeSandbox(SandboxStatus.Ready(network = true)), workspace = { "w" })
-        }),
-        "phone-sandbox-preparing" to Combo({ toolDispatcher(FakeScreen(), sandbox = FakeSandbox(SandboxStatus.NotInstalled), workspace = { "w" }) }),
-        // 已 root 的手机上用户打开了 root 命令
-        "phone-root" to Combo({ toolDispatcher(FakeScreen(), root = object : RootPort {
-            override suspend fun run(command: String, timeoutMs: Long): RootRun = RootRun.Unavailable
-        }) }),
+        "phone-data" to Combo({ toolDispatcher(FakeScreen(), phoneData = phoneData) }),
+        "phone-device-files" to Combo({ toolDispatcher(FakeScreen(), deviceFiles = deviceFiles) }),
+        "phone-calendar" to Combo({ toolDispatcher(FakeScreen(), calendar = calendar) }),
         "everything" to MemoryStore(Mem(), clock = { 1L }, ids = { "m" }).let { mem ->
             Combo({
                 toolDispatcher(
                     FakeScreen(), visionEnabled = true, skills = GuideCatalog.loadBundled(), vision = VisionService(says(), JvmTestImageOps),
-                    web = FakeWebPort(), inlineScreen = true, deepLinks = true,
-                    memory = mem, utterances = UserUtterances(), sandbox = FakeSandbox(SandboxStatus.Ready(network = false)), workspace = { "w" },
-                    personalSkills = com.wangzan101.mika.core.learn.skills.InMemoryPersonalSkills(),
+                    inlineScreen = true, deepLinks = true,
+                    memory = mem, utterances = UserUtterances(),
+                    personalSkills = InMemoryPersonalSkills(),
                     // 子任务和之前几轮的记录:之前有记过运行的一轮时才有 history_read
-                    runSpec = com.wangzan101.mika.core.run.RunSpec(com.wangzan101.mika.core.run.RunId("t"), "t", "thread",
+                    runSpec = RunSpec(RunId("t"), "t", "thread",
                         priorTurns = listOf(Turn("之前", "好", "succeeded", runId = "r1"))),
-                    childHost = com.wangzan101.mika.core.run.ChildRunHost { spec, _ ->
-                        com.wangzan101.mika.core.run.ChildResult(spec.id, com.wangzan101.mika.core.run.ChildPhase.Completed, "") },
+                    childHost = ChildRunHost { spec, _ -> ChildResult(spec.id, ChildPhase.Completed, "") },
                     runRecords = NoRecords,
-                    miniapps = NoMiniApps,
+                    phoneData = phoneData, deviceFiles = deviceFiles, calendar = calendar,
                 )
             }, SpeedFlags(inlineScreen = true, batchSteps = true, deepLinks = true), mem)
         },
     )
 
-    /** [open] 时上一轮用过三组:开局都展开(本任务提供了的);否则都收着,只有入口。 */
+    /** [open] 时上一轮用过手机与手机数据:开局都展开(本任务提供了的);否则都收着,只有入口。 */
     private fun offered(c: Combo, open: Boolean = true): FakeRequestCapture = runBlocking {
         val m = FakeRequestCapture()
         AgentLoop(m, c.tools(), SystemPrompt.identity(), flags = c.flags, memory = c.memory)
-            .run("t", if (open) listOf(Turn("之前", "好", "succeeded", groups = listOf("phone", "web", "sandbox"))) else emptyList())
+            .run("t", if (open) listOf(Turn("之前", "好", "succeeded", groups = listOf("phone", "phonedata"))) else emptyList())
         m
     }
 
@@ -113,7 +122,7 @@ class PromptSurfaceTest {
 
     /**
      * 分层之后各情形下第一次请求的全貌(系统提示词 + 每个工具的定义全文),组合同 everything、按产品路径不给确认工具:
-     * chat 只聊天(都收着)、phone / web 上一轮用过那一组(开局展开)、all 三组都展开。大小另写进 layers/sizes。
+     * chat 只聊天(都收着)、phone 上一轮用过手机(开局展开)、all 手机与手机数据都展开。大小另写进 layers/sizes。
      */
     @Test fun layeredSurfaces() {
         val c = combos.getValue("everything")
@@ -125,8 +134,8 @@ class PromptSurfaceTest {
             PromptSurface.check("layers/$name", PromptSurface.layer(m.system!!, m.tools))
             val system = m.system!!.toByteArray().size
             val tools = m.tools.sumOf { (it.name + it.description + it.parametersJsonSchema).toByteArray().size }
-            val tokens = TokenEstimate.of(listOf(com.wangzan101.mika.core.model.Message(com.wangzan101.mika.core.model.Role.User,
-                listOf(Part.Text(m.system!! + m.tools.joinToString("") { it.name + it.description + it.parametersJsonSchema })), com.wangzan101.mika.core.model.Author.Mika)))
+            val tokens = TokenEstimate.of(listOf(Message(Role.User,
+                listOf(Part.Text(m.system!! + m.tools.joinToString("") { it.name + it.description + it.parametersJsonSchema })), Author.Mika)))
             sizes.appendLine("$name: system $system bytes, ${m.tools.size} tools $tools bytes, total ${system + tools} bytes, ~$tokens tokens")
         }
         print(sizes)
@@ -168,17 +177,17 @@ class PromptSurfaceTest {
         PromptSurface.check("feedback-loop", PromptSurfaceFeedback.loop())
     }
 
-    private object NoRecords : com.wangzan101.mika.core.run.record.RunRecords {
-        override suspend fun summary(runId: String): com.wangzan101.mika.core.run.record.RunSummary? = null
-        override suspend fun events(runId: String) = emptyList<com.wangzan101.mika.core.run.record.RunEvent>()
+    private object NoRecords : RunRecords {
+        override suspend fun summary(runId: String): RunSummary? = null
+        override suspend fun events(runId: String) = emptyList<RunEvent>()
     }
 
     /** 只回一个 finish:记下开工那次请求的系统提示词和工具。 */
-    private class FakeRequestCapture : com.wangzan101.mika.core.model.ChatModel {
-        override val capabilities = com.wangzan101.mika.core.model.Capabilities(toolCalls = true, vision = false, contextTokens = 128_000, reasoning = false)
+    private class FakeRequestCapture : ChatModel {
+        override val capabilities = Capabilities(toolCalls = true, vision = false, contextTokens = 128_000, reasoning = false)
         var system: String? = null
-        var tools: List<com.wangzan101.mika.core.model.ToolSpec> = emptyList()
-        override suspend fun complete(system: String, messages: List<com.wangzan101.mika.core.model.Message>, tools: List<com.wangzan101.mika.core.model.ToolSpec>): ModelReply {
+        var tools: List<ToolSpec> = emptyList()
+        override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply {
             if (this.system == null) { this.system = system; this.tools = tools }
             return com.wangzan101.mika.core.testing.answerReply("ok")
         }

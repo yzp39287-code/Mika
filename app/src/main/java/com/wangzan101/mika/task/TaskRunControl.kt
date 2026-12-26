@@ -80,14 +80,6 @@ internal class TaskRunControl(
         else tooLate()
     }
 
-    /** 渠道已经核对过提问编号；仍由同一个收件箱回答，避免绕过运行生命周期。 */
-    suspend fun answerFromChannel(text: String, askId: String): Boolean =
-        inbox.send(RunInput.Answer(text, askId)) == InputReceipt.Accepted
-
-    /** 渠道里机主回了等着的同意(「1」同意,别的不同意);提问编号已由渠道核对。 */
-    suspend fun confirmFromChannel(choice: ConfirmChoice, askId: String): Boolean =
-        inbox.send(RunInput.Confirm(choice, askId)) == InputReceipt.Accepted
-
     /** 新指令取代尚未回答的普通提问；旧任务按取消收尾，排队的新指令随后执行。 */
     fun cancelAsk(askId: String): Boolean = loop()?.cancelInput(askId) == true
 

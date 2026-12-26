@@ -433,7 +433,7 @@ object TriggerRuntime {
         TaskService.startTrigger(context, goal, threadId, key,
             if (checking) trigger.conditionCheckGoal(ZoneId.systemDefault()) else null,
             if (checking) trigger.conditionGoal else null,
-            trigger.preauthorizedCallNumber, trigger.miniappId, trigger.miniappFeed, trigger.channelPeer)
+            trigger.preauthorizedCallNumber)
     }
 
     private fun engine(context: Context, store: FileTriggerStore) = TriggerEngine(store,

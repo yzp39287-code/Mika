@@ -1,6 +1,5 @@
 package com.wangzan101.mika.task.ui
 
-import com.wangzan101.mika.core.miniapp.PageValues
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.font.FontStyle
@@ -65,9 +64,9 @@ object TaskReportExport {
         }
     }
 
-    /** 复制、分享、存文件都从这里出:目标去掉小应用页面值的标记(见 [PageValues]),拿出 App 的是原字。 */
+    /** 复制、分享、存文件都从这里出。 */
     fun markdown(report: TaskReport): String = buildString {
-        val goal = PageValues.plain(report.header.goal)
+        val goal = report.header.goal
         append("# ").append(goal.replace('\n', ' ')).append("\n\n")
         append(report.header.outcome)
         report.header.duration?.let { append(" · ").append(it) }

@@ -46,14 +46,14 @@ class SettingsBackTest {
     }
 
     @Test
-    fun pluginBackReturnsToAdvanced() {
+    fun developerBackReturnsToAdvanced() {
         settings()
         open("高级")
-        open("插件")
-        compose.onNodeWithText("安装插件").assertIsDisplayed()
+        open("开发者选项")
+        compose.onNodeWithText("实验").assertIsDisplayed()
 
         Espresso.pressBack()
-        compose.onNodeWithText("安装插件").assertDoesNotExist()
+        compose.onNodeWithText("实验").assertDoesNotExist()
         compose.onNodeWithText("高级").assertIsDisplayed()
     }
 

@@ -18,19 +18,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.ui.components.ListRow
-import com.wangzan101.mika.ui.components.PageScaffold
 import com.wangzan101.mika.ui.components.RowValue
 import kotlin.math.roundToInt
 
 // ---------- 手机操作 ----------
 
-// ---------- 高级 ----------
-
-/** 设置 › 高级 › 文件与计算环境:允许脚本联网、已用空间(按对话清理工作区)、重置运行环境。 */
-@Composable
-fun SandboxScreen(onBack: () -> Unit) {
-    PageScaffold(stringResource(R.string.settings_sandbox), onBack) { AdvancedSettings() }
-}
+// ---------- 外观 ----------
 
 /** 外观的当前说法(设置页和这一行都用)。 */
 fun appearanceLabel(mode: ThemeMode): String = tr(

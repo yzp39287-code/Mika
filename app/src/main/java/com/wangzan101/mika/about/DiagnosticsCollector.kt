@@ -18,7 +18,7 @@ import com.wangzan101.mika.cap.phone.setup.PairingChannel
 import com.wangzan101.mika.cap.phone.shell.ShellService
 import com.wangzan101.mika.cap.phone.shell.adb.AndroidAdb
 import com.wangzan101.mika.cap.sandbox.SandboxState
-import com.wangzan101.mika.core.cap.sandbox.SandboxStatus
+import com.wangzan101.mika.cap.sandbox.SandboxStatus
 import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.core.device.shell.KeyInjection
 import com.wangzan101.mika.core.device.shell.PairingDiscovery
@@ -32,8 +32,6 @@ import com.wangzan101.mika.settings.chatGptProvider
 import com.wangzan101.mika.settings.configFor
 import com.wangzan101.mika.settings.hasKey
 import com.wangzan101.mika.task.TaskService
-import com.wangzan101.mika.voice.SpeechChoice
-import com.wangzan101.mika.voice.SystemSpeech
 
 /** 引导页的输入:由系统状态加上引导页自己记的几项(用户确认过的、跳过的、回头重做的)组成。引导页和诊断信息共用这一份。 */
 fun SystemStatus.setupInputs(
@@ -111,10 +109,6 @@ object DiagnosticsCollector {
             ),
             models = models(app),
             runs = runs(app),
-            update = app.updates.state.value.let { u ->
-                DiagnosticsSnapshot.Update(u.status.name, u.latest?.version, u.update?.version)
-            },
-            speech = speech(app),
             crashes = crashes(app),
             crashLoop = com.wangzan101.mika.diag.CrashGuard.crashLoop,
             // 收诊断的同时落一次盘,导出记录时带得上同一份
@@ -185,39 +179,6 @@ object DiagnosticsCollector {
             accountLastFailure = app.chatGptSignIn.lastAccountFailure,
         )
     }
-
-    /** 语音转文字:选择、手机自带识别的能力和记号、手机上登记的识别服务(组件名、开不开放、要的权限)。 */
-    private fun speech(app: MikaApp): DiagnosticsSnapshot.Speech? = runCatching {
-        val settings = app.speech
-        val cap = SystemSpeech.capability(app, settings.systemSilent.value)
-        val choice = when (val c = settings.choice.value) {
-            SpeechChoice.Auto -> "auto"
-            SpeechChoice.System -> "system"
-            SpeechChoice.Off -> "off"
-            is SpeechChoice.Doubao -> "doubao-asr-2.0 / ${c.resourceId}"
-            is SpeechChoice.FunAsr -> "funasr-ws @ ${Diagnostics.host(c.url)}"
-            is SpeechChoice.Bailian -> "bailian-asr / ${c.model} / ${c.region.name}" + if (c.workspace.isNotEmpty()) " / workspace" else ""
-            is SpeechChoice.Provider -> c.model + (app.providers.providers.value.firstOrNull { it.id == c.providerId }?.let { " @ ${Diagnostics.host(it.baseUrl)}" } ?: " (provider removed)")
-        }
-        DiagnosticsSnapshot.Speech(
-            choice = choice,
-            systemAvailable = cap.available,
-            onDevice = cap.onDevice,
-            silent = settings.systemSilent.value,
-            remembered = settings.systemService,
-            services = SystemSpeech.services(app).map { svc ->
-                // 它所在的应用自己有没有录音权限:识别服务说没有权限时,缺的常常是这一个,不是 Mika 的
-                val mic = when (com.wangzan101.mika.voice.SpeechServiceMic.state(app, svc.component.substringBefore('/'))) {
-                    com.wangzan101.mika.voice.ServiceMic.Granted -> "granted"
-                    com.wangzan101.mika.voice.ServiceMic.Missing -> "NOT granted"
-                    com.wangzan101.mika.voice.ServiceMic.NotRequested -> "not requested"
-                    com.wangzan101.mika.voice.ServiceMic.Unknown -> "unknown"
-                }
-                svc.component + (if (svc.open) "" else " (not exported)") + (svc.permission?.let { " needs $it" } ?: "") + ", its own mic permission: $mic"
-            },
-            defaultService = com.wangzan101.mika.voice.SpeechServiceMic.defaultService(app)?.flattenToShortString(),
-        )
-    }.getOrNull()
 
     /** 最近几次崩溃(只取标题,堆栈不进诊断信息)。 */
     private fun crashes(app: MikaApp): List<DiagnosticsSnapshot.Crash> = runCatching {

@@ -512,9 +512,6 @@ fun PlansScreen(
     val sorted = snapshot.triggers.sortedBy { it.nextAtMs }
     val on = sorted.filter { planSection(it, snapshot.windows, nowMs) == PlanSection.Running }
     val off = sorted.filter { planSection(it, snapshot.windows, nowMs) != PlanSection.Running }
-    // 小应用数据来源的计划标「属于 <名字>」:名字按 miniappId 现查(改名后也对),查不到用 id
-    val miniAppNames = remember(snapshot) { miniAppNames(context, snapshot.triggers) }
-    val feedTitles = remember(snapshot) { feedPlanTitles(context, snapshot.triggers) }
     val hasTaskPlans = snapshot.triggers.any { it.reminderText == null }
     val canExact = remember(readiness) { TriggerRuntime.canScheduleExactly(context) }
 
@@ -546,8 +543,7 @@ fun PlansScreen(
                     val last = latestPlanWindow(snapshot.windows, plan.id)
                     // 过期的一次性计划不能拨开(见 [canTogglePlan]):用户应改用「复制一份」重排时间。
                     val canToggleHere = canTogglePlan(plan, snapshot.windows, nowMs)
-                    PlanRow(plan, feedTitles[plan.id] ?: plan.reminderText ?: plan.goal, last, first = i == 0, canToggle = canToggleHere,
-                        miniApp = plan.miniappId?.let { miniAppNames[it] ?: it },
+                    PlanRow(plan, plan.reminderText ?: plan.goal, last, first = i == 0, canToggle = canToggleHere,
                         todayAgenda = plan.reminderText != null && plan.reminderContext == ReminderContext.TodayAgenda,
                         snoozed = plan.id in snoozedIds,
                         isTest = plan.id.startsWith(TEST_REMINDER_PREFIX),
@@ -590,7 +586,7 @@ fun PlansScreen(
 
     acting?.let { plan ->
         ActionSheet(
-            feedTitles[plan.id] ?: plan.reminderText ?: plan.goal,
+            plan.reminderText ?: plan.goal,
             listOfNotNull(
                 // 测试提醒没有来源对话,不提供「打开对话」
                 if (plan.id.startsWith(TEST_REMINDER_PREFIX)) null else
@@ -666,7 +662,7 @@ fun PlansScreen(
     }
     deleting?.let { plan ->
         MikaDialog(onDismissRequest = { deleting = null }, title = { Text(tr(R.string.plans_delete_title)) },
-            text = { Text(feedTitles[plan.id] ?: plan.goal) },
+            text = { Text(plan.goal) },
             confirmButton = { TextButton(onClick = { act { TriggerRuntime.remove(context, plan.id) }; deleting = null }) {
                 Text(tr(R.string.confirm_delete), color = MikaTheme.colors.bad)
             } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr(R.string.cancel)) } })
@@ -702,7 +698,7 @@ private fun PlanRunHistoryDialog(snapshot: TriggerSnapshot, planId: String, onDi
 
 @Composable
 private fun PlanRow(plan: TriggerDefinition, title: String, last: TriggerWindow?, first: Boolean, canToggle: Boolean,
-    miniApp: String?, todayAgenda: Boolean, snoozed: Boolean, isTest: Boolean, linked: Boolean,
+    todayAgenda: Boolean, snoozed: Boolean, isTest: Boolean, linked: Boolean,
     onClick: () -> Unit, onToggle: (Boolean) -> Unit) {
     val status = when (planRowStatus(plan, last)) {
         PlanRowStatus.Running -> tr(R.string.drawer_running)
@@ -726,7 +722,6 @@ private fun PlanRow(plan: TriggerDefinition, title: String, last: TriggerWindow?
         if (linked) add(tr(R.string.plans_badge_linked))
     }
     val shownSubtitle = listOfNotNull(
-        miniApp?.let { tr(R.string.miniapp_plan_belongs, it) },
         badges.takeIf { it.isNotEmpty() }?.joinToString(tr(R.string.list_sep)),
         subtitle,
     ).joinToString(" · ")
@@ -812,27 +807,6 @@ internal fun formatPlanTime(ms: Long, use24Hour: Boolean): String {
     val zdt = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
     val date = PlanTimeFormat.formatFriendlyDate(zdt.toLocalDate(), java.time.LocalDate.now(zdt.zone), tr(R.string.plans_today), tr(R.string.plans_tomorrow), uiLocale())
     return "$date ${ClockFormat.formatTime(zdt.toLocalTime(), use24Hour, uiLocale())}"
-}
-
-/** 列表里用到的小应用 id → 名字;没有小应用的计划时不去读登记,读不出来就都用 id。 */
-private fun miniAppNames(context: Context, plans: List<TriggerDefinition>): Map<String, String> {
-    if (plans.none { it.miniappId != null }) return emptyMap()
-    return runCatching { com.wangzan101.mika.miniapp.MiniApps.get(context).store.list().associate { it.id to it.name } }
-        .getOrDefault(emptyMap())
-}
-
-/**
- * 数据来源排的计划 id → 给人看的标题（数据来源自己的名字，见 [com.wangzan101.mika.core.miniapp.Feeds.planTitle]）；
- * 计划的 goal 是给无人在场的 Run 的，带着固定收尾和小应用 id。没有这类计划时不读清单，读不出来的就不在表里、照旧显示 goal。
- */
-private fun feedPlanTitles(context: Context, plans: List<TriggerDefinition>): Map<String, String> {
-    val feedPlans = plans.filter { it.miniappId != null && it.miniappFeed != null }
-    if (feedPlans.isEmpty()) return emptyMap()
-    val store = runCatching { com.wangzan101.mika.miniapp.MiniApps.get(context).store }.getOrNull() ?: return emptyMap()
-    val manifests = feedPlans.mapNotNull { it.miniappId }.distinct().associateWith { id -> runCatching { store.manifest(id) }.getOrNull() }
-    return feedPlans.mapNotNull { plan ->
-        com.wangzan101.mika.core.miniapp.Feeds.planTitle(plan, manifests[plan.miniappId])?.let { plan.id to it }
-    }.toMap()
 }
 
 /**

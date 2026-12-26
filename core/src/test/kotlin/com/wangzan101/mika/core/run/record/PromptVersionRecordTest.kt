@@ -6,7 +6,7 @@ import com.wangzan101.mika.core.prompt.PromptVersion
 import com.wangzan101.mika.core.testing.fakeModel
 import com.wangzan101.mika.core.tool.FakeScreen
 import com.wangzan101.mika.core.tool.ToolDispatcher
-import com.wangzan101.mika.core.cap.web.FakeWebPort
+import com.wangzan101.mika.core.learn.knowledge.GuideCatalog
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -31,7 +31,7 @@ class PromptVersionRecordTest {
     @Test fun recordsHashOfWhatTheModelSaw() = runTest {
         val (phone, expected) = run(toolDispatcher(FakeScreen()))
         assertEquals(expected, phone)
-        val (web, _) = run(toolDispatcher(FakeScreen(), web = FakeWebPort()))
-        assertNotEquals(phone, web)
+        val (withSkills, _) = run(toolDispatcher(FakeScreen(), skills = GuideCatalog.loadBundled()))
+        assertNotEquals(phone, withSkills)
     }
 }

@@ -4,9 +4,6 @@ import com.wangzan101.mika.core.agent.AttachmentLines
 import com.wangzan101.mika.core.agent.DeskTurn
 import com.wangzan101.mika.core.agent.QuoteMessage
 import com.wangzan101.mika.core.agent.Turn
-import com.wangzan101.mika.core.agent.AttachedPage
-import com.wangzan101.mika.core.cap.web.WebUrlPolicy
-import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.screen.user.UserScreenMessage
 import com.wangzan101.mika.chat.ui.AttachmentMessage
 import com.wangzan101.mika.chat.ui.ChatCopy
@@ -167,13 +164,11 @@ class ConversationSearch(
      * 第一项是用户这次打的字,可能是空串。
      */
     private fun shown(text: String): List<String> {
-        val paged = AttachedPage.parse(PageValues.plain(text))
-        val quoted = QuoteMessage.parse(paged.words)
+        val quoted = QuoteMessage.parse(text)
         val attached = AttachmentLines.parse(quoted.words)
         val words = UserScreenMessage.parse(attached.words).words
-        val page = paged.page
         val files = attached.files.map { (path, _) -> path.substringAfterLast('/') }.filterNot(AttachmentMessage::isPhoto)
-        return listOf(words) + listOfNotNull(page?.let { WebUrlPolicy.host(it.url) ?: it.url }, page?.selection, quoted.quote?.text) + files
+        return listOf(words) + listOfNotNull(quoted.quote?.text) + files
     }
 
     /** 命中词最多的一段;一样多时取命中位置靠前的。 */

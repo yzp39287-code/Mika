@@ -1,26 +1,19 @@
 package com.wangzan101.mika.task
 
-import com.wangzan101.mika.diag.MikaLog
 import com.wangzan101.mika.MikaApp
-import com.wangzan101.mika.i18n.tr
 import android.os.Build
-import com.wangzan101.mika.R
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.core.agent.Conversation
 import com.wangzan101.mika.core.agent.TaskState
-import com.wangzan101.mika.core.run.ChannelPeer
-import com.wangzan101.mika.core.run.Channel
 import com.wangzan101.mika.core.run.Delivery
-import com.wangzan101.mika.core.run.RunDeliveryIds
 import com.wangzan101.mika.core.run.SendOutcome
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import com.wangzan101.mika.task.TaskService.Companion.TAG
 import com.wangzan101.mika.task.TaskService.Companion.nextResultId
 import com.wangzan101.mika.task.TaskService.Companion.notifyDelivery
 import com.wangzan101.mika.task.TaskService.Companion.start
 
-// 任务服务:并发名额、追问排队与渠道回执
+// 任务服务:并发名额、追问排队
 internal fun TaskService.localDeliveryChannel() = LocalChannel { _, delivery ->
     if (delivery is Delivery.Ask) {
         center.byConversation(delivery.threadId)?.let(::refreshNotifications)
@@ -86,7 +79,6 @@ internal fun TaskService.queueFollowUp(threadId: String, text: String, messageId
 
 /** 取这个对话的下一件;只取一件,由 startNew 登记或放回。 */
 internal fun TaskService.drainReady(conversationId: String?) {
-    if (teachingBlocks()) return
     center.takeReady(conversationId).forEach(::startFollowUp)
 }
 
@@ -94,72 +86,19 @@ internal fun TaskService.drainReady(conversationId: String?) {
 internal fun TaskService.startFollowUp(item: QueuedFollowUp) {
     if (!center.persistFollowUp(item)) return
     runCatching {
-        startNew(item.text, item.conversationId, provenance = item.provenance, followUp = item,
-            channelPeer = item.channelPeer, channelMessageId = item.channelMessageId)
+        startNew(item.text, item.conversationId, provenance = item.provenance, followUp = item)
     }.onFailure { center.followUps.add(item) }
-}
-
-internal fun TaskService.channelFor(peer: ChannelPeer): Channel = when (peer.channelId) {
-    LocalChannel.ID -> localChannel
-    else -> checkNotNull((application as com.wangzan101.mika.MikaApp).channels.channelFor(peer.channelId)) {
-        "unknown channel ${peer.channelId}"
-    }
-}
-
-/**
- * 在渠道里建的计划到点时带着建它的渠道;那个渠道现在还认这个主人和对话才发回去,
- * 否则(解绑、换了主人)退回今天的做法:结果留在本机。
- */
-internal fun TaskService.triggerChannelPeer(intent: android.content.Intent): ChannelPeer? {
-    val id = intent.getStringExtra(TaskService.EXTRA_CHANNEL_ID) ?: return null
-    val peer = ChannelPeer(id, intent.getStringExtra(TaskService.EXTRA_PEER_ID).orEmpty(),
-        intent.getStringExtra(TaskService.EXTRA_TRIGGER_CHANNEL_THREAD).orEmpty(), intent.getStringExtra(TaskService.EXTRA_PEER_GROUP))
-    val channel = (application as com.wangzan101.mika.MikaApp).channels.channelFor(id) ?: return null
-    return peer.takeIf { runCatching { channel.isAlive(it) }.getOrDefault(false) }
-}
-
-internal fun TaskService.acknowledgeChannel(peer: ChannelPeer?, messageId: String?) {
-    if (peer != null && messageId != null) channelFor(peer).acknowledge(messageId)
-}
-
-/**
- * 每个新登记的任务只确认一次，不转发运行阶段。立即进入可靠送达账本并占住发送顺序，
- * 网络发送在后台进行；重复消息不会建任务，因此也不会再确认。
- */
-internal fun TaskService.acceptChannel(run: TaskRun) {
-    val peer = run.channelPeer ?: return
-    // 定时计划到点发回渠道的任务不是主人刚发的消息,不回「已收到」
-    if (run.provenance.origin == com.wangzan101.mika.core.run.RunOrigin.Trigger) return
-    scope.launch(start = CoroutineStart.UNDISPATCHED) {
-        outbox.deliver(channelFor(peer), peer,
-            Delivery.Notice(RunDeliveryIds.accepted(run.key), peer.threadId, tr(R.string.channel_task_accepted)))
-    }
 }
 
 /** 排队中的任务被取消(已移出队伍):没开跑,直接记为已取消;排在它后面的下一件接着取。 */
 internal fun TaskService.cancelQueued(run: TaskRun) {
     run.handoffUnconsumed(cancelled = true)
-    run.mcpExternalId?.let { (application as com.wangzan101.mika.MikaApp).remoteTasks.ended(it, TaskState.Cancelled, run.steers.value, run.runId.value, run.sharedFiles.value) }
     run.triggerWindowKey?.let { key ->
         TriggerRuntime.actionFailed(this, key, Conversation.CANCELLED_OUTCOME)
     }
     run.end(TaskState.Cancelled)
-    recordTurn(ConversationStore.shared(this), run, TaskState.Cancelled, null, audios = run.audios.value, videos = run.videos.value)
-    run.mcpExternalId = null
+    recordTurn(ConversationStore.shared(this), run, TaskState.Cancelled, null)
     publishRuns()
-    tellChannelCancelledWhileQueued(run)
     center.queued().forEachIndexed { i, q -> q.queue(i + 1) }
     drainReady(run.conversationId)
-}
-
-/**
- * 排队中被取消的渠道任务补一条「已停止」:登记时发过「正在思考」占位,占位按任务记、只在结果和提问送达时删,
- * 排队中被取消的不走收尾那一段,不补就一直留着。同登记确认一样尽力发,发不出去就算了;渠道已经删掉也不挡取消。
- */
-internal fun TaskService.tellChannelCancelledWhileQueued(run: TaskRun) {
-    val peer = run.channelPeer ?: return
-    scope.launch(start = CoroutineStart.UNDISPATCHED) {
-        runCatching { outbox.deliver(channelFor(peer), peer, queuedCancelDelivery(peer, run.key, run.conversationId)) }
-            .onFailure { MikaLog.w(TAG, "queued cancel notice failed", it) }
-    }
 }

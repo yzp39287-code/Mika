@@ -2,19 +2,15 @@ package com.wangzan101.mika.chat
 
 import android.content.Context
 import com.wangzan101.mika.cap.sandbox.SharedFile
-import com.wangzan101.mika.core.agent.NoticeTurn
 import com.wangzan101.mika.core.run.record.RunMetricsStore
 import com.wangzan101.mika.core.model.usage.ConversationMeter
 import com.wangzan101.mika.core.model.usage.ConversationUsage
-import com.wangzan101.mika.core.remote.RemoteTaskService
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.workspace.AtomicFiles
 import com.wangzan101.mika.settings.ModelChoice
 import com.wangzan101.mika.settings.PersonaStore
 import com.wangzan101.mika.ui.zone.CONVERSATION_ZONE_CHAT
 import com.wangzan101.mika.ui.zone.CONVERSATION_ZONE_WORK
-import com.wangzan101.mika.core.agent.GeneratedAudio
-import com.wangzan101.mika.core.agent.GeneratedPhoto
 import com.wangzan101.mika.core.learn.memory.MemoryNote
 import com.wangzan101.mika.core.learn.memory.NoteKind
 import com.wangzan101.mika.core.learn.skills.SkillNote
@@ -88,7 +84,7 @@ class ConversationStore private constructor(
         if (saved.isFile) return usageJson.decodeFromString(ConversationUsage.serializer(), saved.readText())
         val branch = branchOrigin(id)
         val inherited = branch?.let { it.parentTurn + if (it.afterTurn) 1 else 0 } ?: 0
-        val history = turns(id).drop(inherited).filterNot(NoticeTurn::isNotice)
+        val history = turns(id).drop(inherited)
         if (history.isEmpty()) return ConversationUsage()
         val summaries = metrics.byIds(history.mapNotNull { it.runId }.toSet()).values
         // Historical summaries lack cache-report coverage and may omit calls made after a task ended.
@@ -472,7 +468,7 @@ class ConversationStore private constructor(
             // 远程回执在原对话删除时才清除；编辑重发截掉的轮次不影响电脑下载。
             candidates.removeAll { candidate ->
                 val owner = kept.ownerId(candidate)
-                RemoteTaskService.isConversation(owner) && !Files.notExists(file(owner).toPath(), LinkOption.NOFOLLOW_LINKS)
+                false && !Files.notExists(file(owner).toPath(), LinkOption.NOFOLLOW_LINKS)
             }
             if (candidates.isEmpty()) return
             val remaining = allRecords()
@@ -1236,7 +1232,7 @@ data class ConversationSummary(
 ) {
     /** 侧栏副标题、「别的 AI 的对话」里写的来源:别的 AI 开的写「经 …」,CLI 开的(`mcp-` 对话)写「电脑交来」;都不是为 null。 */
     val origin: Origin? get() = via?.takeIf { it.isNotBlank() }?.let { Origin.Via(it) }
-        ?: Origin.Computer.takeIf { com.wangzan101.mika.core.remote.RemoteTaskService.isConversation(id) }
+        ?: null
 
     sealed interface Origin {
         data class Via(val name: String) : Origin

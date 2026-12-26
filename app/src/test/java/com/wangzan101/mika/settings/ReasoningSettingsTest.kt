@@ -1,7 +1,6 @@
 package com.wangzan101.mika.settings
 
 import com.wangzan101.mika.core.model.*
-import com.wangzan101.mika.core.proactive.ProactiveCall
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -409,21 +408,5 @@ class ReasoningSettingsTest {
         val g = ModelGroup("g", "组", members = listOf(GroupMember(cfgId, reasoningEffort = "none")))
         assertTrue(s.saveGroup(g))
         assertNull(s.group("g")!!.members.single().reasoningEffort)
-    }
-
-    // 主动能力:强制思考模型不取 none,省略档位时也按“在思考”给宽上限。
-    @Test fun miniMaxProactiveUsesTheThinkingCap() {
-        val short = ProactiveCall.Triage
-        assertEquals(
-            "low" to ProactiveModelSetup.CAP_THINKING,
-            ProactiveModelSetup.of(ProviderConfig.Kind.Anthropic, ReasoningOptions(listOf("none", "low", "high"), fromProvider = true), null, short,
-                model = "MiniMax-M4"),
-        )
-        assertEquals(
-            null to ProactiveModelSetup.CAP_THINKING,
-            ProactiveModelSetup.of(ProviderConfig.Kind.Anthropic, null, null, short, model = "MiniMax-M4"),
-        )
-        // 非强制模型保持原来的短上限规则
-        assertEquals(null to ProactiveModelSetup.CAP, ProactiveModelSetup.of(ProviderConfig.Kind.Anthropic, null, null, short))
     }
 }

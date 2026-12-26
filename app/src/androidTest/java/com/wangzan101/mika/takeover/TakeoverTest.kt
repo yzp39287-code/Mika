@@ -1,6 +1,5 @@
 package com.wangzan101.mika.takeover
 
-import com.wangzan101.mika.cap.phone.shell.AudioMuteLedger
 import org.junit.Rule
 import com.wangzan101.mika.ChineseUi
 import com.wangzan101.mika.DeviceTaskState
@@ -113,7 +112,6 @@ class TakeoverTest {
         assertTrue("no agent display; launch said: " + launched.messages.lastOrNull { it.role == Role.Tool }?.parts, displayId > 0)
         val appTask = shell.topTaskId(displayId)
         assertTrue(appTask >= 0)
-        assertEquals(AudioMuteLedger.MUTED_MODE, pollUntil(5_000) { shell.getAudioMode(SETTINGS)?.takeIf { it == AudioMuteLedger.MUTED_MODE } })
         // 打开设置的子页面后在上面请求接管。有的系统把子页面开在另一个任务里(App 的登录、付款页也常这样),
         // 接管挪的应是虚拟屏最上面、用户要处理的那个任务
         sh("am start --display $displayId -a android.settings.DISPLAY_SETTINGS")
@@ -140,7 +138,6 @@ class TakeoverTest {
         val history = model.awaitCall().messages
         assertEquals(settingsTask, pollUntil(5_000) { shell.topTaskId(displayId).takeIf { it == settingsTask } })
         assertTrue(shell.topTaskId(Display.DEFAULT_DISPLAY) != settingsTask)
-        assertEquals(AudioMuteLedger.MUTED_MODE, shell.getAudioMode(SETTINGS))
         // 交回结果就是 hand_to_user 的工具结果:complete,并要求先核实
         val last = history.last()
         assertEquals(Role.Tool, last.role)

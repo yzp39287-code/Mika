@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.R
-import com.wangzan101.mika.cap.web.WebProxy
 import com.wangzan101.mika.core.net.ProxyAddress
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.settings.NetProxyStore
@@ -27,7 +26,7 @@ import com.wangzan101.mika.ui.theme.MikaType
 
 /**
  * 设置 › 网络代理 的文案(纯函数,便于测试)。地址只写协议、主机、端口,不带账号密码(这一行随时看得到)。
- * 只在设置首页这一处改;文件与计算环境页那一行只是引过来看。
+ * 只在设置首页这一处改。
  */
 object NetProxyCopy {
     val TITLE: String get() = tr(R.string.net_proxy)
@@ -38,18 +37,10 @@ object NetProxyCopy {
     /** 高级那一行右边:没设写「未设置」,设了写地址。 */
     fun value(proxy: String): String = NetProxyStore.display(proxy).ifEmpty { tr(R.string.settings_not_set) }
 
-    /**
-     * 那一行下面的说明:平时不写;只给容器用的写法、浏览器用不上时照实说。
-     * [browser] 为空表示还没查出浏览器这边的情况。
-     */
-    fun subtitle(proxy: String, browser: WebProxy.Mode?): String? {
+    /** 那一行下面的说明:平时不写;只给容器用的写法(Mika 自己的连接用不上)照实说。 */
+    fun subtitle(proxy: String): String? {
         val address = ProxyAddress.parse(proxy)
-        return when {
-            address != null && !address.forApp -> tr(R.string.net_proxy_container_only)
-            browser == WebProxy.Mode.Unsupported -> tr(R.string.net_proxy_browser_unsupported)
-            browser == WebProxy.Mode.SocksWithCredentials -> tr(R.string.net_proxy_browser_socks_auth)
-            else -> null
-        }
+        return if (address != null && !address.forApp) tr(R.string.net_proxy_container_only) else null
     }
 }
 

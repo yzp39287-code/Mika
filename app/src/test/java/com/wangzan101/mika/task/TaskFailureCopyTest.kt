@@ -18,9 +18,7 @@ import java.util.Locale
 
 class TaskFailureCopyTest {
     private val folders = listOf(
-        "values" to "en", "values-zh" to "zh", "values-b+zh+Hant" to "zh-Hant", "values-ja" to "ja", "values-ko" to "ko",
-        "values-es" to "es", "values-pt" to "pt", "values-ru" to "ru", "values-ar" to "ar", "values-fa" to "fa",
-        "values-tr" to "tr", "values-in" to "in", "values-vi" to "vi",
+        "values" to "en", "values-zh" to "zh", "values-b+zh+Hant" to "zh-Hant",
     )
 
     /** 每种失败码(含有无原话、有无模型名的各个分支)的样本;参数里放可辨认的原话,检查它确实进了文案。 */
@@ -83,7 +81,7 @@ class TaskFailureCopyTest {
                     val text = failureText(code)
                     assertTrue("$folder $code", text.isNotBlank())
                     assertFalse("$folder $code: $text", Regex("""%\d*\$?[sd]""").containsMatchIn(text))
-                    // 数字按语言写(阿拉伯语、波斯语用本地数字),和 %d 一样按该语言格式化后再比
+                    // 数字按语言写,和 %d 一样按该语言格式化后再比
                     args.map { a -> a.toLongOrNull()?.let { String.format(Locale.forLanguageTag(tag), "%d", it) } ?: a }
                         .forEach { assertTrue("$folder $code lacks $it: $text", text.contains(it)) }
                 }
@@ -97,11 +95,11 @@ class TaskFailureCopyTest {
         val previous = UiText.source
         try {
             val failure = FailureTexts.failed(FailureCode.ModelRateLimited, FailKind.Model)
-            UiText.source = ResFileTexts("values-ar", Locale.forLanguageTag("ar"))
-            val arabic = localizeTaskFailure(failure) as TaskState.Failed
-            assertTrue(arabic.reason.contains("خدمة النموذج"))
-            assertEquals(FailKind.Model, arabic.kind)
-            assertEquals(FailureCode.ModelRateLimited, arabic.code)
+            UiText.source = ResFileTexts.chinese
+            val chinese = localizeTaskFailure(failure) as TaskState.Failed
+            assertTrue(chinese.reason.contains("模型服务限流"))
+            assertEquals(FailKind.Model, chinese.kind)
+            assertEquals(FailureCode.ModelRateLimited, chinese.code)
             UiText.source = ResFileTexts.english
             val step = localizeTaskFailure(FailureTexts.failed(FailureCode.StepLimit(12), FailKind.StepLimit)) as TaskState.Failed
             assertEquals("Reached the 12-step limit; the task is not finished.", step.reason)

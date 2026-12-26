@@ -30,24 +30,14 @@ object DeskToolIndex {
 
     /**
      * 各能力在索引里的说法。新加能力时测试会指出漏了哪个;漏了也会退回能力 id,不会没有标题。
-     * 能力 id 见各能力的常量(手机、网页、沙箱……),核心自己的工具没有能力 id(null)。
+     * 能力 id 见各能力的常量(手机、手机数据、设备文件夹、日历),核心自己的工具没有能力 id(null)。
      */
     private val LABELS: Map<String?, String> = mapOf(
-        null to "General (task basics: questions, memory, knowledge, web search, scheduling, Mika itself)",
+        null to "General (task basics: questions, memory, knowledge, scheduling, Mika itself)",
         "phone" to "Phone (apps on the phone's virtual display)",
-        "web" to "Web (Mika's built-in browser)",
-        "sandbox" to "Linux sandbox (shell, files, scripts)",
-        "audio" to "Audio (speech and sound files)",
-        "transcribe" to "Transcription",
-        "image" to "Images",
-        "video" to "Video",
-        "miniapp" to "Mini apps",
-        "root" to "Root commands (rooted phones only)",
-        "calls" to "Phone calls",
-        "phonedata" to "Phone data (SMS, contacts, calendar, health, files)",
+        "phonedata" to "Phone data (clipboard, settings, apps, usage, calendar read-only)",
         "device_files" to "Device folders (folders the user granted)",
-        "channel_owner" to "Owner chat push: WeChat / Telegram / Discord / Slack (only when the task is asked to send to the user)",
-        "skydive" to "ChatGPT Skydive (hands phone-screen work to the user's ChatGPT Skydive; only when signed in)",
+        "calendar" to "Calendar (read-only)",
     )
 
     /** 整段索引;第一次用到时生成,之后逐字节一样。给别的模块用,所以是公开的。 */

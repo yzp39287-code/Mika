@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import com.wangzan101.mika.cap.sandbox.SharedFile
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.run.record.RunEvent
-import com.wangzan101.mika.core.remote.RemoteSteer
 import com.wangzan101.mika.takeover.Takeover
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,15 +33,6 @@ data class SteerNote(
     val id: String, val text: String, val state: SteerState, val interrupted: String? = null, val finished: String? = null,
     val remote: Boolean = false,
 )
-
-/** 电脑只看到自己追加的消息去向,不带手机上插的话或正文;远程插话撤不回(`RunInbox.withdrawSteer`),[SteerState.Withdrawn] 只为穷举,按没用上报。 */
-internal fun remoteSteers(notes: List<SteerNote>, finished: Boolean = false): List<RemoteSteer> = notes.filter { it.remote }.map {
-    RemoteSteer(it.id, when (it.state) {
-        SteerState.Pending, SteerState.Received -> if (finished) "not_applied" else "received"
-        SteerState.Joined -> "joined"
-        SteerState.Next, SteerState.Cancelled, SteerState.Withdrawn -> "not_applied"
-    })
-}
 
 /**
  * 运行事件里插话交给模型的先后:`reply_interrupted`([interrupted])或 `reply_finished_before_steer`([finished])先到,
@@ -78,12 +68,6 @@ class TaskCenterState(lowRam: Boolean) {
     val _shownTask = MutableStateFlow<Pair<String, TaskState>?>(null)
     val shownTask: StateFlow<Pair<String, TaskState>?> = _shownTask.asStateFlow()
     fun run(conversationId: String): TaskRun? = _runs.value.firstOrNull { it.conversationId == conversationId }
-    /**
-     * 渠道里 [threadId] 这段对话回过来的话交给谁:先找在这段对话里等机主回答的任务(定时任务的提问发到机主私聊,
-     * 和它自己的对话不是一个),没有就按对话找。
-     */
-    fun asking(threadId: String): TaskRun? =
-        _runs.value.firstOrNull { it.askThread == threadId && it.activeAsk != null } ?: run(threadId)
     fun show(conversationId: String) { run(conversationId)?.show() }
 
     /**
@@ -104,17 +88,6 @@ class TaskCenterState(lowRam: Boolean) {
     val _runId = MutableStateFlow<String?>(null)
     val _sharedFiles = MutableStateFlow<List<SharedFile>>(emptyList())
     val sharedFiles: StateFlow<List<SharedFile>> = _sharedFiles.asStateFlow()
-    /** 显示中的任务到此刻生成的音频;结束时随这一轮存进对话。 */
-    val _audios = MutableStateFlow<List<com.wangzan101.mika.core.agent.GeneratedAudio>>(emptyList())
-    val audios: StateFlow<List<com.wangzan101.mika.core.agent.GeneratedAudio>> = _audios.asStateFlow()
-    /** 显示中的任务到此刻生成的图;结束时随这一轮存进对话。 */
-    val _photos = MutableStateFlow<List<com.wangzan101.mika.core.agent.GeneratedPhoto>>(emptyList())
-    val photos: StateFlow<List<com.wangzan101.mika.core.agent.GeneratedPhoto>> = _photos.asStateFlow()
-    /** 显示中的任务到此刻生成的视频;结束时随这一轮存进对话。 */
-    val _videos = MutableStateFlow<List<com.wangzan101.mika.core.agent.GeneratedVideo>>(emptyList())
-    val videos: StateFlow<List<com.wangzan101.mika.core.agent.GeneratedVideo>> = _videos.asStateFlow()
-    val _miniapps = MutableStateFlow<List<com.wangzan101.mika.core.miniapp.MiniAppMark>>(emptyList())
-    val miniapps: StateFlow<List<com.wangzan101.mika.core.miniapp.MiniAppMark>> = _miniapps.asStateFlow()
     val _endedRunId = MutableStateFlow<String?>(null)
     val endedRunId: StateFlow<String?> = _endedRunId.asStateFlow()
     val _endedRunIds = MutableStateFlow<Map<String, String?>>(emptyMap())

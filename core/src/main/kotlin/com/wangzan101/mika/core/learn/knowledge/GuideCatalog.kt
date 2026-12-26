@@ -6,7 +6,6 @@ import com.wangzan101.mika.core.learn.skills.SkillMeta
 import com.wangzan101.mika.core.learn.skills.PersonalSkills
 import com.wangzan101.mika.core.learn.skills.PluginSkills
 import com.wangzan101.mika.core.learn.skills.SkillStatus
-import com.wangzan101.mika.core.learn.teach.TeachSkill
 import com.wangzan101.mika.core.model.takeWhole
 
 /** 内置的 App 知识(kind `app`)、站点知识(`site`)、技能(`skill`),用户的个人技能(`personal`),或插件技能(`plugin`);[files] 是可读的文件(主文件在前,其余是附件)。 */
@@ -164,9 +163,9 @@ class GuideCatalog private constructor(
         if (path != SKILL_FILE) {
             val bytes = personal?.readFile(info.name, path) ?: return GuideView.Failed("file_not_found", "File '$path' could not be read.")
             val text = bytes.takeIf { b -> b.none { it == 0.toByte() } }?.let { runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(it)).toString() }.getOrNull() }
-                ?: return GuideView.Found(info, path, "(Binary file, ${bytes.size} bytes, at ${ImportedSkillNote.sandboxDir(info.name)}/$path; open it with a script or run_command.)", false, 0)
+                ?: return GuideView.Found(info, path, "(Binary file, ${bytes.size} bytes, at ${ImportedSkillNote.sandboxDir(info.name)}/$path; this phone has no tool to open it.)", false, 0)
             val cut = text.length > VIEW_LIMIT
-            return GuideView.Found(info, path, if (cut) text.takeWhole(VIEW_LIMIT) + "\n…(truncated; read the rest with read_file at ${ImportedSkillNote.sandboxDir(info.name)}/$path)" else text, cut, text.length)
+            return GuideView.Found(info, path, if (cut) text.takeWhole(VIEW_LIMIT) + "\n…(truncated)" else text, cut, text.length)
         }
         val body = personalEntries().find { it.info.name == info.name }?.body
             ?: return GuideView.Failed("personal_skill_invalid",
@@ -204,7 +203,7 @@ class GuideCatalog private constructor(
     private fun read(info: GuideInfo, file: String): String? =
         resource("${KnowledgeIndex.dirOf(info.kind)}/${info.name}/$file")?.let { FrontMatter.parse(it.toString(Charsets.UTF_8)).second }
 
-    /** 在沙箱里的目录(`/opt/mika/skills` 之下),也是 run_bundled_script 的 source 参数,如 `skills/documents`、`skills/research`。插件技能不走这个入口。 */
+    /** 个人技能在导入目录里的来源名(如 `imported/documents`);脚本这版手机不跑,只作标注。插件技能不走这个入口。 */
     fun scriptSource(info: GuideInfo): String = when {
         info.kind == PLUGIN_KIND -> ""
         info.kind == PERSONAL_KIND -> if (info.imported && personal?.get(info.name)?.standardImport == true) ImportedSkillNote.scriptSource(info.name) else ""
@@ -324,18 +323,16 @@ class GuideCatalog private constructor(
             fun one(k: String) = meta[k] as? String
             fun many(k: String) = (meta[k] as? List<*>)?.filterIsInstance<String>() ?: listOfNotNull(one(k)?.takeIf { it.isNotEmpty() })
             val valid = one("name") == s.name && body.isNotBlank()
-            val demonstrated = TeachSkill.isDemonstrated(s)
-            val demoNote = if (demonstrated) TeachSkill.USE_NOTE + "\n" else ""
             PersonalEntry(
                 GuideInfo(
                     kind = PERSONAL_KIND, name = s.name, display = one("display")?.takeIf { it.isNotEmpty() } ?: s.name,
-                    description = trialTag + (if (demonstrated) TeachSkill.INDEX_NOTE else "") + (one("description") ?: ""),
+                    description = trialTag + (one("description") ?: ""),
                     aliases = many("aliases"),
                     terms = many("apps") + many("domains"), files = listOf(SKILL_FILE),
                     apps = many("apps"), sites = many("sites") + many("domains"),
                     imported = s.imported,
                 ),
-                body.takeIf { valid }?.let { demoNote + trialNote + it },
+                body.takeIf { valid }?.let { trialNote + it },
             )
         }
 

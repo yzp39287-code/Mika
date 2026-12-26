@@ -2,8 +2,6 @@ package com.wangzan101.mika.core.agent
 
 import com.wangzan101.mika.core.model.TokenEstimate
 import com.wangzan101.mika.core.assembly.toolDispatcher
-import com.wangzan101.mika.core.cap.sandbox.CommandResult
-import com.wangzan101.mika.core.cap.sandbox.FakeSandbox
 import com.wangzan101.mika.core.model.AnthropicModel
 import com.wangzan101.mika.core.model.BearerToken
 import com.wangzan101.mika.core.model.Capabilities
@@ -48,7 +46,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class PrefixStabilityAdaptersTest {
     private val servers = mutableListOf<MockWebServer>()
-    private val pad = "第几项内容".repeat(30)
+    /** 每屏 12 项都够长,多屏读下来足以在 80K 窗口里触发压缩。 */
+    private val pad = "第几项内容".repeat(120)
 
     @After fun tearDown() = servers.forEach { it.shutdown() }
 
@@ -59,8 +58,6 @@ class PrefixStabilityAdaptersTest {
         val keys: Set<String>
         /** 假回复里每一步回放值的前缀(第 n 步是前缀加 n);没有回放的接口为 null。 */
         val replay: String?
-        /** 80K 窗口下改写前缀的请求(压缩),见 [PrefixStabilityTest.compaction]。 */
-        val compactions: List<Int>
         fun zone0(body: JsonObject): String
         /** 逐条消息(条目),去掉了缓存标记。 */
         fun messages(body: JsonObject): List<String>
@@ -88,8 +85,6 @@ class PrefixStabilityAdaptersTest {
         )
         override val keys = setOf("instructions", "tools", "input")
         override val replay = "ENC"
-        // 工具定义算进估算的上下文,沙箱一组展开后多了几个工具(share_file 还多一个 download 参数),第一次压缩再提前一步
-        override val compactions = listOf(9, 18, 27)
         override fun zone0(body: JsonObject) = body["instructions"].toString() + body["tools"]
         override fun messages(body: JsonObject) = body["input"]!!.jsonArray.map { it.toString() }
         override fun tools(body: JsonObject) = body["tools"]!!.jsonArray.map { it.toString() to it.jsonObject.str("name")!! }
@@ -116,7 +111,6 @@ class PrefixStabilityAdaptersTest {
             AnthropicModel(url, "k", "m", Capabilities(true, vision, contextTokens, true), OkHttpClient(), reasoningEffort = "medium")
         override val keys = setOf("system", "tools", "messages")
         override val replay = "SIG"
-        override val compactions = listOf(10, 18, 27)
         override fun zone0(body: JsonObject) = strip(body["system"]!!).toString() + strip(body["tools"]!!)
         override fun messages(body: JsonObject) = body["messages"]!!.jsonArray.map { strip(it).toString() }
         override fun tools(body: JsonObject) = body["tools"]!!.jsonArray.map { strip(it).toString() to it.jsonObject.str("name")!! }
@@ -135,9 +129,6 @@ class PrefixStabilityAdaptersTest {
             GeminiModel(url, "k", "m", Capabilities(true, vision, contextTokens, true), OkHttpClient(), reasoningEffort = "medium")
         override val keys = setOf("systemInstruction", "tools", "contents")
         override val replay = "TS"
-        // 请求字节比另外三种略少,离触发点只差一点:提示词或工具说明长短一变,越过触发点的那一步就可能和另外三种差一步
-        // (曾经是 13、24);现在和另外三种同一步越过
-        override val compactions = listOf(10, 18, 27)
         override fun zone0(body: JsonObject) = body["systemInstruction"].toString() + body["tools"]
         override fun messages(body: JsonObject) = body["contents"]!!.jsonArray.map { it.toString() }
         override fun tools(body: JsonObject) = body["tools"]!!.jsonArray.flatMap { t ->
@@ -159,8 +150,6 @@ class PrefixStabilityAdaptersTest {
         )
         override val keys = setOf("messages", "tools")
         override val replay = null
-        // 工具说明也算进估算的上下文:说明对齐实现后净长了两百来个字符,80K 窗口下第一次压缩提前一步
-        override val compactions = listOf(9, 18, 27)
         override fun zone0(body: JsonObject) = strip(body["messages"]!!.jsonArray.first()).toString() + body["tools"]
         override fun messages(body: JsonObject) = body["messages"]!!.jsonArray.drop(1).map { plain(strip(it).jsonObject).toString() }
         override fun tools(body: JsonObject) =
@@ -203,7 +192,7 @@ class PrefixStabilityAdaptersTest {
                         step % 3 == 2 -> lastRead(msgs.joinToString("")).let { (ref, snap) ->
                             "phone_tap" to buildJsonObject { put("ref", ref); put("snapshotId", snap) }
                         }
-                        else -> "run_command" to buildJsonObject { put("command", "cat part$step.txt") }
+                        else -> "wait" to buildJsonObject { put("seconds", 0.5) }
                     }
                     return api.call(step, name, args, tokens)
                 }
@@ -216,9 +205,8 @@ class PrefixStabilityAdaptersTest {
         val port: ScreenPort = if (!vision) scripted else object : ScreenPort by scripted {
             override suspend fun screenshotPng() = byteArrayOf(1, 2, 3)
         }
-        val sb = FakeSandbox().apply { next = { r -> CommandResult(0, false, false, 10, "输出${r.argv}" + "行".repeat(6000), 0, false) } }
         runTest {
-            AgentLoop(model, toolDispatcher(port, sandbox = sb, workspace = { "w" }, visionEnabled = vision),
+            AgentLoop(model, toolDispatcher(port, workspace = { "w" }, visionEnabled = vision),
                 SystemPrompt.identity(), STEPS + 5, clock = { 0L }, zone = ZoneOffset.UTC,
             ).run("把每一屏都看一遍").also { assertTrue("$it", it is TaskState.Succeeded) }
         }
@@ -232,7 +220,8 @@ class PrefixStabilityAdaptersTest {
     }
 
     private val entries = setOf(
-        "phone_system_command", "phone_launch_app", "phone_list_apps", "phone_set_alarm", "phone_set_timer", "web_navigate", "web_read_page", "run_command",
+        "phone_system_command", "phone_launch_app", "phone_list_apps", "phone_set_alarm", "phone_set_timer",
+        "phone_data_read", "phone_take_user_app", "calendar_read",
     )
     private val markers = listOf(
         HistoryPruner.OMITTED, HistoryPruner.OMITTED_READ, HistoryPruner.olderImage(0).substringBefore(";"), HistoryPruner.OMITTED_IMAGE, ContextCompressor.HEADER,
@@ -257,7 +246,7 @@ class PrefixStabilityAdaptersTest {
         val zone0 = bodies.map(api::zone0)
         val msgs = bodies.map(api::messages)
         val opened = (1 until bodies.size).filter { zone0[it] != zone0[it - 1] }
-        assertTrue("$label:区 0 变了 $opened 次", opened.size <= 2)
+        assertTrue("$label:区 0 变了 $opened 次", opened.size <= 1)
         for (i in opened) {
             val (a, b) = api.tools(bodies[i - 1]) to api.tools(bodies[i])
             val same = a.zip(b).takeWhile { (x, y) -> x.first == y.first }.size
@@ -292,24 +281,25 @@ class PrefixStabilityAdaptersTest {
         assertEquals("$label:最后一次请求缺了这几步的回放", emptyList<Int>(), missing)
     }
 
-    // 读屏、大结果(和画面):30 步里一次也不改写,区 0 只在第一次用手机、第一次用沙箱时展开
+    // 读屏、点击、等待都只追加:30 步里一次也不改写,区 0 只在第一次用手机时展开
     private fun appendOnly(api: Api, label: String) {
         for (vision in listOf(false, true)) {
             val l = if (vision) "$label vision" else label
             val bodies = run(api, vision = vision)
             val r = check(api, bodies, l)
-            assertEquals(l, listOf(1, 3), r.opened)
+            assertEquals(l, listOf(1), r.opened)
             assertTrue("$l ${r.share}", r.share > 0.95)
             replaysAll(api, bodies, l)
         }
     }
 
-    // 80K 窗口:只在压缩的那几次改写,序号和 [PrefixStabilityTest.compaction] 的算法一样(Gemini 见它的 compactions)
+    // 80K 窗口:只在压缩的那几次改写;具体步数随提示词与工具说明长度而变,这里查改写都是压缩且间隔合理
     private fun compaction(api: Api, label: String) {
         val bodies = run(api, contextTokens = 80_000)
         val r = check(api, bodies, "$label compaction", appendOnly = false)
         assertTrue(bodies.any { ContextCompressor.HEADER in it.toString() })
-        assertEquals(api.compactions, r.changed)
+        assertTrue("$label:没有发生压缩", r.changed.isNotEmpty())
+        assertTrue("$label:${r.changed}", r.changed.zipWithNext().all { (a, b) -> b - a >= 4 })
         assertTrue("${r.share}", r.share > 0.85)
     }
 

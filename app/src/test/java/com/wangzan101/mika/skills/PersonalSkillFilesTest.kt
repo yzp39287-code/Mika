@@ -6,7 +6,6 @@ import com.wangzan101.mika.core.learn.skills.SkillOutcomes
 import com.wangzan101.mika.core.learn.skills.SkillResult
 import com.wangzan101.mika.core.learn.skills.SkillStatus
 import com.wangzan101.mika.core.learn.skills.SkillOrigin
-import com.wangzan101.mika.core.learn.teach.TeachSkill
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,24 +29,15 @@ class PersonalSkillFilesTest {
     private fun skill(name: String, body: String = "正文", status: SkillStatus = SkillStatus.active, replaces: String? = null) =
         PersonalSkill(name, "---\nname: $name\n---\n$body", status, "run-7", replaces, 123L, listOf("pass", "fail"))
 
-    /** 示范教学留下的草稿:来源是 demonstrated,等用户在教学的总结页收下或丢弃。 */
-    private fun demonstrated(name: String) =
-        PersonalSkill(name, "---\nname: $name\nsource: demonstrated\n---\n正文", SkillStatus.pending, TeachSkill.PREFIX + "0".repeat(32), null, 123L,
-            emptyList(), source = TeachSkill.SOURCE)
-
-    @Test fun roundTripActiveAndPending() {
+    @Test fun roundTripActiveAndSuspended() {
         val a = skill("lao-ma-msg")
         val s = skill("my-trip", status = SkillStatus.suspended)
-        // 自学草稿重新打开就收下(见 draftsLeftByAnOlderVersionGoToTrialWhenTheStoreReopens);跨重新打开读回的是示范教学的草稿
-        val taught = demonstrated("draft-one")
-        files().apply { put(a); put(s); putPending("d1", taught) }
+        files().apply { put(a); put(s) }
         val f = files()
         assertEquals(listOf(a, s), f.list())
         assertEquals(a, f.get("lao-ma-msg"))
         assertNull(f.get("nope"))
-        assertEquals(listOf(taught), f.pending())
         assertTrue(File(tmp.root, "skills/personal/lao-ma-msg/SKILL.md").exists())
-        assertTrue(File(tmp.root, "skills/pending/d1/meta.json").exists())
         f.remove("my-trip")
         assertEquals(listOf(a), files().list())
         assertTrue(runCatching { f.put(skill("../evil")) }.isFailure)
@@ -112,14 +102,6 @@ class PersonalSkillFilesTest {
         assertTrue(reopened.pending().isEmpty())
         assertFalse(File(tmp.root, "skills/pending/d1").exists())
         assertFalse(File(tmp.root, "skills/pending/d2").exists())
-    }
-
-    /** 示范教学的草稿有自己的审阅界面:重新打开后仍在等那边的收下,不进技能目录。 */
-    @Test fun demonstratedDraftsKeepWaitingForTheTeachingSession() {
-        files().putPending("t1", demonstrated("demo-abcd1234"))
-        val reopened = files()
-        assertEquals(listOf(demonstrated("demo-abcd1234")), reopened.pending())
-        assertTrue(reopened.list().isEmpty())
     }
 
     /** 留下的是对一份已有技能的更新:原技能没改过就盖上去进试用(旧的在归档里);改过了不硬盖,按「不要」收走,不再占着名字。 */

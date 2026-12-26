@@ -31,5 +31,7 @@ internal fun chatTime(context: Context, ms: Long): String =
     if (!DateUtils.isToday(ms) && DateUtils.isToday(ms + DateUtils.DAY_IN_MILLIS)) {
         context.getString(R.string.chat_time_yesterday, DateUtils.formatDateTime(context, ms, DateUtils.FORMAT_SHOW_TIME))
     } else {
-        callTime(context, ms)
+        val flags = DateUtils.FORMAT_SHOW_TIME or
+            if (DateUtils.isToday(ms)) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
+        DateUtils.formatDateTime(context, ms, flags)
     }

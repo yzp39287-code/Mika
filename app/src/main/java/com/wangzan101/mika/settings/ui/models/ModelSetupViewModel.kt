@@ -12,10 +12,6 @@ import com.wangzan101.mika.settings.openRouterAccount
 import com.wangzan101.mika.settings.providerKeys
 import com.wangzan101.mika.settings.rejectedProviderKeys
 import com.wangzan101.mika.settings.xaiProvider
-import com.wangzan101.mika.voice.SpeechChoice
-import com.wangzan101.mika.voice.SpeechSettings
-import com.wangzan101.mika.voice.SystemCapability
-import com.wangzan101.mika.voice.model.SttSelectionController
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,20 +36,9 @@ class ModelSetupViewModel(
     internal val browser: SignInBrowser? = null,
     /** 登录跑在哪:界面给的是 App 那一份(退到后台、界面重建都不断,期间开前台服务);测试里就用 [scope]。 */
     internal val signIns: ChatGptSignIns = ChatGptSignIns(scope),
-    /** 语音转文字的选择;测试和上手流程不传,卡片就不出现。 */
-    internal val speech: SpeechSettings? = null,
-    internal val systemSpeech: () -> SystemCapability = { SystemCapability(available = false, onDevice = false) },
-    internal val stt: SttSelectionController? = null,
-    /** 统一语音目录的账号管理:删除服务商时一并清掉依赖它的语音模型;测试和上手流程可不传。 */
-    internal val voiceAccounts: com.wangzan101.mika.voice.model.VoiceAccountManager? = null,
 ) {
     internal val _state = MutableStateFlow(snapshot(ModelSetupUi(AddForm.of(ProviderPresets.all.first()))))
     val state: StateFlow<ModelSetupUi> = _state.asStateFlow()
-
-    internal val _speechProbe = MutableStateFlow<Map<String, String>>(emptyMap())
-
-    /** 服务商 id -> 选它的语音模型时试转没通过的原因(用现有的说法);选通了或重新选时清掉。 */
-    val speechProbe: StateFlow<Map<String, String>> = _speechProbe.asStateFlow()
 
     internal var testJob: Job? = null
     internal val refreshJobs = mutableMapOf<String, Job>()
@@ -61,9 +46,6 @@ class ModelSetupViewModel(
     init {
         // 别处(开发者选项等)改了存储时跟着更新
         scope.launch { merge(store.providers, store.configs, store.roles, store.groups, store.rejectedProviderKeys).collect { sync() } }
-        speech?.let { s -> scope.launch { s.choice.collect { sync() } } }
-        stt?.let { controller -> scope.launch { controller.catalog.state.collect { sync() } } }
-        voiceAccounts?.let { accounts -> scope.launch { accounts.catalogState.collect { sync() } } }
         // 登录在别处结束(通知上取消了)或界面重建前就开始了:跟着它的进度
         scope.launch {
             signIns.running.collect { running ->
@@ -120,7 +102,6 @@ class ModelSetupViewModel(
         val providers = store.providers.value
         return ui.copy(
             providers = providers, configs = store.configs.value, roles = store.roles.value, groups = store.groups.value,
-            thinkConfigIds = voiceAccounts?.catalogState?.value?.selections?.referencedProviderConfigIds().orEmpty(),
             keyed = providers.filter { store.hasKey(it.id) }.map { it.id }.toSet(),
             providerKeyMap = providers.associate { it.id to store.providerKeys(it.id) },
             rejectedProviderKeys = store.rejectedProviderKeys.value,
@@ -131,9 +112,6 @@ class ModelSetupViewModel(
                 store.accountSession(p.id).let { SubscriptionAccount(it?.label.orEmpty(), it?.signedIn == true) }
             },
             openRouterAccount = store.openRouterAccount()?.let { p -> SubscriptionAccount("", store.hasKey(p.id)) },
-            speech = speech?.choice?.value ?: SpeechChoice.Auto,
-            systemSpeech = systemSpeech(),
-            sttCatalog = stt?.takeIf { it.migrated }?.catalog?.state?.value,
         )
     }
 

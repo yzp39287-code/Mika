@@ -1,7 +1,6 @@
 package com.wangzan101.mika.settings
 
 import android.content.Context
-import com.wangzan101.mika.cap.web.WebProxy
 import com.wangzan101.mika.core.net.NetProxy
 import com.wangzan101.mika.core.net.ProxyAddress
 import com.wangzan101.mika.core.workspace.AtomicFiles
@@ -11,8 +10,7 @@ import java.io.File
  * 设置 › 网络代理,形如 `http://[用户:密码@]主机:端口`;空串表示不用,直连。
  * 地址里可能带账号密码,所以和服务商的 Key 一样经 [KeyCipher] 加密后单独存一个文件,不进明文的偏好设置,也不写进日志。
  *
- * 谁用它:Mika 自己的连接(调模型、列模型、账号登录换令牌、下更新、内置浏览器)经 [NetProxy],本机和局域网地址直连;
- * 文件与计算环境里的命令在允许联网时经环境变量拿到它(见 `AndroidSandbox`)。
+ * 谁用它:Mika 自己的连接(调模型、列模型、账号登录换令牌)经 [NetProxy],本机和局域网地址直连。
  *
  * 早先它只给容器用,存在 `container-proxy.bin`(另一把密钥):第一次读时用 [legacyCipher] 解出来、按新的存好,再删掉旧文件。
  */
@@ -81,7 +79,7 @@ class NetProxyStore(
         fun get(context: Context): NetProxyStore = instance ?: synchronized(this) {
             instance ?: NetProxyStore(
                 File(context.applicationContext.filesDir, "settings"), KeystoreKeyCipher(KEY_ALIAS), KeystoreKeyCipher(LEGACY_KEY_ALIAS),
-                onChange = { NetProxy.shared.changed(); WebProxy.apply(context.applicationContext) },
+                onChange = { NetProxy.shared.changed() },
             ).also { store ->
                 instance = store
                 NetProxy.sharedSource = store::get

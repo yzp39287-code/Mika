@@ -5,16 +5,9 @@ import com.wangzan101.mika.i18n.tr
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.wangzan101.mika.core.agent.SpeedFlags
-import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
@@ -51,7 +44,7 @@ object GroundingCopy {
 
 /**
  * 设置 › 高级 › 开发者选项,按「是什么」分组:实验(直接打开页面;有看图模型时还有「看图定位已验证」,[grounding] 为 null 时不显示)、
- * 运行记录(详细 Trace、存储上限、运行统计、读取通知诊断)、工具(小应用库自检)。只在调试版和性能测试版出现。
+ * 运行记录(详细 Trace、存储上限、运行统计)。只在调试版和性能测试版出现。
  * 每个开关的说明压成标题下的一行,不在卡片底下堆段落。
  * [scrollState] 由切页的一方给进来,从「运行统计」回来才停在原来的位置。
  */
@@ -63,14 +56,8 @@ fun DeveloperOptionsScreen(
     grounding: GroundingSetting? = null,
     onGrounding: (Boolean) -> Unit = {},
     onOpenRunStats: (() -> Unit)? = null,
-    /** 「读取通知诊断」;为 null 时不显示这一行。 */
-    onOpenProactiveDiag: (() -> Unit)? = null,
-    /** 「小应用库自检」：返回失败项，空即全过；为 null 时不显示这一行。 */
-    onMiniAppSelfTest: (suspend () -> List<String>)? = null,
     scrollState: ScrollState = rememberScrollState(),
 ) {
-    val scope = rememberCoroutineScope()
-    var selfTest by remember { mutableStateOf<String?>(null) }
     PageScaffold(tr(R.string.settings_developer), onBack, scrollState = scrollState) {
         GroupLabel(tr(R.string.dev_experiments))
         GroupCard {
@@ -91,32 +78,6 @@ fun DeveloperOptionsScreen(
             TraceSettingsRows()
             if (onOpenRunStats != null) {
                 ListRow(null, RunMetricsCopy.STATS_TITLE, onClick = onOpenRunStats) { RowChevron() }
-            }
-            if (onOpenProactiveDiag != null) {
-                ListRow(null, tr(R.string.proactive_diag_title), onClick = onOpenProactiveDiag, modifier = Modifier.testTag("dev-proactive-diag")) { RowChevron() }
-            }
-        }
-        if (onMiniAppSelfTest != null) {
-            GroupLabel(tr(R.string.dev_tools))
-            GroupCard {
-                if (onMiniAppSelfTest != null) {
-                    val running = tr(R.string.dev_miniapp_selftest_running)
-                    val passed = tr(R.string.dev_miniapp_selftest_passed)
-                    val failed = tr(R.string.dev_miniapp_selftest_failed)
-                    ListRow(
-                        null, tr(R.string.dev_miniapp_selftest), selfTest ?: tr(R.string.dev_miniapp_selftest_sub), first = true,
-                        onClick = {
-                            if (selfTest != running) {
-                                selfTest = running
-                                scope.launch {
-                                    val fails = runCatching { onMiniAppSelfTest() }.getOrElse { listOf("self-test crashed: $it") }
-                                    selfTest = if (fails.isEmpty()) passed else failed.format(fails.size, fails.joinToString("; "))
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("dev-miniapp-selftest"),
-                    ) { RowChevron() }
-                }
             }
         }
     }

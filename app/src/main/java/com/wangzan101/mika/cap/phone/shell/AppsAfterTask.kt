@@ -120,6 +120,21 @@ object AppsAfterTask {
 }
 
 /**
+ * 一项「包 + 用户」的键:本来那份(Mika 所在用户里的)就是包名,
+ * 装在另一份用户里的那份(分身、工作资料)是「包名@用户编号」,两份各记各的。
+ */
+object AppAudioKey {
+    private val KEY = Regex("""([A-Za-z0-9_.]+)(?:@([0-9]+))?""")
+
+    /** [user] 为空是本来那份。 */
+    fun of(packageName: String, user: Int?): String = if (user == null) packageName else "$packageName@$user"
+
+    /** 拆回(包名, 用户);本来那份用户为空。不合格式的为 null。 */
+    fun parse(key: String): Pair<String, Int?>? =
+        KEY.matchEntire(key)?.destructured?.let { (pkg, user) -> pkg to user.takeIf { it.isNotEmpty() }?.toIntOrNull() }
+}
+
+/**
  * 任务结束时留在主屏后面的一个任务([ShellService.kept]):键和留下时刻([android.os.SystemClock.elapsedRealtime])。
  */
 internal data class KeptTask(val key: String, val keptAt: Long) {

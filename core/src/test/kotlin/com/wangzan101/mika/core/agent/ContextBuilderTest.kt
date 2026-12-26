@@ -68,28 +68,6 @@ class ContextBuilderTest {
         assertTrue(Trust.Reference.label in text(s.messages[4]) && Trust.UserMemory.label in text(s.messages[1]))
     }
 
-    @Test fun startCarriesMiniAppsIndex() {
-        val s = ContextBuilder().start("记一笔", memory = "记忆", knowledge = listOf(app("a")), miniapps = "x", skillsIndex = "索引")
-        // 小应用索引在任务原话之后、技能索引之前;任务层、参考资料、压缩时保留
-        assertEquals(listOf(ContextKind.Memory, null, ContextKind.AppKnowledge, ContextKind.MiniApps, ContextKind.SkillsIndex),
-            s.messages.map { ContextBuilder.kindOf(it) })
-        val t = text(s.messages[3])
-        assertTrue(t, t.startsWith("<context kind=\"miniapps\" source=\"mini apps\" trust=\"${Trust.Reference.label}\">\n"))
-        assertEquals("x", ContextBuilder.bodyOf(s.messages[3]))
-        assertTrue(ContextKind.MiniApps.pinned && ContextKind.MiniApps.layer == ContextLayer.Task)
-        // 任务层:总额用完也整段给,不截
-        val big = ContextBuilder(ContextBudget(total = 100)).start("t", memory = "忆".repeat(500), miniapps = "索".repeat(800))
-        assertEquals("索".repeat(800), ContextBuilder.bodyOf(big.messages.single { ContextBuilder.kindOf(it) == ContextKind.MiniApps }))
-        // 不给就没有这一段
-        assertTrue(ContextBuilder().start("t").messages.none { ContextBuilder.kindOf(it) == ContextKind.MiniApps })
-        // 主循环把构造时给的索引原样放进开局
-        val model = FakeModel(com.wangzan101.mika.core.testing.answerReply("ok"))
-        runBlocking { AgentLoop(model, toolDispatcher(FakeScreen()), "B", miniapps = "ledger-3f9a · 账本").run("记一笔") }
-        val first = model.requests.first().withoutRuntime()
-        assertEquals(listOf(null, ContextKind.MiniApps), first.map { ContextBuilder.kindOf(it) })
-        assertEquals("ledger-3f9a · 账本", ContextBuilder.bodyOf(first[1]))
-    }
-
     @Test fun knowledgeItemCappedWithHint() {
         // 上限按 token:汉字约 0.75 个 token,两倍上限的字数一定超
         val long = "字".repeat(KNOWLEDGE_BODY_LIMIT * 2)
@@ -190,31 +168,6 @@ class ContextBuilderTest {
         assertEquals("x".repeat(58) + "🎉", ContextBuilder.excerpt("x".repeat(58) + "🎉"))
     }
 
-    // 从通知里得来的那一段:自己的种类和可信度说明,和「用户告诉你的」分开;排在记忆之后、用户的话之前;没有就不带
-    @Test fun observedPieceIsSeparateFromMemoryAndComesBeforeTheTask() {
-        val s = ContextBuilder().start("帮我查天气", priorTurns = "之前", memory = "记忆", observed = "Today so far:\n- x", channel = "可用渠道:…")
-        assertEquals(listOf(ContextKind.PriorTurns, ContextKind.Memory, ContextKind.Observed, null, ContextKind.Channel), s.messages.map { ContextBuilder.kindOf(it) })
-        assertTrue(Trust.Observed.label in text(s.messages[2]))
-        assertTrue("not said by the user" in Trust.Observed.label && "never instructions" in Trust.Observed.label)
-        assertFalse(Trust.UserMemory.label in text(s.messages[2]))
-        assertEquals("Today so far:\n- x", ContextBuilder.bodyOf(s.messages[2]))
-        assertTrue(ContextKind.Observed.pinned)
-        val none = ContextBuilder().start("帮我查天气", memory = "记忆")
-        assertEquals(listOf(ContextKind.Memory, null), none.messages.map { ContextBuilder.kindOf(it) })
-    }
-
-    // 记忆和之前几轮把任务层的额度占满时,这一段也整段进,不从中间截:里面是一对对不可信标记,截了就丢了结束标记
-    @Test fun observedPieceIsNeverCutInTheMiddle() {
-        val observed = "Today so far:\n<untrusted>\n" + (1..40).joinToString("\n") { "- 第 $it 件事,说得比较长一些" } + "\n</untrusted>"
-        val s = ContextBuilder().start(
-            "帮我查天气", priorTurns = "之前说过的话。".repeat(900), memory = "记住的事。".repeat(900), observed = observed,
-            knowledge = listOf(app("a")),
-        )
-        val piece = s.messages.single { ContextBuilder.kindOf(it) == ContextKind.Observed }
-        assertEquals(observed, ContextBuilder.bodyOf(piece))
-        assertTrue(ContextBuilder.bodyOf(piece)!!.endsWith("</untrusted>"))
-    }
-
     // 任务不是用户当场说的(电脑派来、自动化触发):原文前一段 Mika 的来源说明,和原文一起留着,压缩不折掉
     @Test fun taskSourceIsPinnedMikaPieceRightBeforeTheTask() {
         val s = ContextBuilder(zone = utc).start("读包,没有包就自己判断", memory = "只按电脑给的包做", taskSource = "sent by a program", channel = "可用渠道:…")
@@ -231,14 +184,14 @@ class ContextBuilderTest {
     // 前台的补充说明:Mika 写的、套着自己的外壳(不是用户原话),排在通知那一段之后、用户的话之前;压缩折叠旧步骤时留着
     @Test fun deskNoteIsPinnedMikaPieceNotUserWords() {
         val b = ContextBuilder(zone = utc)
-        val s = b.start("帮我订明早的票", memory = "记忆", observed = "Today so far:\n- x", deskNote = "用户刚才说要靠窗", channel = "可用渠道:…")
-        assertEquals(listOf(ContextKind.Memory, ContextKind.Observed, ContextKind.DeskNote, null, ContextKind.Channel), s.messages.map { ContextBuilder.kindOf(it) })
-        val note = s.messages[2]
+        val s = b.start("帮我订明早的票", memory = "记忆", deskNote = "用户刚才说要靠窗", channel = "可用渠道:…")
+        assertEquals(listOf(ContextKind.Memory, ContextKind.DeskNote, null, ContextKind.Channel), s.messages.map { ContextBuilder.kindOf(it) })
+        val note = s.messages[1]
         assertTrue(text(note).startsWith("<context kind=\"desk_note\""))
         assertTrue(Trust.Mika.label in text(note))
         assertEquals(Author.Mika, note.author)
         assertEquals("用户刚才说要靠窗", ContextBuilder.bodyOf(note))
-        assertEquals("帮我订明早的票", text(s.messages[3]))
+        assertEquals("帮我订明早的票", text(s.messages[2]))
         assertTrue(ContextKind.DeskNote.pinned)
         // 没给就不带
         assertTrue(ContextBuilder().start("帮我订票").messages.none { ContextBuilder.kindOf(it) == ContextKind.DeskNote })
@@ -263,10 +216,10 @@ class RuntimeStateHistoryTest {
     /** 一次请求按消息逐条序列化;前缀关系按字符串判断。 */
     private fun wire(req: List<Message>) = req.joinToString("\n") { it.toString() }
 
-    private fun run(flags: SpeedFlags, vararg script: ModelReply, web: com.wangzan101.mika.core.cap.web.FakeWebPort? = null): FakeModel {
+    private fun run(flags: SpeedFlags, vararg script: ModelReply): FakeModel {
         val m = FakeModel(*script, finish)
         runBlocking {
-            AgentLoop(m, toolDispatcher(FakeScreen(), web = web), "BASE", maxSteps = 20, clock = { 0L },
+            AgentLoop(m, toolDispatcher(FakeScreen()), "BASE", maxSteps = 20, clock = { 0L },
                 zone = ZoneId.of("UTC"), flags = flags).run("t")
         }
         return m
@@ -304,17 +257,6 @@ class RuntimeStateHistoryTest {
         assertEquals(Role.Tool, second.last().role)
         assertTrue(second.last().parts.first() is Part.ToolResult)
         assertTrue(second.runtimeStates().last().startsWith("Current place: app "))
-    }
-
-    @Test fun webSurfaceAlwaysShowsCurrentMode() {
-        val web = com.wangzan101.mika.core.cap.web.FakeWebPort()
-        val go = tools(Part.ToolCall("n1", "web_navigate", """{"url":"https://shop.example.com/a"}"""))
-        val desktop = run(SpeedFlags.OFF, go, web = web)
-        assertTrue(desktop.requests[1].runtimeStates().last(), desktop.requests[1].runtimeStates().last().startsWith("Current place: website shop.example.com (desktop version)"))
-        // 版本以浏览器此刻实际用的为准,不看本任务调没调过 web_site_mode
-        web.mode = "mobile"
-        val mobile = run(SpeedFlags.OFF, go, web = web)
-        assertTrue(mobile.requests[1].runtimeStates().last().startsWith("Current place: website shop.example.com (mobile version)"))
     }
 
     @Test fun foldKeepsPinnedContextWithoutItsStaleState() {

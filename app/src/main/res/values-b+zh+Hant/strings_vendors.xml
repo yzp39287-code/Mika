@@ -8,7 +8,6 @@
     <string name="vendor_ability_realtime">即時</string>
     <string name="vendor_ability_search">搜尋</string>
     <string name="vendor_filter_all">全部</string>
-    <string name="vendor_filter_voice">語音</string>
     <string name="vendor_can">能用來：%1$s</string>
     <string name="vendor_device">這台手機 · 免費</string>
     <string name="vendor_search_hint">搜尋服務商名稱</string>

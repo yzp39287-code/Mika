@@ -37,8 +37,8 @@ object DeskTools {
      * 后台任务的工具随设置变,这里写的是每件任务都有的那些;提示词 `roles/front_desk.md` 里有同样的一段。
      */
     private const val WORK_CAN = "The work you start runs with far more tools than you have here: it operates apps " +
-        "and the user's accounts on the phone, browses the web (search, read pages, download files), runs commands in " +
-        "a Linux environment (shell, curl, Python, Node), reads, converts and writes files, and writes, runs and tests code."
+        "and the user's accounts on the phone, reads phone data and the calendar, works with files in the workspace, " +
+        "and can look things up in the user's memory, knowledge and skills."
 
     fun specs(set: DeskToolSet): List<JsonObject> = when (set) {
         DeskToolSet.User -> listOf(dispatch(), add(), answer(), cancel(), readResult())

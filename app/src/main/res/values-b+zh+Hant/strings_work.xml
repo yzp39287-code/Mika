@@ -63,5 +63,4 @@
     <string name="work_calendar_next">下個月</string>
     <string name="work_calendar_empty">這個月沒有行程</string>
     <string name="work_calendar_truncated">只顯示前 %1$d 件事</string>
-    <string name="work_privacy_soon">隱私對話即將開放</string>
 </resources>

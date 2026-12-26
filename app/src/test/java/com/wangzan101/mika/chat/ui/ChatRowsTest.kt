@@ -14,7 +14,7 @@ class ChatRowsTest {
         exchanges: List<Exchange>,
         phoneSetupRow: Int? = null,
         hasBlocked: Boolean = false,
-    ) = chatItemCount(exchanges, kept = null, phoneSetupRow, hasBlocked)
+    ) = chatItemCount(exchanges, phoneSetupRow, hasBlocked)
 
     @Test
     fun fixedReminderKeepsItsReceiptIdWithoutAnExpiredRunLink() {
@@ -23,12 +23,12 @@ class ChatRowsTest {
             val ex = ChatReduce.fromTurn(Turn("提醒", "喝水", status, runId = id))
             assertEquals(id, ex.runId)
             assertNull(ex.recordedRun)
-            assertEquals(listOf("u0", "r0"), chatItemKeys(listOf(ex), null, null, false))
+            assertEquals(listOf("u0", "r0"), chatItemKeys(listOf(ex), null, false))
         }
         // 有真实运行记录的定时任务仍能查看过程。
         val task = ChatReduce.fromTurn(Turn("查天气", "晴", "succeeded", runId = "run-1"))
         assertEquals("run-1", task.recordedRun)
-        assertEquals(listOf("u0", "s0", "r0"), chatItemKeys(listOf(task), null, null, false))
+        assertEquals(listOf("u0", "s0", "r0"), chatItemKeys(listOf(task), null, false))
     }
 
     @Test
@@ -67,12 +67,12 @@ class ChatRowsTest {
         // 挂在触发它的那一轮后面:第一轮后面多一行,末尾没有
         assertEquals(
             listOf("u0", "s0", "r0", "ps0", "u1", "s1", "r1"),
-            chatItemKeys(both, kept = null, phoneSetupRow = phoneSetupRow(PhoneSetupPrompt.Need("c", "run-1"), "c", both), hasBlocked = false),
+            chatItemKeys(both, phoneSetupRow = phoneSetupRow(PhoneSetupPrompt.Need("c", "run-1"), "c", both), hasBlocked = false),
         )
         // 配不上具体轮次(编号还没同步进来):照旧挂在最后
         assertEquals(
             listOf("u0", "s0", "r0", "u1", "s1", "r1", "phone-setup"),
-            chatItemKeys(both, kept = null, phoneSetupRow = phoneSetupRow(PhoneSetupPrompt.Need("c", "run-9"), "c", both), hasBlocked = false),
+            chatItemKeys(both, phoneSetupRow = phoneSetupRow(PhoneSetupPrompt.Need("c", "run-9"), "c", both), hasBlocked = false),
         )
     }
 
@@ -95,7 +95,7 @@ class ChatRowsTest {
     @Test
     fun keysListRowsInTheSameOrderTheDslEmitsThem() {
         val working = Exchange("问", emptyList(), ExchangeStatus.Working, live = true, draft = "正在回答")
-        assertEquals(listOf("u0", "s0", "d0", "r0"), chatItemKeys(listOf(working), kept = null, phoneSetupRow = null, hasBlocked = false))
+        assertEquals(listOf("u0", "s0", "d0", "r0"), chatItemKeys(listOf(working), phoneSetupRow = null, hasBlocked = false))
 
         val steer = SteerNote("s1", "改成靠窗", SteerState.Joined, interrupted = "被打断", finished = "正在改")
         val done = Exchange(
@@ -105,7 +105,7 @@ class ChatRowsTest {
         )
         assertEquals(
             listOf("u0", "m0-s1", "s0", "r0", "f0"),
-            chatItemKeys(listOf(done), kept = null, phoneSetupRow = null, hasBlocked = false),
+            chatItemKeys(listOf(done), phoneSetupRow = null, hasBlocked = false),
         )
     }
 

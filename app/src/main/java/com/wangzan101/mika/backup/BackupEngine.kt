@@ -1,7 +1,6 @@
 package com.wangzan101.mika.backup
 
 import com.wangzan101.mika.diag.MikaLog
-import com.wangzan101.mika.chat.ProjectEnvStore
 import com.wangzan101.mika.core.workspace.AtomicFiles
 import com.wangzan101.mika.settings.KeyCipher
 import kotlinx.serialization.Serializable
@@ -159,18 +158,7 @@ class BackupEngine(
         internal val SECRET_FILES: Map<String, String> = mapOf(
             "settings/net-proxy.bin" to "mika-net-proxy",
             "settings/container-proxy.bin" to "mika-container-proxy",
-            "settings/mcp-token.bin" to "mika-mcp-token",
-            "settings/remote-relay.bin" to "mika-remote-relay",
-            "settings/remote-oauth.bin" to "mika-remote-oauth",
-            "settings/device-access.bin" to "mika-device-access",
-            "settings/mcp-server-secrets.bin" to "mika-mcp-servers",
             "settings/decision-model.bin" to "mika-decision-key",
-            "proactive/journal.bin" to "mika-proactive-journal",
-            "wechat/account.enc" to "mika-wechat-account",
-            "telegram/account.enc" to "mika-telegram-account",
-            "discord/account.enc" to "mika-discord-account",
-            "slack/account.enc" to "mika-slack-account",
-            "settings/skydive.bin" to "mika-skydive-account",
         )
 
         /**
@@ -185,7 +173,7 @@ class BackupEngine(
          * 加密的 shared_prefs 值登记在 [BackupPrefs.encryptedKeys]。新增加密存储漏登记时 BackupAliasRegistryTest 会失败。
          */
         internal val FILE_ALIASES: Set<String>
-            get() = ENCRYPTED_FILES.values.toSet() + PROVIDER_KEYS_ALIAS + ProjectEnvStore.KEY_ALIAS
+            get() = ENCRYPTED_FILES.values.toSet() + PROVIDER_KEYS_ALIAS
 
         fun create(context: android.content.Context): BackupEngine {
             val app = context.applicationContext
@@ -201,12 +189,10 @@ class BackupEngine(
                 appVersionCode = com.wangzan101.mika.BuildConfig.VERSION_CODE.toLong(),
                 readAppLanguage = { com.wangzan101.mika.i18n.AppLanguage.current(app).tag },
                 applyAppLanguage = { tag -> com.wangzan101.mika.i18n.AppLanguage.restoreTag(app, tag) },
-                beforeExport = { com.wangzan101.mika.miniapp.MiniApps.get(app).checkpointAll() },
                 beforeReplace = {
                     localTriggerIds = runCatching {
                         com.wangzan101.mika.task.TriggerRuntime.list(app).map { it.id }.toSet()
                     }.getOrNull()
-                    com.wangzan101.mika.miniapp.MiniApps.get(app).releaseForRestore()
                 },
                 // 系统把打开过的偏好缓存在进程里，换了盘上的文件它不会自己重读：之后任何一次写入都会把导入前的那份
                 // 整个写回去，盖掉刚恢复的设置。按多进程方式再取一次，系统发现盘上的文件变了（修改时间或大小对不上，
@@ -217,13 +203,11 @@ class BackupEngine(
                     names.forEach { app.getSharedPreferences(it, android.content.Context.MODE_MULTI_PROCESS) }
                 },
                 afterImport = {
-                    com.wangzan101.mika.miniapp.MiniApps.get(app).restored()
                     // 计划文件和数据一起恢复回来了：旧设备的测试提醒/本机已失效的旧推迟先清掉,再按恢复的计划排闹钟
                     runCatching { com.wangzan101.mika.task.TriggerRuntime.reconcileAfterRestore(app, localTriggerIds) }
                     com.wangzan101.mika.task.TriggerRuntime.rearm(app)
                 },
                 onRestored = { manifest -> BackupRestoreGate.markRestored(manifest) },
-                onHookError = { MikaLog.w("BackupEngine", "mini app checkpoint before export failed", it) },
             )
         }
     }
@@ -262,7 +246,7 @@ class BackupEngine(
 
         collectFiles().forEach { (zipPath, file) ->
             val rel = zipPath.removePrefix("files/")
-            val alias = if (ProjectEnvStore.isEnvironmentFile(rel)) ProjectEnvStore.KEY_ALIAS else ENCRYPTED_FILES[rel]
+            val alias = ENCRYPTED_FILES[rel]
             refuseOversize(file, zipPath)
             val bytes = try {
                 file.readBytes()

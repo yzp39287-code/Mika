@@ -13,7 +13,6 @@ import com.wangzan101.mika.chat.SharedDraftStore
 import com.wangzan101.mika.core.agent.DeskTurn
 import com.wangzan101.mika.core.agent.FailKind
 import com.wangzan101.mika.core.agent.GateReason
-import com.wangzan101.mika.core.agent.GeneratedAudio
 import com.wangzan101.mika.core.agent.QuoteMessage
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.agent.Turn
@@ -32,8 +31,6 @@ import com.wangzan101.mika.core.frontdesk.FrontDesk
 import com.wangzan101.mika.core.frontdesk.LlmBrain
 import com.wangzan101.mika.core.frontdesk.ReplyContext
 import com.wangzan101.mika.core.frontdesk.ReportPolicy
-import com.wangzan101.mika.core.miniapp.MiniAppMark
-import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.model.Capabilities
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelReply
@@ -191,9 +188,6 @@ class DeskChatOpsTest {
         io: CoroutineContext = StandardTestDispatcher(testScheduler),
         mainModels: MainModelCatalog? = null,
         sharedDrafts: SharedDraftStore? = null,
-        autoRead: StateFlow<Boolean> = MutableStateFlow(false),
-        speakText: suspend (String) -> Unit = {},
-        playAudio: suspend (String, String) -> Unit = { _, _ -> },
         clock: () -> Long = System::currentTimeMillis,
         recordReport: suspend (String, DeskReport) -> Unit = { _, _ -> },
     ): Harness {
@@ -223,7 +217,7 @@ class DeskChatOpsTest {
             io = io, desk = deps, sandboxReady = MutableStateFlow(true), mainModels = mainModels,
             removeConversation = deleter(store)::delete,
             sharedDrafts = sharedDrafts, importAttachments = importAttachments, branchWorkspace = branchWorkspace,
-            autoRead = autoRead, speakText = speakText, playAudio = playAudio, clock = clock).also { runCurrent() }
+            clock = clock).also { runCurrent() }
         return Harness(vm, store, port, sunk) { entry(it).first }
     }
 
@@ -472,7 +466,7 @@ class DeskChatOpsTest {
         assertEquals(DeskTaskPhase.Running, view.state)
         assertEquals(listOf("child-1"), h.store.turns("c").single().deskTasks)
         // 对话里不夹卡片:最前面一行时间,下面是原话和前台的回话
-        assertEquals(listOf("t0", "u0", "r0"), chatItemKeys(h.vm.ui.value.exchanges, kept = null, phoneSetupRow = null, hasBlocked = false))
+        assertEquals(listOf("t0", "u0", "r0"), chatItemKeys(h.vm.ui.value.exchanges, phoneSetupRow = null, hasBlocked = false))
     }
 
     @Test fun quotedMikaTextIsNotTheUserWords() = runTest {
@@ -616,131 +610,6 @@ class DeskChatOpsTest {
         runCurrent()
         assertTrue(brain.notices.isEmpty())
         assertEquals("child-2", h.sunk.single().second.event.taskId)
-    }
-
-    // 后台任务存了小应用、往小应用里写了一批:页面开着时那一行汇报也带上小应用卡片和「已记进…」(和在子对话里看到的一样)
-    @Test fun reportRowCarriesTheTasksMiniApps() = runTest {
-        val brain = ScriptBrain({ text, ctx -> ctx.callTool(DeskTools.DISPATCH, dispatch(text, "记账")) })
-        val h = harness(brain)
-        h.vm.pageShown(true)
-        h.vm.openConversation("c")
-        runCurrent()
-        assertTrue(h.vm.send("午饭 35", ok))
-        runCurrent()
-        val marks = listOf(MiniAppMark("ledger-3f9a", "账本"), MiniAppMark("ledger-3f9a", "账本", 3L))
-        h.store.append("child-1", Turn("午饭 35", "记好了", "succeeded", miniapps = marks))
-        h.port.states.getValue("child-1").value = TaskState.Succeeded("记好了")
-        runCurrent()
-        assertEquals(marks, h.vm.ui.value.exchanges.last().miniapps)
-        assertEquals(marks, h.store.turns("c").last().miniapps)
-    }
-
-    @Test fun openReportKeepsAudioAndPlaysItFromTheTaskWorkspace() = runTest {
-        val brain = ScriptBrain(
-            { text, ctx -> ctx.callTool(DeskTools.DISPATCH, dispatch(text, "生成语音")) },
-            { _, ctx -> ctx.say("生成好了，导出失败。") },
-        )
-        val played = mutableListOf<Pair<String, String>>()
-        val h = harness(brain, playAudio = { id, path -> played += id to path })
-        h.vm.pageShown(true)
-        h.vm.openConversation("c")
-        runCurrent()
-        assertTrue(h.vm.send("生成语音", ok))
-        runCurrent()
-        val audio = GeneratedAudio("/workspace/out/audio/line.wav", 1200, "你好", 42)
-        h.store.append("child-1", Turn("生成语音", "做好了", "succeeded", audios = listOf(audio)))
-        h.port.states.getValue("child-1").value = TaskState.Succeeded("做好了")
-        runCurrent()
-
-        val row = h.vm.ui.value.exchanges.last()
-        assertEquals(listOf(audio), row.audios)
-        val saved = h.store.turns("c").last()
-        assertEquals(DeskTurn.REPORT_STATUS, saved.status)
-        assertEquals(row.audios, saved.audios)
-        val restored = ChatReduce.fromTurn(saved)
-        assertEquals(row.audios, restored.audios)
-        assertTrue("au0" in chatItemKeys(listOf(restored), kept = null, phoneSetupRow = null, hasBlocked = false))
-        h.vm.playAudio(restored.audios.single().path, restored.deskRef)
-        runCurrent()
-        assertEquals(listOf("child-1" to audio.path), played)
-
-        // 音频生成后导出失败，前台跟进的那一句也带上工作区里的音频。
-        assertTrue(h.vm.send("再生成并导出一段", ok))
-        runCurrent()
-        val next = listOf(GeneratedAudio("/workspace/out/audio/next.wav"))
-        h.store.append("child-2", Turn("再生成并导出一段", "导出失败", "failed", audios = next))
-        h.port.states.getValue("child-2").value = TaskState.Failed("导出失败", FailKind.GaveUp)
-        runCurrent()
-        assertEquals(next, h.vm.ui.value.exchanges.last().audios)
-        assertEquals(next, h.store.turns("c").last().audios)
-    }
-
-    // 每条回答自动朗读:前台说完的那一句读一次,流式片段不读;后台结果写成的那一行、没办成时前台说的那一句也读
-    @Test fun autoReadReadsEachFinishedDeskAnswerOnce() = runTest {
-        val more = CompletableDeferred<Unit>()
-        val brain = ScriptBrain(
-            { text, ctx ->
-                ctx.callTool(DeskTools.DISPATCH, dispatch(text, "订日料"))
-                ctx.say("好,")
-                more.await()
-                ctx.say("我让后面去订。")
-            },
-            { _, ctx -> ctx.say("没订上。") },
-        )
-        val spoken = mutableListOf<String>()
-        val h = harness(brain, autoRead = MutableStateFlow(true), speakText = { spoken += it })
-        h.vm.pageShown(true)
-        h.vm.openConversation("c")
-        runCurrent()
-        assertTrue(h.vm.send("帮我订明天的日料", ok))
-        runCurrent()
-        assertEquals("好,", h.vm.ui.value.exchanges.single().deskReply)
-        assertEquals(emptyList<String>(), spoken)
-        more.complete(Unit)
-        runCurrent()
-        assertTrue(h.vm.ui.value.exchanges.single().status is ExchangeStatus.Done)
-        assertEquals(listOf("好,我让后面去订。"), spoken)
-        h.port.states.getValue("child-1").value = TaskState.Succeeded("明早 8 点")
-        runCurrent()
-        assertEquals(listOf("好,我让后面去订。", "明早 8 点"), spoken)
-        // 同一行再交给朗读(任务路径每次状态更新都会对同一行再调一次):按同一个去重键不再读
-        h.vm.live.maybeAutoRead(h.vm.ui.value.exchanges.last())
-        runCurrent()
-        assertEquals(listOf("好,我让后面去订。", "明早 8 点"), spoken)
-        assertTrue(h.vm.send("再帮我订后天的", ok))
-        runCurrent()
-        h.port.states.getValue("child-2").value = TaskState.Failed("没有空位", FailKind.GaveUp)
-        runCurrent()
-        assertEquals(listOf("好,我让后面去订。", "明早 8 点", "好,我让后面去订。", "没订上。"), spoken)
-    }
-
-    @Test fun autoReadOffReadsNoDeskAnswer() = runTest {
-        val spoken = mutableListOf<String>()
-        val h = harness(ScriptBrain({ _, ctx -> ctx.say("好的。") }), speakText = { spoken += it })
-        h.vm.openConversation("c")
-        runCurrent()
-        assertTrue(h.vm.send("你好", ok))
-        runCurrent()
-        assertTrue(h.vm.ui.value.exchanges.single().status is ExchangeStatus.Done)
-        assertTrue(spoken.isEmpty())
-    }
-
-    // 停下的回答不读:和任务路径一样,停止的任务是 Cancelled,不自动朗读
-    @Test fun autoReadSkipsAStoppedDeskAnswer() = runTest {
-        val gate = CompletableDeferred<Unit>()
-        val spoken = mutableListOf<String>()
-        val h = harness(ScriptBrain({ _, ctx -> ctx.say("partial"); gate.await() }),
-            autoRead = MutableStateFlow(true), speakText = { spoken += it })
-        h.vm.openConversation("c")
-        runCurrent()
-        assertTrue(h.vm.send("work", ok))
-        runCurrent()
-        h.vm.stopAll()
-        runCurrent()
-        val stopped = h.vm.ui.value.exchanges.single()
-        assertEquals("partial", stopped.deskReply)
-        assertTrue(stopped.status is ExchangeStatus.Done)
-        assertTrue(spoken.isEmpty())
     }
 
     @Test fun noModelShowsBlockedWithGuide() = runTest {
@@ -1299,8 +1168,8 @@ class DeskChatOpsTest {
         assertFalse(saved.edited)
     }
 
-    // 改的字和输入框发送一样去掉小应用页面值的标记;只保存时标「编辑过」,气泡下点「重发」后标记清掉、改前版本留着
-    @Test fun editedWordsDropPageValueMarksAndResendClearsTheEditedMark() = runTest {
+    // 改话只保存时标「编辑过」,气泡下点「重发」后标记清掉、改前版本留着
+    @Test fun editedWordsAreSavedAndResendClearsTheEditedMark() = runTest {
         val brain = ScriptBrain({ _, ctx -> ctx.say("好。") })
         val store = ConversationStore(tmp.newFolder())
         store.append("c", Turn("查天气", "晴。", DeskTurn.STATUS, runId = DeskTurn.RUN_PREFIX + "1", atMs = 1L))
@@ -1309,7 +1178,7 @@ class DeskChatOpsTest {
         runCurrent()
 
         assertTrue(h.vm.startEditMessage(0))
-        h.vm.input("查${PageValues.OPEN}北京${PageValues.CLOSE}的天气")
+        h.vm.input("查北京的天气")
         assertTrue(h.vm.saveEditOnly())
         val saved = h.vm.ui.value.exchanges.single()
         assertEquals("查北京的天气", saved.goal)
