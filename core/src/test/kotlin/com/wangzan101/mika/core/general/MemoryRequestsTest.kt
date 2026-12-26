@@ -699,6 +699,8 @@ class MemoryRequestsTest {
             .filter { it.length in 2..3 }
             .map { if (it == "in") "id" else it }
             .toSet() + "en"
-        assertEquals(ui.sorted(), MemoryRequests.languages.distinct().sorted())
+        // 个人精简版界面只保留 en / zh(zh-Hant 归到 zh);记忆说法仍保留更多语言离线识别,不要求一一相等。
+        val missing = ui - MemoryRequests.languages.toSet()
+        assertTrue("界面语言缺少记忆说法块: $missing", missing.isEmpty())
     }
 }
