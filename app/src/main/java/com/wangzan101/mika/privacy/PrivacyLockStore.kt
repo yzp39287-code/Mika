@@ -52,7 +52,13 @@ class PrivacyLockStore private constructor(context: Context, aead: Aead) : Priva
                 throw CorruptionException("privacy lock state is unreadable", e)
             }
             return try {
-                json.decodeFromString<PrivacyLockState>(bytes.decodeToString())
+                json.decodeFromString<PrivacyLockState>(bytes.decodeToString()).also { state ->
+                    // An existing file must never be treated as a fresh install.
+                    require(state.initialized && state.iterations > 0 && state.schemaVersion == 1)
+                    require(PrivacyEnvelope.unb64(state.verifierB64).size == PrivacyKdf.KEY_BYTES)
+                    require(PrivacyEnvelope.unb64(state.saltB64).size == PrivacyKdf.SALT_BYTES)
+                    require(PrivacyEnvelope.unb64(state.wrappedDeviceB64).isNotEmpty())
+                }
             } catch (e: Exception) {
                 throw CorruptionException("privacy lock state is not valid", e)
             }
@@ -146,9 +152,9 @@ class PrivacyLockStore private constructor(context: Context, aead: Aead) : Priva
                 instance = null
                 cur
             }
-            runCatching { old?.close() }
+            old?.close()
             PrivacyKeystore.deleteKeys()
-            runCatching { File(app.noBackupFilesDir, DIR_NAME).deleteRecursively() }
+            check(File(app.noBackupFilesDir, DIR_NAME).deleteRecursively())
         }
     }
 }

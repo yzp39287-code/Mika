@@ -57,7 +57,7 @@ object PrivacyKeystore {
 
     /** 别名是否存在(只读,不创建任何东西;查询失败按不存在报告)。 */
     @Synchronized
-    fun hasKey(alias: String): Boolean = runCatching { backend.hasKey(alias) }.getOrDefault(false)
+    fun hasKey(alias: String): Boolean = runCatching { backend.hasKey(alias) }.onFailure { privacyFailure("key_probe", it) }.getOrDefault(false)
 
     /**
      * 取一把**已经存在**的密钥。别名缺失、查询失败或取 Aead 失败一律 fail-closed 抛
@@ -92,8 +92,10 @@ object PrivacyKeystore {
     /** 重置(只在用户主动确认后):销毁 DEK 包裹密钥与锁文件密钥(crypto-shredding 的核心一步)。 */
     @Synchronized
     fun deleteKeys() {
-        runCatching { backend.delete(ALIAS_DEK) }
-        runCatching { backend.delete(ALIAS_LOCK) }
+        val dek = runCatching { backend.delete(ALIAS_DEK) }.onFailure { privacyFailure("delete_dek", it) }
+        val lock = runCatching { backend.delete(ALIAS_LOCK) }.onFailure { privacyFailure("delete_lock", it) }
+        dek.getOrThrow()
+        lock.getOrThrow()
     }
 
     /** 策略路径用:查询失败按「不可用」fail-closed,绝不能当成「别名不存在」去生成/覆盖。 */

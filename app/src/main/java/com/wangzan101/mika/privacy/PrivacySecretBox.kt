@@ -26,7 +26,7 @@ object PrivacySecretBox {
     fun open(dek: ByteArray, sealed: String, aad: String): ByteArray? {
         return try {
             val raw = PrivacyEnvelope.unb64(sealed)
-            if (raw.size <= NONCE_BYTES) return null
+            require(raw.size > NONCE_BYTES)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(
                 Cipher.DECRYPT_MODE,
@@ -36,8 +36,10 @@ object PrivacySecretBox {
             cipher.updateAAD(aad.toByteArray(Charsets.UTF_8))
             cipher.doFinal(raw.copyOfRange(NONCE_BYTES, raw.size))
         } catch (e: GeneralSecurityException) {
+            privacyFailure("binding_decrypt", e)
             null
         } catch (e: IllegalArgumentException) {
+            privacyFailure("binding_decrypt", e)
             null
         }
     }

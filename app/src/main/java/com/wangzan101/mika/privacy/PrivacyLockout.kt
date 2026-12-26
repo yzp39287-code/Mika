@@ -6,6 +6,7 @@ package com.wangzan101.mika.privacy
  * 墙钟回拨:当前时间比上次失败早 5 分钟以上时,按上次失败时刻算剩余,不缩短冷却。
  */
 object PrivacyLockout {
+    const val FIRST_COOLDOWN = 5
     const val ROLLBACK_TOLERANCE_MS = 5 * 60_000L
     private const val SECOND = 1_000L
     private const val MINUTE = 60 * SECOND
@@ -15,7 +16,7 @@ object PrivacyLockout {
         failedAttempts == 8 -> 30 * MINUTE
         failedAttempts == 7 -> 10 * MINUTE
         failedAttempts == 6 -> 2 * MINUTE
-        failedAttempts == 5 -> 30 * SECOND
+        failedAttempts == FIRST_COOLDOWN -> 30 * SECOND
         else -> 0L
     }
 

@@ -1,6 +1,12 @@
 package com.wangzan101.mika.privacy
 
+import androidx.datastore.core.CorruptionException
 import com.google.crypto.tink.Aead
+import java.io.IOException
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertArrayEquals
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -350,9 +356,100 @@ class PrivacyKeyPolicyTest {
         assertTrue(backend.generated.isEmpty())
     }
 
+    @Test fun setupActivatesAndReopenedControllerReadsSameEnvelope() = runTest {
+        val password = "  密碼 abc  ".toCharArray()
+        val store = FakeStateStore()
+        val first = PrivacyController(
+            openStore = { store },
+            openStoreForSetup = { store },
+            dekAead = { FakeAead() },
+            dekAeadForSetup = { FakeAead() },
+            hasLockState = { store.writes > 0 },
+            iterations = ITERATIONS,
+        )
+        assertFalse(first.status().initialized)
+        val created = first.setup(password) as PrivacyAuthResult.Unlocked
+        assertTrue(first.status().active)
+        assertArrayEquals(created.dek, PrivacySession.dekCopy())
+        first.lock()
+        val immediate = first.unlock(password) as PrivacyAuthResult.Unlocked
+        assertArrayEquals(created.dek, immediate.dek)
+        first.lock()
+
+        val disk = Json.encodeToString(store.state)
+        val restored = FakeStateStore(Json.decodeFromString<PrivacyLockState>(disk))
+        backend.present += PrivacyKeystore.ALIAS_DEK
+        val reopened = controller(restored)
+        assertTrue(reopened.status().initialized)
+        assertFalse(reopened.status().active)
+        val unlocked = reopened.unlock(password) as PrivacyAuthResult.Unlocked
+        assertArrayEquals(created.dek, unlocked.dek)
+        assertTrue(reopened.status().active)
+        assertTrue(backend.generated.isEmpty())
+    }
+
+    @Test fun wrongPasswordReportsAttemptsThenPersistedCooldown() = runTest {
+        backend.present += PrivacyKeystore.ALIAS_DEK
+        val store = FakeStateStore(initialized(FakeAead()))
+        val auth = controller(store)
+        repeat(4) { index ->
+            assertEquals(PrivacyAuthResult.WrongPassword(0L, 4 - index), auth.unlock("wrong".toCharArray()))
+        }
+        assertEquals(PrivacyAuthResult.WrongPassword(30_000L, 0), auth.unlock("wrong".toCharArray()))
+        assertEquals(30_000L, controller(store).status().remainingMs)
+        assertEquals(PrivacyAuthResult.LockedOut(30_000L), auth.unlock(PASSWORD.toCharArray()))
+        assertFalse(PrivacySession.active)
+    }
+
+    @Test fun wrappedCorruptionSurvivesStatusAndUnlockWithoutWriting() = runTest {
+        val store = FakeStateStore()
+        store.readError = IOException("read", CorruptionException("bad ciphertext"))
+        val auth = controller(store)
+        val status = auth.status()
+        assertTrue(status.corrupt && status.unavailable)
+        assertEquals("data_corrupt", status.reason)
+        assertEquals(PrivacyAuthResult.Unavailable("data_corrupt"), auth.unlock(PASSWORD.toCharArray()))
+        assertEquals(0, store.writes)
+        assertTrue(backend.generated.isEmpty())
+    }
+
+    @Test fun bothAttemptWriteFailuresBlockActivation() = runTest {
+        backend.present += PrivacyKeystore.ALIAS_DEK
+        for (write in 1..2) {
+            val store = FakeStateStore(initialized(FakeAead()))
+            store.failWrite = write
+            assertEquals(PrivacyAuthResult.Unavailable("state_unwritable"), controller(store).unlock(PASSWORD.toCharArray()))
+            assertFalse(PrivacySession.active)
+        }
+    }
+
+    @Test fun deviceFailureRestoresAttemptsAndLockInvalidatesPendingUnlock() = runTest {
+        backend.present += PrivacyKeystore.ALIAS_DEK
+        val aead = FakeAead()
+        backend.aead = { aead }
+        val store = FakeStateStore(initialized(aead))
+        val auth = controller(store)
+        aead.failDecrypt = true
+        assertEquals(PrivacyAuthResult.Unavailable("key_unavailable"), auth.unlock(PASSWORD.toCharArray()))
+        assertEquals(0, store.state.failedAttempts)
+        aead.failDecrypt = false
+        val generation = PrivacySession.generation
+        auth.lock()
+        assertEquals(PrivacyAuthResult.Unavailable("session_locked"), auth.unlock(PASSWORD.toCharArray(), generation))
+        assertFalse(PrivacySession.active)
+        assertNull(PrivacySession.dekCopy())
+    }
+
+    @Test fun databaseErrorsKeepSpecificCodes() {
+        for (code in listOf("sqlcipher_unavailable", "db_corrupt", "db_open_failed", "db_schema_failed", "db_error")) {
+            assertEquals(code, failureReason(PrivacyDbException(code), "key_unavailable"))
+        }
+    }
+
     // ---------- 替身与工具 ----------
 
     private fun controller(store: FakeStateStore): PrivacyController = PrivacyController(
+        clock = { NOW },
         openStore = { store },
         openStoreForSetup = { error("unlock/changePassword must not use the setup opener") },
         dekAead = { PrivacyKeystore.existing(PrivacyKeystore.ALIAS_DEK) },
@@ -398,16 +495,20 @@ class PrivacyKeyPolicyTest {
     }
 
     private class FakeStateStore(var state: PrivacyLockState = PrivacyLockState()) : PrivacyLockStateStore {
+        var readError: Exception? = null
+        var failWrite = -1
         var reads = 0
         var writes = 0
 
         override suspend fun read(): PrivacyLockState {
             reads++
+            readError?.let { throw it }
             return state
         }
 
         override suspend fun update(transform: (PrivacyLockState) -> PrivacyLockState): PrivacyLockState {
             writes++
+            if (writes == failWrite) throw IOException("write")
             state = transform(state)
             return state
         }

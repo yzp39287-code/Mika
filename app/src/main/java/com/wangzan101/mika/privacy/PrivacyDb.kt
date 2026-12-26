@@ -178,14 +178,16 @@ class PrivacyDb private constructor(private val db: SQLiteDatabase) : Closeable 
     }
 
     override fun close() {
-        runCatching { db.close() }
+        runCatching { db.close() }.onFailure { privacyFailure("db_close", it) }
     }
 
     private inline fun <T> guarded(block: () -> T): T = try {
         block()
     } catch (e: PrivacyDbException) {
+        privacyFailure(e.code, e)
         throw e
     } catch (e: Exception) {
+        privacyFailure("db_error", e)
         throw PrivacyDbException("db_error", e)
     }
 
@@ -210,14 +212,24 @@ class PrivacyDb private constructor(private val db: SQLiteDatabase) : Closeable 
                 throw PrivacyDbException("sqlcipher_unavailable", e)
             }
             val db = try {
-                SQLiteDatabase.openOrCreateDatabase(file.absolutePath, passphrase, null, null, null)
+                // Never let the default corruption handler delete the private database.
+                SQLiteDatabase.openOrCreateDatabase(
+                    file.absolutePath, passphrase, null,
+                    { _, cause -> throw PrivacyDbException("db_corrupt", cause) },
+                    null,
+                )
+            } catch (e: PrivacyDbException) {
+                throw e
             } catch (e: Exception) {
                 throw PrivacyDbException("db_open_failed", e)
             } catch (e: Error) {
                 throw PrivacyDbException("db_open_failed", e)
             }
             try {
-                db.execSQL("PRAGMA secure_delete = ON")
+                // This assignment returns one row. execSQL is for statements without results.
+                db.rawQuery("PRAGMA secure_delete = ON", emptyArray<String>()).use { cursor ->
+                    if (!cursor.moveToFirst() || cursor.getInt(0) != 1) throw PrivacyDbException("db_secure_delete")
+                }
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS conversations(" +
                         "id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, " +
@@ -229,7 +241,8 @@ class PrivacyDb private constructor(private val db: SQLiteDatabase) : Closeable 
                         "content TEXT NOT NULL, reasoning TEXT, created_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'done')",
                 )
             } catch (e: Exception) {
-                runCatching { db.close() }
+                runCatching { db.close() }.onFailure { privacyFailure("db_close", it) }
+                if (e is PrivacyDbException) throw e
                 throw PrivacyDbException("db_schema_failed", e)
             }
             return PrivacyDb(db)

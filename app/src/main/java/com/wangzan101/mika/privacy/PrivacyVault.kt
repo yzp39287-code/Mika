@@ -11,7 +11,8 @@ object PrivacyVault {
     private var db: PrivacyDb? = null
 
     @Synchronized
-    fun open(context: Context, dek: ByteArray): PrivacyDb {
+    fun open(context: Context, dek: ByteArray, generation: Long): PrivacyDb {
+        check(PrivacySession.active && generation == PrivacySession.generation)
         closeLocked()
         val opened = PrivacyDb.open(context, dek)
         db = opened
@@ -27,7 +28,7 @@ object PrivacyVault {
     }
 
     private fun closeLocked() {
-        runCatching { db?.close() }
+        db?.close()
         db = null
     }
 }

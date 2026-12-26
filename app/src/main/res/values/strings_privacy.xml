@@ -14,7 +14,14 @@
     <string name="privacy_mismatch">Passwords don’t match</string>
     <string name="privacy_locked_out">Try again in %1$d seconds</string>
     <string name="privacy_key_unavailable_title">Privacy key unavailable</string>
-    <string name="privacy_key_unavailable_body">Lock data or the device key can’t be read. Content stays locked; only a manual reset can clear this space.</string>
+    <string name="privacy_corrupt">Private lock state is corrupted</string>
+    <string name="privacy_write_failed">Could not save lock state</string>
+    <string name="privacy_read_failed">Could not read lock state</string>
+    <string name="privacy_open_failed">Could not open private database</string>
+    <string name="privacy_attempts_left">Wrong password. %1$d attempts left before cooldown.</string>
+    <string name="privacy_needs_setup">Set a private password first.</string>
+    <string name="privacy_already_set">Password already set. Enter it to unlock.</string>
+    <string name="privacy_retry_hint">Your chats remain locked. Leave and try again. Reset permanently deletes all private data.</string>
     <string name="privacy_reset">Reset privacy space</string>
     <string name="privacy_reset_confirm_title">Reset privacy space?</string>
     <string name="privacy_reset_confirm_body">All private chats, keys and settings in this space will be erased. This can’t be undone.</string>

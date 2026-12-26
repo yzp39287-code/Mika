@@ -15,7 +15,8 @@ class PrivacyModelStore(private val controller: PrivacyController) {
     /** 读绑定;没有或解不开 Key 时返回不带 apiKey 的绑定(需要用户重新填 Key)。 */
     suspend fun load(dek: ByteArray): PrivacyModelBinding? {
         val raw = controller.readState()?.modelBindingJson ?: return null
-        val stored = runCatching { json.decodeFromString<PrivacyModelBinding>(raw) }.getOrNull() ?: return null
+        val stored = runCatching { json.decodeFromString<PrivacyModelBinding>(raw) }
+            .onFailure { privacyFailure("binding_decode", it) }.getOrNull() ?: return null
         val key = stored.keySealedB64?.let { sealed ->
             PrivacySecretBox.open(dek, sealed, KEY_AAD)?.toString(Charsets.UTF_8)
         }

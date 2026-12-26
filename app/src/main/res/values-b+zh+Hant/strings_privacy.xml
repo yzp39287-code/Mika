@@ -14,7 +14,14 @@
     <string name="privacy_mismatch">兩次輸入不一致</string>
     <string name="privacy_locked_out">%1$d 秒後再試</string>
     <string name="privacy_key_unavailable_title">隱私密鑰不可用</string>
-    <string name="privacy_key_unavailable_body">鎖狀態或裝置密鑰讀不出來。內容保持鎖定，只能手動重設清空。</string>
+    <string name="privacy_corrupt">隱私鎖狀態損壞</string>
+    <string name="privacy_write_failed">隱私鎖狀態寫入失敗</string>
+    <string name="privacy_read_failed">隱私鎖狀態讀取失敗</string>
+    <string name="privacy_open_failed">隱私資料庫開啟失敗</string>
+    <string name="privacy_attempts_left">密碼錯誤，再錯 %1$d 次將進入冷卻</string>
+    <string name="privacy_needs_setup">請先設定隱私密碼</string>
+    <string name="privacy_already_set">已設定隱私密碼，請輸入密碼解鎖</string>
+    <string name="privacy_retry_hint">對話仍處於鎖定狀態。請離開後重試。重設會永久清空所有隱私資料。</string>
     <string name="privacy_reset">重設隱私空間</string>
     <string name="privacy_reset_confirm_title">重設隱私空間？</string>
     <string name="privacy_reset_confirm_body">這裡的所有隱私對話、密鑰和設定都會被清空，無法恢復。</string>

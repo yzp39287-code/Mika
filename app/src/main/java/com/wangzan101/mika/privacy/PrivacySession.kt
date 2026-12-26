@@ -26,6 +26,17 @@ object PrivacySession {
     @Volatile
     private var dek: ByteArray? = null
 
+    @Volatile
+    internal var generation = 0L
+        private set
+
+    @Synchronized
+    internal fun activateIfCurrent(expected: Long, newDek: ByteArray): Boolean {
+        if (generation != expected) return false
+        activate(newDek)
+        return true
+    }
+
     @Synchronized
     fun activate(newDek: ByteArray) {
         require(newDek.isNotEmpty()) { "empty DEK" }
@@ -36,6 +47,7 @@ object PrivacySession {
 
     @Synchronized
     fun deactivate() {
+        generation++
         wipeLocked()
         active = false
     }

@@ -30,12 +30,13 @@ class PrivacyChatActivity : ComponentActivity() {
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) lockNow()
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) lockNow("screen_off")
         }
     }
 
     /** 立即上锁:清会话 DEK、关 DB、推进锁定代号;不删数据、不弹通知。 */
-    private fun lockNow() {
+    private fun lockNow(reason: String) {
+        android.util.Log.i("MikaPrivacy", "lock=$reason")
         PrivacySession.deactivate()
         PrivacyVault.close()
         lockEpoch++
@@ -47,7 +48,7 @@ class PrivacyChatActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)
         // 进程重建/首次进入都是锁定态;不自动解锁、不恢复草稿
-        lockNow()
+        lockNow("create")
         val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(screenOffReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -71,17 +72,17 @@ class PrivacyChatActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // 旋转/配置变化(Manifest 声明了 configChanges)不误锁;其余切后台、息屏、被遮住立即上锁
-        if (!isChangingConfigurations) lockNow()
+        if (!isChangingConfigurations) lockNow("stop")
     }
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(screenOffReceiver) }
-        lockNow()
+        lockNow("destroy")
         super.onDestroy()
     }
 
     private fun leavePrivacy() {
-        lockNow()
+        lockNow("leave")
         finishAndRemoveTask()
     }
 }

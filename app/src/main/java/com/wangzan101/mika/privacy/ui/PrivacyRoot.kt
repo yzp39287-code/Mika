@@ -32,7 +32,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.key
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import com.wangzan101.mika.privacy.failureReason
+import com.wangzan101.mika.privacy.privacyFailure
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,23 +93,31 @@ private sealed interface PrivacyStage {
     data class Chat(val conversationId: String) : PrivacyStage
 }
 
+private data class PrivacyHome(val chats: List<PrivacyConversation>, val binding: PrivacyModelBinding?)
+
 private fun secondsCeil(ms: Long): Int = ((ms.coerceAtLeast(0L) + 999L) / 1000L).coerceAtLeast(1L).toInt()
 
 /**
  * 隐私对话根界面(独立 Activity 内,不进主界面 Compose 树):
- * 先锁后渲染——[lockEpoch] 变化的那一帧只画锁定占位,等 [LaunchedEffect] 清理完再进入锁屏,绝不先露内容;
+ * 上锁时替换整个子树,取消旧请求并丢弃草稿,新界面从 Loading 开始。
  * 解锁/设密/改密走 [PrivacyController];内容只在解锁后的 SQLCipher DB 与内存里。
  */
 @Composable
 fun PrivacyRoot(lockEpoch: Int, onLeavePrivacy: () -> Unit) {
     val context = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
     val controller = remember { PrivacyController(context) }
+    key(lockEpoch) { PrivacyContent(controller, onLeavePrivacy) }
+}
+
+@Composable
+private fun PrivacyContent(controller: PrivacyController, onLeavePrivacy: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
     val modelStore = remember { PrivacyModelStore(controller) }
     val modelClient = remember { PrivacyModelClient() }
     val c = MikaTheme.colors
 
-    var epoch by remember { mutableIntStateOf(lockEpoch) }
     var stage by remember { mutableStateOf<PrivacyStage>(PrivacyStage.Loading) }
     var busy by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
@@ -165,146 +179,117 @@ fun PrivacyRoot(lockEpoch: Int, onLeavePrivacy: () -> Unit) {
         else -> tr(R.string.privacy_error_model, code)
     }
 
-    LaunchedEffect(lockEpoch) {
-        if (lockEpoch != epoch) {
-            dropSensitiveState()
-            epoch = lockEpoch
-            stage = PrivacyStage.Loading
+    fun showUnavailable(code: String) {
+        val title = when (code) {
+            "key_unavailable" -> R.string.privacy_key_unavailable_title
+            "data_corrupt" -> R.string.privacy_corrupt
+            "state_unwritable" -> R.string.privacy_write_failed
+            "state_read_failed" -> R.string.privacy_read_failed
+            else -> R.string.privacy_open_failed
         }
-        val status = withContext(Dispatchers.IO) { runCatching { controller.status() }.getOrNull() }
-        stage = when {
-            status == null || status.unavailable -> PrivacyStage.Unavailable
-            !status.initialized -> PrivacyStage.Setup
-            else -> PrivacyStage.Locked
-        }
+        authError = tr(title) + " ($code)"
+        stage = PrivacyStage.Unavailable
     }
 
-    // 上锁那一帧只画占位,不先渲染任何聊天内容
-    if (lockEpoch != epoch) {
-        PrivacyFrame {
-            Spacer(Modifier.height(120.dp))
-            Text(tr(R.string.privacy_locked_title), style = MikaType.Title, color = c.ink)
-        }
-        return
-    }
-
-    fun handleAuth(result: PrivacyAuthResult) {
-        when (result) {
-            is PrivacyAuthResult.Unlocked -> {
-                val dek = result.dek
-                scope.launch {
-                    try {
-                        val loaded = withContext(Dispatchers.IO) {
-                            val db = PrivacyVault.open(context, dek)
-                            val loadedBinding = runCatching { modelStore.load(dek) }.getOrNull()
-                            db.conversations() to loadedBinding
-                        }
-                        conversations = loaded.first
-                        binding = loaded.second
-                        activeId = null
-                        messages = emptyList()
-                        chatTitle = ""
-                        input = ""
-                        modelError = null
-                        authError = null
-                        busy = false
-                        stage = PrivacyStage.Home
-                    } catch (e: Exception) {
-                        PrivacySession.deactivate()
-                        PrivacyVault.close()
-                        busy = false
-                        stage = PrivacyStage.Unavailable
-                    } finally {
-                        PrivacyKdf.wipe(dek)
-                    }
-                }
-            }
-            is PrivacyAuthResult.WrongPassword -> {
-                busy = false
-                authError = if (result.remainingMs > 0) {
-                    tr(R.string.privacy_locked_out, secondsCeil(result.remainingMs))
-                } else tr(R.string.privacy_wrong_password)
-            }
-            is PrivacyAuthResult.LockedOut -> {
-                busy = false
-                authError = tr(R.string.privacy_locked_out, secondsCeil(result.remainingMs))
-            }
-            PrivacyAuthResult.NeedsSetup -> {
-                busy = false
-                stage = PrivacyStage.Setup
-                authError = null
-            }
-            is PrivacyAuthResult.Unavailable -> {
-                busy = false
-                stage = PrivacyStage.Unavailable
-                authError = tr(R.string.privacy_error_unavailable)
-            }
-            PrivacyAuthResult.PasswordTooShort -> {
-                busy = false
-                authError = tr(R.string.privacy_too_short)
-            }
-            PrivacyAuthResult.AlreadyConfigured -> {
-                busy = false
+    LaunchedEffect(Unit) {
+        val status = withContext(Dispatchers.IO) { controller.status() }
+        when {
+            status.unavailable -> showUnavailable(status.reason ?: "state_read_failed")
+            !status.initialized -> stage = PrivacyStage.Setup
+            else -> {
                 stage = PrivacyStage.Locked
-                authError = null
+                if (status.remainingMs > 0) authError = tr(R.string.privacy_locked_out, secondsCeil(status.remainingMs))
             }
         }
     }
 
-    fun submitSetup() {
-        if (busy) return
-        if (password.length < PrivacyController.MIN_PASSWORD_LENGTH) {
+    fun submit(setup: Boolean) {
+        if (busy || confirmReset || stage != (if (setup) PrivacyStage.Setup else PrivacyStage.Locked)) return
+        if (setup && password.length < PrivacyController.MIN_PASSWORD_LENGTH) {
             authError = tr(R.string.privacy_too_short)
             return
         }
-        if (password != confirm) {
+        if (setup && password != confirm) {
             authError = tr(R.string.privacy_mismatch)
             return
         }
-        val chars = password.toCharArray()
-        password = ""
-        confirm = ""
-        authError = null
-        busy = true
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    controller.setup(chars)
-                } finally {
-                    PrivacyKdf.wipe(chars)
-                }
-            }
-            handleAuth(result)
-        }
-    }
-
-    fun submitUnlock() {
-        if (busy) return
         if (password.isEmpty()) return
-        val chars = password.toCharArray()
-        password = ""
-        authError = null
         busy = true
+        authError = null
+        focus.clearFocus()
+        val generation = PrivacySession.generation
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    controller.unlock(chars)
-                } finally {
-                    PrivacyKdf.wipe(chars)
+            val chars = password.toCharArray()
+            try {
+                val (result, loaded) = withContext<Pair<PrivacyAuthResult, PrivacyHome?>>(Dispatchers.IO) {
+                    val auth = try {
+                        if (setup) controller.setup(chars, generation) else controller.unlock(chars, generation)
+                    } finally {
+                        PrivacyKdf.wipe(chars)
+                    }
+                    if (auth !is PrivacyAuthResult.Unlocked) return@withContext auth to null
+                    try {
+                        val db = PrivacyVault.open(context, auth.dek, generation)
+                        auth to PrivacyHome(db.conversations(), modelStore.load(auth.dek))
+                    } finally {
+                        PrivacyKdf.wipe(auth.dek)
+                    }
                 }
+                if (generation != PrivacySession.generation) return@launch
+                password = ""
+                confirm = ""
+                when (result) {
+                    is PrivacyAuthResult.Unlocked -> {
+                        val home = checkNotNull(loaded)
+                        conversations = home.chats
+                        binding = home.binding
+                        stage = PrivacyStage.Home
+                        android.util.Log.i("MikaPrivacy", "vault_ready")
+                    }
+                    is PrivacyAuthResult.WrongPassword -> {
+                        authError = if (result.remainingMs > 0) {
+                            tr(R.string.privacy_wrong_password) + " · " + tr(R.string.privacy_locked_out, secondsCeil(result.remainingMs))
+                        } else tr(R.string.privacy_attempts_left, result.attemptsLeft)
+                    }
+                    is PrivacyAuthResult.LockedOut -> authError = tr(R.string.privacy_locked_out, secondsCeil(result.remainingMs))
+                    PrivacyAuthResult.NeedsSetup -> {
+                        stage = PrivacyStage.Setup
+                        authError = tr(R.string.privacy_needs_setup)
+                    }
+                    PrivacyAuthResult.AlreadyConfigured -> {
+                        stage = PrivacyStage.Locked
+                        authError = tr(R.string.privacy_already_set)
+                    }
+                    PrivacyAuthResult.PasswordTooShort -> authError = tr(R.string.privacy_too_short)
+                    is PrivacyAuthResult.Unavailable -> showUnavailable(result.reason)
+                }
+            } catch (e: Exception) {
+                val code = failureReason(e, "db_open_failed")
+                privacyFailure(code, e)
+                if (generation != PrivacySession.generation) return@launch
+                dropSensitiveState()
+                showUnavailable(code)
+            } finally {
+                PrivacyKdf.wipe(chars)
+                busy = false
             }
-            handleAuth(result)
         }
     }
 
     fun doReset() {
+        if (busy) return
         confirmReset = false
         busy = true
         scope.launch {
-            withContext(Dispatchers.IO) { runCatching { controller.reset(context) } }
-            dropSensitiveState()
-            epoch = lockEpoch
-            stage = PrivacyStage.Setup
+            try {
+                withContext(Dispatchers.IO) { controller.reset(context) }
+                dropSensitiveState()
+                stage = PrivacyStage.Setup
+            } catch (e: Exception) {
+                privacyFailure("reset_failed", e)
+                dropSensitiveState()
+                showUnavailable("state_unwritable")
+            }
         }
     }
 
@@ -360,6 +345,9 @@ fun PrivacyRoot(lockEpoch: Int, onLeavePrivacy: () -> Unit) {
             val saved = withContext(Dispatchers.IO) {
                 try {
                     modelStore.save(acked, dek)
+                } catch (e: Exception) {
+                    privacyFailure("binding_save", e)
+                    false
                 } finally {
                     PrivacyKdf.wipe(dek)
                 }
@@ -497,7 +485,7 @@ fun PrivacyRoot(lockEpoch: Int, onLeavePrivacy: () -> Unit) {
             }
         }
 
-        PrivacyStage.Setup -> PrivacyFrame {
+        PrivacyStage.Setup -> PrivacyFrame(scrollable = true) {
             Spacer(Modifier.height(36.dp))
             Text(tr(R.string.privacy_setup_title), style = MikaType.Title, color = c.ink)
             Spacer(Modifier.height(8.dp))
@@ -505,8 +493,10 @@ fun PrivacyRoot(lockEpoch: Int, onLeavePrivacy: () -> Unit) {
             Spacer(Modifier.height(20.dp))
             MikaTextField(
                 value = password,
-                onValueChange = { password = it.take(128) },
+                onValueChange = { if (!busy) password = it.take(128) },
                 modifier = Modifier.fillMaxWidth().testTag("privacy-setup-password"),
+                enabled = !busy,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 label = { Text(tr(R.string.privacy_password)) },
                 singleLine = true,
                 secret = true,
@@ -514,58 +504,62 @@ fun PrivacyRoot(lockEpoch: Int, onLeavePrivacy: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             MikaTextField(
                 value = confirm,
-                onValueChange = { confirm = it.take(128) },
+                onValueChange = { if (!busy) confirm = it.take(128) },
                 modifier = Modifier.fillMaxWidth().testTag("privacy-setup-confirm"),
+                enabled = !busy,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit(true) }),
                 label = { Text(tr(R.string.privacy_confirm)) },
                 singleLine = true,
                 secret = true,
             )
+            if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = c.accent)
             authError?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(it, Modifier.testTag("privacy-auth-error"), style = MikaType.Caption, color = c.bad)
             }
             Spacer(Modifier.height(16.dp))
-            MikaButton(text = tr(R.string.privacy_set), onClick = { submitSetup() }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(48.dp).testTag("privacy-setup-submit"))
+            MikaButton(text = tr(R.string.privacy_set), onClick = { submit(true) }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(48.dp).testTag("privacy-setup-submit"))
             Spacer(Modifier.height(8.dp))
             TextButton(onClick = onLeavePrivacy) { Text(tr(R.string.privacy_leave)) }
         }
 
-        PrivacyStage.Locked -> PrivacyFrame {
+        PrivacyStage.Locked -> PrivacyFrame(scrollable = true) {
             Spacer(Modifier.height(110.dp))
             Text(tr(R.string.privacy_locked_title), style = MikaType.Title, color = c.ink)
             Spacer(Modifier.height(16.dp))
             MikaTextField(
                 value = password,
-                onValueChange = { password = it.take(128) },
+                onValueChange = { if (!busy) password = it.take(128) },
                 modifier = Modifier.fillMaxWidth().testTag("privacy-unlock-password"),
+                enabled = !busy,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit(false) }),
                 label = { Text(tr(R.string.privacy_password)) },
                 singleLine = true,
                 secret = true,
             )
+            if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = c.accent)
             authError?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(it, Modifier.testTag("privacy-auth-error"), style = MikaType.Caption, color = c.bad)
             }
             Spacer(Modifier.height(16.dp))
-            MikaButton(text = tr(R.string.privacy_unlock), onClick = { submitUnlock() }, enabled = !busy && password.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(48.dp).testTag("privacy-unlock-submit"))
+            MikaButton(text = tr(R.string.privacy_unlock), onClick = { submit(false) }, enabled = !busy && password.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(48.dp).testTag("privacy-unlock-submit"))
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { confirmReset = true }) {
+            TextButton(enabled = !busy, onClick = { confirmReset = true }) {
                 Text(tr(R.string.privacy_reset), color = c.bad)
             }
             TextButton(onClick = onLeavePrivacy) { Text(tr(R.string.privacy_leave)) }
         }
 
-        PrivacyStage.Unavailable -> PrivacyFrame {
+        PrivacyStage.Unavailable -> PrivacyFrame(scrollable = true) {
             Spacer(Modifier.height(72.dp))
-            Text(tr(R.string.privacy_key_unavailable_title), style = MikaType.Title, color = c.bad)
+            Text(authError.orEmpty(), Modifier.testTag("privacy-auth-error"), style = MikaType.Title, color = c.bad)
             Spacer(Modifier.height(8.dp))
-            Text(tr(R.string.privacy_key_unavailable_body), style = MikaType.Caption, color = c.ink2)
-            authError?.let {
-                Spacer(Modifier.height(8.dp))
-                Text(it, style = MikaType.Caption, color = c.ink3)
-            }
+            Text(tr(R.string.privacy_retry_hint), style = MikaType.Caption, color = c.ink2)
             Spacer(Modifier.height(20.dp))
-            MikaButton(text = tr(R.string.privacy_reset), onClick = { confirmReset = true }, modifier = Modifier.fillMaxWidth().height(48.dp))
+            MikaButton(text = tr(R.string.privacy_reset), enabled = !busy, onClick = { confirmReset = true }, modifier = Modifier.fillMaxWidth().height(48.dp))
             Spacer(Modifier.height(8.dp))
             TextButton(onClick = onLeavePrivacy) { Text(tr(R.string.privacy_leave)) }
         }
@@ -760,6 +754,15 @@ fun PrivacyRoot(lockEpoch: Int, onLeavePrivacy: () -> Unit) {
         }
     }
 
+    LaunchedEffect(confirmReset, confirmLeave, confirmDelete) {
+        val dialog = when {
+            confirmReset -> "reset"
+            confirmLeave -> "leave"
+            confirmDelete != null -> "delete"
+            else -> return@LaunchedEffect
+        }
+        android.util.Log.i("MikaPrivacy", "dialog=$dialog")
+    }
     if (confirmReset) {
         MikaDialog(
             onDismissRequest = { confirmReset = false },
@@ -800,14 +803,15 @@ fun PrivacyRoot(lockEpoch: Int, onLeavePrivacy: () -> Unit) {
 }
 
 @Composable
-private fun PrivacyFrame(content: @Composable ColumnScope.() -> Unit) {
+private fun PrivacyFrame(scrollable: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val c = MikaTheme.colors
     // 手机占满,平板/折叠屏限制在 720dp 内并居中,避免一行文字被拉得过长
     Box(Modifier.fillMaxSize().background(c.bg), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.fillMaxSize().widthIn(max = 720.dp)
                 .statusBarsPadding().navigationBarsPadding().imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
             content = content,
         )
     }

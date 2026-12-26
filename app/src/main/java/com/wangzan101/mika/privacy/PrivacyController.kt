@@ -14,11 +14,12 @@ data class PrivacyStatus(
     /** 锁状态/设备密钥读不出来:fail-closed,只能用户主动重置。 */
     val unavailable: Boolean,
     val corrupt: Boolean,
+    val reason: String? = null,
 )
 
 sealed interface PrivacyAuthResult {
     data class Unlocked(val dek: ByteArray) : PrivacyAuthResult
-    data class WrongPassword(val remainingMs: Long) : PrivacyAuthResult
+    data class WrongPassword(val remainingMs: Long, val attemptsLeft: Int) : PrivacyAuthResult
     data class LockedOut(val remainingMs: Long) : PrivacyAuthResult
     data object NeedsSetup : PrivacyAuthResult
     data class Unavailable(val reason: String) : PrivacyAuthResult
@@ -67,9 +68,20 @@ class PrivacyController internal constructor(
     private val mutex = Mutex()
 
     /** 锁状态文件是否已存在;检查本身出错时按「存在」处理,继续走只取已有密钥的 fail-closed 路径。 */
-    private fun lockStateExists(): Boolean = runCatching { hasLockState() }.getOrDefault(true)
+    private fun lockStateExists(): Boolean = runCatching { hasLockState() }.onFailure { privacyFailure("state_probe", it) }.getOrDefault(true)
 
-    suspend fun status(): PrivacyStatus {
+    private fun unavailable(operation: String, error: Exception, fallback: String): PrivacyAuthResult.Unavailable {
+        privacyFailure(operation, error)
+        return PrivacyAuthResult.Unavailable(failureReason(error, fallback))
+    }
+
+    private fun activate(generation: Long, dek: ByteArray): PrivacyAuthResult {
+        if (PrivacySession.activateIfCurrent(generation, dek)) return PrivacyAuthResult.Unlocked(dek)
+        PrivacyKdf.wipe(dek)
+        return PrivacyAuthResult.Unavailable("session_locked")
+    }
+
+    suspend fun status(): PrivacyStatus = mutex.withLock {
         if (!lockStateExists()) {
             // 从未设密:不读 Keystore、不生成密钥,让界面进「首次设密」。
             return PrivacyStatus(
@@ -80,10 +92,10 @@ class PrivacyController internal constructor(
         val state = try {
             openStore().read()
         } catch (e: Exception) {
-            val corrupt = e is androidx.datastore.core.CorruptionException || e.cause is androidx.datastore.core.CorruptionException
+            val reason = unavailable("status_read", e, "state_read_failed").reason
             return PrivacyStatus(
                 initialized = false, active = PrivacySession.active, failedAttempts = 0, remainingMs = 0L,
-                unavailable = true, corrupt = corrupt,
+                unavailable = true, corrupt = reason == "data_corrupt", reason = reason,
             )
         }
         val remaining = PrivacyLockout.remainingMs(state, clock())
@@ -97,18 +109,18 @@ class PrivacyController internal constructor(
         )
     }
 
-    suspend fun setup(password: CharArray): PrivacyAuthResult = mutex.withLock {
+    suspend fun setup(password: CharArray, generation: Long = PrivacySession.generation): PrivacyAuthResult = mutex.withLock {
         if (password.size < MIN_PASSWORD_LENGTH) return PrivacyAuthResult.PasswordTooShort
         // 首次 setup(锁状态文件不存在且别名缺失)才允许补齐/生成锁密钥;文件已存在只取已有密钥。
         val store = try {
             openStoreForSetup()
         } catch (e: Exception) {
-            return PrivacyAuthResult.Unavailable("key_unavailable")
+            return unavailable("setup_store", e, "key_unavailable")
         }
         val current = try {
             store.read()
         } catch (e: Exception) {
-            return PrivacyAuthResult.Unavailable("data_corrupt")
+            return unavailable("setup_read", e, "data_corrupt")
         }
         // 已设密:在生成任何 DEK 之前退出(重复 setup 绝不生成/覆盖)。
         if (current.initialized) return PrivacyAuthResult.AlreadyConfigured
@@ -116,31 +128,30 @@ class PrivacyController internal constructor(
         val created = try {
             PrivacyEnvelope.create(password, iterations, dekAeadForSetup(), now)
         } catch (e: Exception) {
-            return PrivacyAuthResult.Unavailable("key_unavailable")
+            return unavailable("setup_envelope", e, "key_unavailable")
         }
         val (state, dek) = created
         try {
             store.update { old -> state.copy(modelBindingJson = old.modelBindingJson) }
         } catch (e: Exception) {
             PrivacyKdf.wipe(dek)
-            return PrivacyAuthResult.Unavailable("state_unwritable")
+            return unavailable("setup_write", e, "state_unwritable")
         }
-        PrivacySession.activate(dek)
-        PrivacyAuthResult.Unlocked(dek)
+        activate(generation, dek)
     }
 
-    suspend fun unlock(password: CharArray): PrivacyAuthResult = mutex.withLock {
+    suspend fun unlock(password: CharArray, generation: Long = PrivacySession.generation): PrivacyAuthResult = mutex.withLock {
         if (!lockStateExists()) return PrivacyAuthResult.NeedsSetup
         // 已有数据:只用已经存在的锁密钥,缺失或取不出就 fail-closed,绝不生成/覆盖。
         val store = try {
             openStore()
         } catch (e: Exception) {
-            return PrivacyAuthResult.Unavailable("key_unavailable")
+            return unavailable("unlock_store", e, "key_unavailable")
         }
         val state = try {
             store.read()
         } catch (e: Exception) {
-            return PrivacyAuthResult.Unavailable("data_corrupt")
+            return unavailable("unlock_read", e, "data_corrupt")
         }
         if (!state.initialized) return PrivacyAuthResult.NeedsSetup
         val now = clock()
@@ -152,12 +163,12 @@ class PrivacyController internal constructor(
         val aead = try {
             dekAead()
         } catch (e: Exception) {
-            return PrivacyAuthResult.Unavailable("key_unavailable")
+            return unavailable("unlock_key", e, "key_unavailable")
         }
 
         // 先落盘本次失败(次数+阈值冷却),再跑 KDF:进程被杀/强停也吃不掉这次失败。
         val failed = PrivacyLockout.nextAfterFailure(state, now)
-        runCatching {
+        try {
             store.update { current ->
                 if (current.initialized) current.copy(
                     failedAttempts = failed.failedAttempts,
@@ -165,17 +176,36 @@ class PrivacyController internal constructor(
                     lastFailedAtMs = failed.lastFailedAtMs,
                 ) else current
             }
+        } catch (e: Exception) {
+            return unavailable("attempt_write", e, "state_unwritable")
         }
         val dek = try {
             PrivacyEnvelope.unlock(password, state, aead)
         } catch (e: WrongPasswordException) {
-            return PrivacyAuthResult.WrongPassword(PrivacyLockout.remainingMs(failed, now))
+            privacyFailure("wrong_password", e)
+            return PrivacyAuthResult.WrongPassword(
+                PrivacyLockout.remainingMs(failed, now),
+                (PrivacyLockout.FIRST_COOLDOWN - failed.failedAttempts).coerceAtLeast(0),
+            )
         } catch (e: Exception) {
-            return PrivacyAuthResult.Unavailable("key_unavailable")
+            // Device decryption failed after verification. Undo only our provisional attempt.
+            val result = unavailable("unlock_envelope", e, "key_unavailable")
+            try {
+                store.update { current ->
+                    if (current == failed) state else current
+                }
+            } catch (write: Exception) {
+                return unavailable("attempt_restore", write, "state_unwritable")
+            }
+            return result
         }
-        runCatching { store.update { PrivacyLockout.cleared(it) } }
-        PrivacySession.activate(dek)
-        PrivacyAuthResult.Unlocked(dek)
+        try {
+            store.update { PrivacyLockout.cleared(it) }
+        } catch (e: Exception) {
+            PrivacyKdf.wipe(dek)
+            return unavailable("attempt_clear", e, "state_unwritable")
+        }
+        activate(generation, dek)
     }
 
     /** 改密:旧密码验证通过后重新包 DEK(数据库不用重加密);失败不改状态,只取已有密钥、绝不生成。 */
@@ -185,11 +215,13 @@ class PrivacyController internal constructor(
         val store = try {
             openStore()
         } catch (e: Exception) {
+            privacyFailure("change_password", e)
             return false
         }
         val state = try {
             store.read()
         } catch (e: Exception) {
+            privacyFailure("change_password", e)
             return false
         }
         if (!state.initialized) return false
@@ -198,9 +230,10 @@ class PrivacyController internal constructor(
         val updated = try {
             PrivacyEnvelope.changePassword(oldPassword, newPassword, state, dekAead(), now)
         } catch (e: Exception) {
+            privacyFailure("change_password", e)
             return false
         }
-        runCatching { store.update { updated } }.isSuccess
+        runCatching { store.update { updated } }.onFailure { privacyFailure("change_write", it) }.isSuccess
     }
 
     /** 立即上锁:清 DEK、置 Session 非激活;不删数据、不弹通知。 */
@@ -219,7 +252,8 @@ class PrivacyController internal constructor(
         return try {
             openStore().read()
         } catch (e: Exception) {
-            null
+            privacyFailure("state_read", e)
+            throw PrivacyStateReadException(e)
         }
     }
 
@@ -230,6 +264,7 @@ class PrivacyController internal constructor(
             openStore().update { it.copy(modelBindingJson = json) }
             true
         } catch (e: Exception) {
+            privacyFailure("binding_write", e)
             false
         }
     }
