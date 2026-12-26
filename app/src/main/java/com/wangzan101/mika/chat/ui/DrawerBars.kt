@@ -225,7 +225,7 @@ internal fun NavEntry(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(text, style = MikaType.Body, color = c.ink, maxLines = 1, softWrap = false)
             if (dot) {
-                Box(Modifier.size(8.dp).background(c.bad, CircleShape).testTag(drawer-nav-dot))
+                Box(Modifier.size(8.dp).background(c.bad, CircleShape).testTag("drawer-nav-dot"))
             }
         }
     }

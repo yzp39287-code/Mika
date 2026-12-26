@@ -252,6 +252,7 @@ fun SettingsScreen(
                         android.content.Intent(context, com.wangzan101.mika.privacy.PrivacyChatActivity::class.java),
                     )
                 }
+                Unit
             },
         )
         SettingsPage.Advanced -> AdvancedSettingsContent(

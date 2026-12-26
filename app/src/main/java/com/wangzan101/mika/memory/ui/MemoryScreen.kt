@@ -77,7 +77,7 @@ internal fun rememberMemoryViewModel(runtime: MemoryRuntime): State<MemoryViewMo
                 onForgotten = { id -> runtime.scope.launch(Dispatchers.IO) { runtime.stripMemory(setOf(id)) } },
                 runnableScripts = bundled.runnableScripts(),
                 builtinSkillNames = bundled.items.map { it.name }.toSet(),
-                onSkillRetired = { app.teach.forget(it) },
+                onSkillRetired = {},
             )
         }
     }

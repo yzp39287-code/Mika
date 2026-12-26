@@ -23,20 +23,22 @@ object PrivacySecretBox {
     }
 
     /** 解不开返回 null;调用方只显示“需要重新填写”,不把异常原文写日志。 */
-    fun open(dek: ByteArray, sealed: String, aad: String): ByteArray? = try {
-        val raw = PrivacyEnvelope.unb64(sealed)
-        if (raw.size <= NONCE_BYTES) return null
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            SecretKeySpec(dek, "AES"),
-            GCMParameterSpec(TAG_BITS, raw.copyOfRange(0, NONCE_BYTES)),
-        )
-        cipher.updateAAD(aad.toByteArray(Charsets.UTF_8))
-        cipher.doFinal(raw.copyOfRange(NONCE_BYTES, raw.size))
-    } catch (e: GeneralSecurityException) {
-        null
-    } catch (e: IllegalArgumentException) {
-        null
+    fun open(dek: ByteArray, sealed: String, aad: String): ByteArray? {
+        return try {
+            val raw = PrivacyEnvelope.unb64(sealed)
+            if (raw.size <= NONCE_BYTES) return null
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                SecretKeySpec(dek, "AES"),
+                GCMParameterSpec(TAG_BITS, raw.copyOfRange(0, NONCE_BYTES)),
+            )
+            cipher.updateAAD(aad.toByteArray(Charsets.UTF_8))
+            cipher.doFinal(raw.copyOfRange(NONCE_BYTES, raw.size))
+        } catch (e: GeneralSecurityException) {
+            null
+        } catch (e: IllegalArgumentException) {
+            null
+        }
     }
 }

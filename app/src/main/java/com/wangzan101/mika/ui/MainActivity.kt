@@ -1031,7 +1031,7 @@ private fun MikaRoot(
                     operationRun = app.taskState::run,
                     chatActive = chatNav.current == Route.Chat,
                     // 平板:侧栏顶部「对话 / 干事」区切换(手机在底部 ZoneTabBar,抽屉里不再放一份)
-                    zoneBar = if (permanent) ({ ZoneSwitch(zone) { target -> switchZone(target) } }) else null,
+                    zoneBar = if (permanent) ({ ZoneSwitch(zone, onSelect = { target -> switchZone(target) }) }) else null,
                     content = { openDrawer ->
                         openDrawerAction[0] = openDrawer
                         movablePage(page)
@@ -1056,7 +1056,7 @@ private fun MikaRoot(
                         onOpenCalendar = { workUi.openCalendar(); workNav.reset() },
                         onAskMika = { text -> askMika(text) },
                         modifier = Modifier.width(adaptive.navigationWidth.dp),
-                        zoneBar = { ZoneSwitch(zone) { target -> switchZone(target) } },
+                        zoneBar = { ZoneSwitch(zone, onSelect = { target -> switchZone(target) }) },
                         selectedToday = workNav.current == Route.Work && !workUi.showingDetail,
                         calendarSelected = workUi.calendar,
                         onOpenToday = { workUi.openToday(); workNav.reset() },
