@@ -239,10 +239,10 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
         val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val lock = chatLocks.computeIfAbsent(id) { Mutex() }
             lock.withLock {
-                val prior = withContext(io) { runCatching { store.turns(id) }.getOrDefault(emptyList()) }
+                val prior = withContext(vm.io) { runCatching { store.turns(id) }.getOrDefault(emptyList()) }
                 if (prior.isEmpty() && store.title(id) == null && chatTitles.add(id)) {
                     // 标题仍按现有聊天入口起一次;用的是这条对话自己的模型,不会触发任何任务。
-                    scope.launch(io) { runCatching { vm.chatTitle(id, goal) } }
+                    scope.launch(vm.io) { runCatching { vm.chatTitle(id, goal) } }
                 }
                 brain.seed(prior)
                 val reply = StringBuilder()
@@ -321,7 +321,7 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
     }
 
     private suspend fun persistChat(id: String, epoch: Long, turn: Turn) {
-        withContext(io) { runCatching { store.append(id, turn, runEpoch = epoch) } }
+        withContext(vm.io) { runCatching { store.append(id, turn, runEpoch = epoch) } }
     }
 
     /**
