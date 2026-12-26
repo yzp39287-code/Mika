@@ -11,7 +11,6 @@ class FakeBuiltinShellControl(
     override val status = MutableStateFlow(initial)
     override val pairingDiscovery = MutableStateFlow<PairingDiscovery>(PairingDiscovery.Idle)
     val calls = mutableListOf<String>()
-    override var shizukuStart: Boolean = false
 
     override fun startDiscovery() {
         calls += "discover"

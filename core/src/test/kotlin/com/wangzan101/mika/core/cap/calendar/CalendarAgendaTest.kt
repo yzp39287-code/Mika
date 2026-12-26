@@ -318,7 +318,7 @@ class CalendarAgendaTest {
         assertEquals("10:00", card.items[1].endLabel)
         assertFalse(card.hasMore)
 
-        val many = (1..8).map { timed(it.toLong(), at(z, 12, 22, it + 8), at(z, 12, 22, it + 9), "e$it") }
+        val many = (1..8).map { timed(it.toLong(), at(z, 2026, 12, 22, it + 8), at(z, 2026, 12, 22, it + 9), "e$it") }
         val capped = CalendarAgenda.todayCard(CalendarAgenda.select(many, w, limit = 100), now)
         assertEquals(CalendarAgenda.TODAY_CARD_MAX, capped.items.size)
         assertEquals(8, capped.total)

@@ -19,7 +19,6 @@ class PhoneDataWriteTest {
             written += kind to args
             return buildJsonObject { put("ok", true) }
         }
-        override suspend fun sendSms(to: String, text: String, sim: String?) = error("no sms")
     }
     private val secureSetting = buildJsonObject {
         put("kind", "system_setting"); put("type", "secure"); put("target", "screensaver_enabled"); put("value", "0")

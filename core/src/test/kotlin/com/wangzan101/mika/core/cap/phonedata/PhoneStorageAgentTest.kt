@@ -35,7 +35,6 @@ class PhoneStorageAgentTest {
             }
 
             override suspend fun write(kind: String, args: JsonObject): JsonObject = error("read-only test")
-            override suspend fun sendSms(to: String, text: String, sim: String?): JsonObject = error("read-only test")
         }
         val model = fakeModel {
             call("phone_data_read", "kind" to "app_storage", "limit" to 50)
