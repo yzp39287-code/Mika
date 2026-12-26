@@ -10,7 +10,19 @@ import xml.etree.ElementTree as ET
 
 
 def main(argv):
-    patterns = argv[1:] or ["app/build/test-results/testDebugUnitTest/*.xml"]
+    args = list(argv[1:])
+    offset = 0
+    limit = 10**9
+    patterns = []
+    i = 0
+    while i < len(args):
+        if args[i] == "--offset" and i + 1 < len(args):
+            offset = int(args[i + 1]); i += 2; continue
+        if args[i] == "--limit" and i + 1 < len(args):
+            limit = int(args[i + 1]); i += 2; continue
+        patterns.append(args[i]); i += 1
+    patterns = patterns or ["app/build/test-results/testDebugUnitTest/*.xml"]
+    lines_out = []
     for pattern in patterns:
         for path in sorted(glob.glob(pattern)):
             try:
@@ -26,7 +38,9 @@ def main(argv):
                     message = " ".join(message.split())[:300]
                     cls = case.attrib.get("classname", "?")
                     name = case.attrib.get("name", "?")
-                    print(f"{cls}.{name}: {message}")
+                    lines_out.append(f"{cls}.{name}: {message}")
+    for line in lines_out[offset:offset + limit]:
+        print(line)
 
 
 if __name__ == "__main__":

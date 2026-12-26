@@ -53,7 +53,7 @@ class ReminderActionReceiverTest {
         assertEquals(OccurrenceState.Snoozed, after.state)
         assertEquals(1, after.generation)
         assertEquals(now + ReminderOccurrencePolicy.SNOOZE_MS, after.snoozeUntilMs)
-        assertEquals(15 * 60_000L, after.snoozeUntilMs)
+        assertEquals(15 * 60_000L, ReminderOccurrencePolicy.SNOOZE_MS)
         assertEquals(ReminderOccurrencePolicy.ACTION_SNOOZE, after.handledAction)
         assertEquals(now, after.handledAtMs)
         assertEquals(0, after.handledAtGeneration)

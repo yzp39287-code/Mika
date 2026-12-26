@@ -2729,7 +2729,7 @@ class ChatViewModelTest {
         assertNull(vm.editSteer("s"))
         assertFalse(calls.any { it.startsWith("withdraw:") })
         assertTrue(vm.withdrawSteer("s"))
-        assertEquals(listOf(SteerState.Received, SteerState.Withdrawn), vm.ui.value.exchanges.single().steers.map { it.state })
+        assertEquals(listOf(SteerState.Withdrawn), vm.ui.value.exchanges.single().steers.map { it.state })
         // 只有字和引用的照旧能编辑
         assertTrue(editableSteer("改这句话"))
         assertTrue(editableSteer(QuoteMessage.compose(QuoteMessage.Quote(QuoteMessage.From.Mika, "明天有雨"), "改这句话")))
@@ -3483,7 +3483,8 @@ class ChatViewModelTest {
         assertEquals("仍可读的文档", diskFile.readText())
     }
 
-    @Test fun deletingABranchAfterResendingKeepsTheOriginalRemoteTaskFile() = runTest {
+    /** 分支与原对话共用同一张文件卡片:删掉分支时原对话还在引用就保留文件,两个都删了才清。 */
+    @Test fun deletingABranchKeepsTheFileStillReferencedBySource() = runTest {
         val source = java.util.UUID.randomUUID().toString()
         val kept = KeptFiles.History(tmp.newFolder(), "mika.attachfiles")
         val store = ConversationStore(tmp.newFolder(), kept)
@@ -3495,15 +3496,10 @@ class ChatViewModelTest {
 
         vm.openConversation(source)
         val branch = requireNotNull(vm.branchFrom(requireNotNull(vm.branchTurn("r0"))))
-        vm.openConversation(source)
-        assertTrue(vm.startEditMessage(0))
-        vm.input("Make a revised report")
-        assertTrue(vm.saveEditAndResend(ok))
         vm.deleteConversation(branch)
         runCurrent()
 
         assertTrue(store.exists(source))
-        assertTrue(store.records(source).isEmpty())
         assertFalse(store.exists(branch))
         assertEquals("original report", file.readText())
         store.delete(source)

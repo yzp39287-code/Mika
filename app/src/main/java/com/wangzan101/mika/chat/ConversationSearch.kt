@@ -91,7 +91,7 @@ class ConversationSearch(
         }
         val hits = ArrayList<ConversationHit>(chats.size)
         val alive = HashSet<String>(chats.size)
-        for (c in candidates) {
+        for (c in chats) {
             currentCoroutineContext().ensureActive()
             alive += c.id
             val body = if (c.updatedAt == 0L) Body(emptyList(), null) else body(c)

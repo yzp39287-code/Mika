@@ -36,11 +36,16 @@ class OriginCapabilitiesTest {
         assertFalse(OriginCapabilities.of(RunProvenance(RunOrigin.Child)).calendar)
     }
 
-    @Test fun channelsScheduleAndMcpChildAgents() {
+    /** 建/管定时只给机主自己的非定时来源任务;子代理与定时任务本身不给;非机主来源(含 MCP)一律没有额外能力。 */
+    @Test fun scheduleAndChildAgentsFollowOwnerTaskRules() {
         assertTrue(OriginCapabilities.of(RunProvenance(RunOrigin.Channel)).schedule)
-        assertTrue(OriginCapabilities.of(RunProvenance(RunOrigin.Channel, groupChat = true)).scheduleAdmin)
+        assertTrue(OriginCapabilities.of(RunProvenance(RunOrigin.Channel)).scheduleAdmin)
+        assertFalse(OriginCapabilities.of(RunProvenance(RunOrigin.Channel, groupChat = true)).schedule)
         assertFalse(OriginCapabilities.of(RunProvenance(RunOrigin.Trigger)).schedule)
+        assertFalse(OriginCapabilities.of(RunProvenance(RunOrigin.Trigger)).scheduleAdmin)
         assertFalse(OriginCapabilities.of(RunProvenance(RunOrigin.Child)).schedule)
-        assertTrue(OriginCapabilities.of(RunProvenance(RunOrigin.Mcp)).childAgents)
+        assertTrue(OriginCapabilities.of(RunProvenance(RunOrigin.Channel)).childAgents)
+        assertFalse(OriginCapabilities.of(RunProvenance(RunOrigin.Mcp)).childAgents)
+        assertFalse(OriginCapabilities.of(RunProvenance(RunOrigin.Mcp)).selfPort)
     }
 }

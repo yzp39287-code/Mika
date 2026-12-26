@@ -156,6 +156,7 @@ class BackupEngine(
          * `res/xml/data_extraction_rules.xml`、`backup_rules.xml` 里都要排除(BackupAliasRegistryTest 核对)。
          */
         internal val SECRET_FILES: Map<String, String> = mapOf(
+            "settings/device-access.bin" to "mika-device-access",
             "settings/net-proxy.bin" to "mika-net-proxy",
             "settings/container-proxy.bin" to "mika-container-proxy",
             "settings/decision-model.bin" to "mika-decision-key",

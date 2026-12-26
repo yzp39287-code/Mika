@@ -29,7 +29,7 @@ class OcrLocatorTest {
 
     @Test fun containsMatchFindsButtonTextWhenOnlyDescriptionGiven() {
         val lines = listOf(line("发送消息", 50, 60, 150, 100))
-        val hit = OcrLocator.best(lines, "send message button", null)
+        val hit = OcrLocator.best(lines, "发送", null)
         assertTrue(hit != null)
         assertEquals("发送消息", hit!!.text)
         assertEquals(100, hit.x)

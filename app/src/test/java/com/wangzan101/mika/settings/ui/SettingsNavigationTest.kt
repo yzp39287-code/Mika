@@ -24,7 +24,7 @@ class SettingsNavigationTest {
         val jump = SettingsJump(SettingsPage.PhoneOps, SettingsPage.Permissions)
         assertEquals(SettingsPage.PhoneOps, SettingsPage.Permissions.backTo(null, jump))
         assertEquals(SettingsPage.Home, SettingsPage.Permissions.backTo(null))
-        assertEquals(SettingsPage.Developer, SettingsPage.RunStats.backTo(null, SettingsJump(SettingsPage.PhoneOps, SettingsPage.RunStats)))
+        assertEquals(SettingsPage.Developer, SettingsPage.RunStats.backTo(null, SettingsJump(SettingsPage.Developer, SettingsPage.RunStats)))
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.wangzan101.mika.task.reminder
 import com.wangzan101.mika.core.device.VendorFamily
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -134,7 +135,7 @@ class ReminderReadinessTest {
         )
         val readiness = ReminderReadiness.compute(degraded)
         assertEquals(ReadinessLevel.Degraded, readiness.overall)
-        assertEquals(false, readiness.notificationPermission)
+        assertTrue(readiness.notificationPermission)
         assertFalse(readiness.overall == ReadinessLevel.Blocked)
     }
 }

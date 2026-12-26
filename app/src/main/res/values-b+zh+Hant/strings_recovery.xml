@@ -4,7 +4,7 @@
     <string name="rec_hint_xiaomi">小米、Redmi、POCO 手機：請到開發人員選項裡開啟「USB 偵錯（安全設定）」，再回來重試。</string>
     <string name="rec_hint_generic">請到開發人員選項裡找找和 USB 偵錯、權限監控相關的安全開關（例如「USB 偵錯（安全設定）」「禁止權限監控」），改成允許偵錯授權後再試。</string>
     <string name="rec_hint_vivo">vivo、iQOO 手機：請到開發人員選項裡開啟「USB 偵錯（安全設定）」並允許權限監控，再回來重試。</string>
-    <string name="rec_hint_oplus_restricted">OPPO、一加、realme 手機如果還攔住了側載應用的「受限設定」：到應用程式資訊右上角選單（或系統設定 › 安全性）裡，信任這個安裝包後為 Mika 允許受限設定。</string>
+    <string name="rec_hint_oplus_restricted">OPPO、一加、realme 手機如果還攔住了側載應用的「受限設定」：到應用程式資訊右上角選單（或系統安全性設定）裡，信任這個安裝包後為 Mika 允許受限設定。</string>
     <string name="rec_hint_vivo_restricted">vivo、iQOO 手機如果安裝或啟用側載應用被攔：先到應用程式資訊或系統設定裡為 Mika 允許受限設定，再回來配對。</string>
     <string name="rec_keep_oplus_autostart">OPPO / 一加 / realme：在應用程式資訊裡允許自啟動，並在電池 › 應用程式耗電管理裡允許背景活動。</string>
     <string name="rec_keep_oplus_battery">OPPO / 一加 / realme：把耗電管理設為「允許背景活動」，並在最近工作裡給 Mika 上鎖，避免被系統清掉。</string>

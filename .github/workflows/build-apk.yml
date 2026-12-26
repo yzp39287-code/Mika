@@ -100,13 +100,33 @@ jobs:
           ./gradlew :app:testDebugUnitTest --stacktrace --console=plain 2>&1 | tee app-test.log
 
       # 失败时把编译错误/测试失败摘要写进 job summary(公开可读),不用登录也能看到原因。
+      - name: Publish more app test failures
+        if: failure()
+        run: |
+          set -euo pipefail
+          if ls app/build/test-results/testDebugUnitTest/*.xml >/dev/null 2>&1; then
+            python3 tools/ci/test_failures.py --offset 10 --limit 10 'app/build/test-results/testDebugUnitTest/*.xml' | while IFS= read -r line; do
+              echo "::error title=app-test-fail::$line"
+            done || true
+          fi
+
+      - name: Publish remaining app test failures
+        if: failure()
+        run: |
+          set -euo pipefail
+          if ls app/build/test-results/testDebugUnitTest/*.xml >/dev/null 2>&1; then
+            python3 tools/ci/test_failures.py --offset 20 --limit 10 'app/build/test-results/testDebugUnitTest/*.xml' | while IFS= read -r line; do
+              echo "::error title=app-test-fail::$line"
+            done || true
+          fi
+
       - name: Publish app test failure diagnostics
         if: failure()
         run: |
           set -euo pipefail
           # 先把失败的用例发成 annotation(公开可读,不用登录);测试报告在失败时已写出
           if ls app/build/test-results/testDebugUnitTest/*.xml >/dev/null 2>&1; then
-            python3 tools/ci/test_failures.py 'app/build/test-results/testDebugUnitTest/*.xml' | head -n 12 | while IFS= read -r line; do
+            python3 tools/ci/test_failures.py --offset 0 --limit 10 'app/build/test-results/testDebugUnitTest/*.xml' | while IFS= read -r line; do
               echo "::error title=app-test-fail::$line"
             done || true
           fi
@@ -149,13 +169,33 @@ jobs:
           set -o pipefail
           ./gradlew :core:test --stacktrace --console=plain 2>&1 | tee core-test.log
 
+      - name: Publish more core test failures
+        if: failure()
+        run: |
+          set -euo pipefail
+          if ls core/build/test-results/test/*.xml >/dev/null 2>&1; then
+            python3 tools/ci/test_failures.py --offset 10 --limit 10 'core/build/test-results/test/*.xml' | while IFS= read -r line; do
+              echo "::error title=core-test-fail::$line"
+            done || true
+          fi
+
+      - name: Publish remaining core test failures
+        if: failure()
+        run: |
+          set -euo pipefail
+          if ls core/build/test-results/test/*.xml >/dev/null 2>&1; then
+            python3 tools/ci/test_failures.py --offset 20 --limit 10 'core/build/test-results/test/*.xml' | while IFS= read -r line; do
+              echo "::error title=core-test-fail::$line"
+            done || true
+          fi
+
       - name: Publish core test failure diagnostics
         if: failure()
         run: |
           set -euo pipefail
           # 先把失败的用例发成 annotation(公开可读,不用登录);测试报告在失败时已写出
           if ls core/build/test-results/test/*.xml >/dev/null 2>&1; then
-            python3 tools/ci/test_failures.py 'core/build/test-results/test/*.xml' | head -n 12 | while IFS= read -r line; do
+            python3 tools/ci/test_failures.py --offset 0 --limit 10 'core/build/test-results/test/*.xml' | while IFS= read -r line; do
               echo "::error title=core-test-fail::$line"
             done || true
           fi
