@@ -104,8 +104,20 @@ jobs:
         if: failure()
         run: |
           set -euo pipefail
+          # 先把失败的用例发成 annotation(公开可读,不用登录);测试报告在失败时已写出
+          if ls app/build/test-results/testDebugUnitTest/*.xml >/dev/null 2>&1; then
+            python3 tools/ci/test_failures.py 'app/build/test-results/testDebugUnitTest/*.xml' | head -n 12 | while IFS= read -r line; do
+              echo "::error title=app-test-fail::$line"
+            done || true
+          fi
           {
             echo '### App unit test failure diagnostics'
+            if ls app/build/test-results/testDebugUnitTest/*.xml >/dev/null 2>&1; then
+              echo '#### Failed tests'
+              echo '```'
+              python3 tools/ci/test_failures.py 'app/build/test-results/testDebugUnitTest/*.xml' | head -n 80 || true
+              echo '```'
+            fi
             if [ -f app-test.log ]; then
               echo '#### Kotlin / Gradle errors'
               echo '```'
@@ -141,8 +153,20 @@ jobs:
         if: failure()
         run: |
           set -euo pipefail
+          # 先把失败的用例发成 annotation(公开可读,不用登录);测试报告在失败时已写出
+          if ls core/build/test-results/test/*.xml >/dev/null 2>&1; then
+            python3 tools/ci/test_failures.py 'core/build/test-results/test/*.xml' | head -n 12 | while IFS= read -r line; do
+              echo "::error title=core-test-fail::$line"
+            done || true
+          fi
           {
             echo '### Core test failure diagnostics'
+            if ls core/build/test-results/test/*.xml >/dev/null 2>&1; then
+              echo '#### Failed tests'
+              echo '```'
+              python3 tools/ci/test_failures.py 'core/build/test-results/test/*.xml' | head -n 80 || true
+              echo '```'
+            fi
             if [ -f core-test.log ]; then
               echo '#### Kotlin / Gradle errors'
               echo '```'
