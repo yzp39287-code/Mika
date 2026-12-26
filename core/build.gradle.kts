@@ -147,3 +147,10 @@ tasks.test {
         outputs.upToDateWhen { false }
     }
 }
+
+// CI 传 -PtestLogStarted:把每个用例的开始/结果写进日志,用例卡住时从最后一条 STARTED 看得出卡在哪
+if (project.hasProperty("testLogStarted")) {
+    tasks.withType<Test>().configureEach {
+        testLogging { events("started", "failed", "skipped") }
+    }
+}

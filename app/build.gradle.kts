@@ -28,8 +28,8 @@ android {
         buildConfigField("boolean", "ADB_LOGS", "false")
     }
 
-    // 保留的原生库(ML Kit / SQLCipher)不再需要从 nativeLibraryDir 直接执行,统一走默认压缩打包;
-    // 不使用旧式“安装时解压”打包,16 KB 页对齐由 CI 的 zipalign -P 16 与 check_16kb.py 共同把关。
+    // 保留的原生库(ML Kit / SQLCipher)不再需要从 nativeLibraryDir 直接执行,按 AGP 默认方式打包:
+    // .so 不压缩、由 AGP 8.5.1+ 按 16 KB 页对齐写入 APK;16 KB 由 CI 的 zipalign -P 16 与 check_16kb.py 共同把关。
 
     // 发布用的包(perf、release)按架构再出一份:除了全架构包,另出只带 arm64-v8a 原生库的小包。
     // 两个包代码、资源、版本号、签名都一样,只差 lib/ 下的其他架构;各自是完整 APK,不是一起安装的拆分包。
@@ -96,6 +96,8 @@ android {
     lint {
         baseline = file("lint-baseline.xml")
         lintConfig = file("lint.xml")
+        // CI 的失败诊断读 XML 报告,显式打开避免版本默认值变化
+        xmlReport = true
     }
 }
 

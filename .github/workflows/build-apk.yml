@@ -1,9 +1,10 @@
 name: Build Personal-Lite APK
 
 # 与仓库真实工具链对齐：Gradle 8.11.1 / AGP 8.7.3 / Kotlin 2.1.20 / compileSdk 36 / JDK 17。
-# 个人精简版无 Tailscale/Go 步骤；push 触发默认同时跑 :app:testDebugUnitTest 与 :core:test。
-# push 与手动触发默认都产出并行安装包（-PdevInstall，applicationId com.wangzan101.mika.dev）；
-# 手动触发仍可把 dev_install 设为 false，产出正式包名的 debug APK。
+# 个人精简版无 Tailscale/Go 步骤；push 触发默认跑 app 单测、构建 APK、16 KB 校验、Lint 与 core 单测。
+# 步骤顺序刻意把“构建 APK + 16 KB + 上传”放在 Lint / core 测试之前：core 测试失败或卡住时，
+# APK 与 16 KB 的验证结果仍然产出；core 测试步骤带 timeout-minutes 与 -PtestLogStarted，
+# 卡住时能看出停在哪个用例，并照常发布失败 annotation / 报告。
 on:
   workflow_dispatch:
     inputs:
@@ -20,9 +21,9 @@ on:
         type: boolean
         default: true
       run_lint:
-        description: "Run :app:lintDebug"
+        description: "Run :app:lintDebug (default on for push)"
         type: boolean
-        default: false
+        default: true
   push:
     branches: [feat/personal-lite]
     paths:
@@ -55,7 +56,7 @@ jobs:
       DEV_INSTALL: ${{ github.event_name != 'workflow_dispatch' || inputs.dev_install }}
       RUN_TESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
       RUN_CORE_TESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_core_tests }}
-      RUN_LINT: ${{ github.event_name == 'workflow_dispatch' && inputs.run_lint || 'false' }}
+      RUN_LINT: ${{ github.event_name != 'workflow_dispatch' || inputs.run_lint }}
       # 可选：把固定 debug keystore 的 base64 放进 secret，解决“每次云端构建 debug 签名不同、无法覆盖安装”。
       MIKA_DEBUG_KEYSTORE_B64: ${{ secrets.MIKA_DEBUG_KEYSTORE_B64 }}
     steps:
@@ -94,14 +95,16 @@ jobs:
           chmod 600 "$HOME/.android/debug.keystore"
 
       - name: Run app unit tests
+        id: app-tests
         if: ${{ env.RUN_TESTS == 'true' }}
+        timeout-minutes: 20
         run: |
           set -o pipefail
           ./gradlew :app:testDebugUnitTest --stacktrace --console=plain 2>&1 | tee app-test.log
 
       # 失败时把编译错误/测试失败摘要写进 job summary(公开可读),不用登录也能看到原因。
       - name: Publish more app test failures
-        if: failure()
+        if: ${{ always() && steps.app-tests.outcome != 'success' && steps.app-tests.outcome != 'skipped' }}
         run: |
           set -euo pipefail
           if ls app/build/test-results/testDebugUnitTest/*.xml >/dev/null 2>&1; then
@@ -111,7 +114,7 @@ jobs:
           fi
 
       - name: Publish remaining app test failures
-        if: failure()
+        if: ${{ always() && steps.app-tests.outcome != 'success' && steps.app-tests.outcome != 'skipped' }}
         run: |
           set -euo pipefail
           if ls app/build/test-results/testDebugUnitTest/*.xml >/dev/null 2>&1; then
@@ -121,7 +124,7 @@ jobs:
           fi
 
       - name: Publish app test failure diagnostics
-        if: failure()
+        if: ${{ always() && steps.app-tests.outcome != 'success' && steps.app-tests.outcome != 'skipped' }}
         run: |
           set -euo pipefail
           # 先把失败的用例发成 annotation(公开可读,不用登录);测试报告在失败时已写出
@@ -163,79 +166,10 @@ jobs:
             done || true
           fi
 
-      - name: Run core tests
-        if: ${{ env.RUN_CORE_TESTS == 'true' }}
-        run: |
-          set -o pipefail
-          ./gradlew :core:test --stacktrace --console=plain 2>&1 | tee core-test.log
-
-      - name: Publish more core test failures
-        if: failure()
-        run: |
-          set -euo pipefail
-          if ls core/build/test-results/*/*.xml >/dev/null 2>&1; then
-            python3 tools/ci/test_failures.py --offset 10 --limit 10 'core/build/test-results/*/*.xml' | while IFS= read -r line; do
-              echo "::error title=core-test-fail::$line"
-            done || true
-          fi
-
-      - name: Publish remaining core test failures
-        if: failure()
-        run: |
-          set -euo pipefail
-          if ls core/build/test-results/*/*.xml >/dev/null 2>&1; then
-            python3 tools/ci/test_failures.py --offset 20 --limit 10 'core/build/test-results/*/*.xml' | while IFS= read -r line; do
-              echo "::error title=core-test-fail::$line"
-            done || true
-          fi
-
-      - name: Publish core test failure diagnostics
-        if: failure()
-        run: |
-          set -euo pipefail
-          # 先把失败的用例发成 annotation(公开可读,不用登录);测试报告在失败时已写出
-          if ls core/build/test-results/*/*.xml >/dev/null 2>&1; then
-            python3 tools/ci/test_failures.py --offset 0 --limit 10 'core/build/test-results/*/*.xml' | while IFS= read -r line; do
-              echo "::error title=core-test-fail::$line"
-            done || true
-          fi
-          {
-            echo '### Core test failure diagnostics'
-            if ls core/build/test-results/*/*.xml >/dev/null 2>&1; then
-              echo '#### Failed tests'
-              echo '```'
-              python3 tools/ci/test_failures.py 'core/build/test-results/*/*.xml' | head -n 80 || true
-              echo '```'
-            fi
-            if [ -f core-test.log ]; then
-              echo '#### Kotlin / Gradle errors'
-              echo '```'
-              grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference|> Task .* FAILED|[A-Za-z0-9_]+\\.java:[0-9]+: error:|^  symbol:|^  location:)' core-test.log | head -n 80 || true
-              echo '```'
-              echo '#### Log tail'
-              echo '```'
-              tail -n 120 core-test.log || true
-              echo '```'
-            else
-              echo 'core-test.log not found.'
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ -f core-test.log ]; then
-            grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference|> Task .* FAILED|[A-Za-z0-9_]+\\.java:[0-9]+: error:|^  symbol:|^  location:)' core-test.log | head -n 30 | while IFS= read -r line; do
-              line="${line//%/%25}"
-              echo "::error title=core-test::$line"
-            done || true
-            tail -n 25 core-test.log | while IFS= read -r line; do
-              line="${line//%/%25}"
-              echo "::error title=core-tail::$line"
-            done || true
-          fi
-
-      - name: Lint
-        if: ${{ env.RUN_LINT == 'true' }}
-        run: ./gradlew :app:lintDebug --stacktrace
-
+      # 先产出并校验 APK：后面的 Lint / core 测试无论失败还是卡住，都不影响这一份产物与 16 KB 结论。
       - name: Build debug APK
+        id: build-apk
+        timeout-minutes: 25
         run: |
           set -euo pipefail
           args=(:app:assembleDebug --stacktrace)
@@ -244,6 +178,8 @@ jobs:
           test -f app/build/outputs/apk/debug/app-debug.apk
 
       - name: Verify 16 KB page alignment and ZIP alignment
+        id: verify-16kb
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
@@ -290,8 +226,119 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+      - name: Lint
+        id: lint
+        if: ${{ env.RUN_LINT == 'true' }}
+        timeout-minutes: 15
+        run: ./gradlew :app:lintDebug --stacktrace --console=plain
+
+      - name: Publish lint errors
+        if: ${{ always() && steps.lint.outcome != 'success' && steps.lint.outcome != 'skipped' }}
+        run: |
+          set -euo pipefail
+          REPORT=app/build/reports/lint-results-debug.xml
+          if [ -f "$REPORT" ]; then
+            python3 tools/ci/lint_failures.py "$REPORT" | while IFS= read -r line; do
+              echo "::error title=lint::$line"
+            done || true
+            {
+              echo '### Lint errors'
+              echo '```'
+              python3 tools/ci/lint_failures.py "$REPORT" | head -n 80 || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "lint report not found: $REPORT (lint may not have run or failed before writing it)"
+          fi
+
+      - name: Run core tests
+        id: core-tests
+        # 前面任何一步失败也照跑 core 测试:一次运行同时拿到 Lint / APK 与 core 测试两边的结果
+        if: ${{ env.RUN_CORE_TESTS == 'true' && (success() || failure()) }}
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          ./gradlew :core:test -PtestLogStarted --stacktrace --console=plain 2>&1 | tee core-test.log
+
+      - name: Publish more core test failures
+        if: ${{ always() && steps.core-tests.outcome != 'success' && steps.core-tests.outcome != 'skipped' }}
+        run: |
+          set -euo pipefail
+          if ls core/build/test-results/*/*.xml >/dev/null 2>&1; then
+            python3 tools/ci/test_failures.py --offset 10 --limit 10 'core/build/test-results/*/*.xml' | while IFS= read -r line; do
+              echo "::error title=core-test-fail::$line"
+            done || true
+          fi
+
+      - name: Publish remaining core test failures
+        if: ${{ always() && steps.core-tests.outcome != 'success' && steps.core-tests.outcome != 'skipped' }}
+        run: |
+          set -euo pipefail
+          if ls core/build/test-results/*/*.xml >/dev/null 2>&1; then
+            python3 tools/ci/test_failures.py --offset 20 --limit 10 'core/build/test-results/*/*.xml' | while IFS= read -r line; do
+              echo "::error title=core-test-fail::$line"
+            done || true
+          fi
+
+      - name: Publish core test failure diagnostics
+        if: ${{ always() && steps.core-tests.outcome != 'success' && steps.core-tests.outcome != 'skipped' }}
+        run: |
+          set -euo pipefail
+          # 先把失败的用例发成 annotation(公开可读,不用登录);测试报告在失败时已写出
+          if ls core/build/test-results/*/*.xml >/dev/null 2>&1; then
+            python3 tools/ci/test_failures.py --offset 0 --limit 10 'core/build/test-results/*/*.xml' | while IFS= read -r line; do
+              echo "::error title=core-test-fail::$line"
+            done || true
+          fi
+          {
+            echo '### Core test failure diagnostics'
+            if ls core/build/test-results/*/*.xml >/dev/null 2>&1; then
+              echo '#### Failed tests'
+              echo '```'
+              python3 tools/ci/test_failures.py 'core/build/test-results/*/*.xml' | head -n 80 || true
+              echo '```'
+            fi
+            if [ -f core-test.log ]; then
+              echo '#### Kotlin / Gradle errors'
+              echo '```'
+              grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference|> Task .* FAILED|[A-Za-z0-9_]+\\.java:[0-9]+: error:|^  symbol:|^  location:)' core-test.log | head -n 80 || true
+              echo '```'
+              echo '#### Last test events (a hanging test ends with STARTED and no result)'
+              echo '```'
+              grep -E ' (STARTED|FAILED|PASSED|SKIPPED)$' core-test.log | tail -n 40 || true
+              echo '```'
+              echo '#### Log tail'
+              echo '```'
+              tail -n 120 core-test.log || true
+              echo '```'
+            else
+              echo 'core-test.log not found.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -f core-test.log ]; then
+            grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference|> Task .* FAILED|[A-Za-z0-9_]+\\.java:[0-9]+: error:|^  symbol:|^  location:)' core-test.log | head -n 30 | while IFS= read -r line; do
+              line="${line//%/%25}"
+              echo "::error title=core-test::$line"
+            done || true
+            grep -E ' (STARTED|FAILED|PASSED|SKIPPED)$' core-test.log | tail -n 15 | while IFS= read -r line; do
+              line="${line//%/%25}"
+              echo "::error title=core-test-event::$line"
+            done || true
+            tail -n 25 core-test.log | while IFS= read -r line; do
+              line="${line//%/%25}"
+              echo "::error title=core-tail::$line"
+            done || true
+          fi
+
       - name: Upload test reports on failure
-        if: failure()
+        if: >-
+          ${{ always() && (
+            steps.app-tests.outcome == 'failure' || steps.app-tests.outcome == 'cancelled' ||
+            steps.build-apk.outcome == 'failure' || steps.build-apk.outcome == 'cancelled' ||
+            steps.verify-16kb.outcome == 'failure' || steps.verify-16kb.outcome == 'cancelled' ||
+            steps.lint.outcome == 'failure' || steps.lint.outcome == 'cancelled' ||
+            steps.core-tests.outcome == 'failure' || steps.core-tests.outcome == 'cancelled'
+          ) }}
         uses: actions/upload-artifact@v7
         with:
           name: Mika-PersonalLite-test-results-${{ github.sha }}
@@ -299,6 +346,10 @@ jobs:
             app/build/test-results/testDebugUnitTest/
             app/build/reports/tests/testDebugUnitTest/
             app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
             core/build/test-results/
+            app-test.log
+            core-test.log
+            zipalign-16kb.log
           if-no-files-found: ignore
           retention-days: 7
