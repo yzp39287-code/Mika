@@ -1,5 +1,6 @@
 package com.wangzan101.mika.task
 
+import com.wangzan101.mika.cap.sandbox.SandboxStatus
 import com.wangzan101.mika.core.run.Attendance
 import com.wangzan101.mika.core.run.RunId
 import com.wangzan101.mika.core.run.RunOrigin
@@ -39,16 +40,18 @@ class AndroidDeviceFilesTest {
 
     /** 文件夹授权和设备文件同一个规则:受限任务要显式带 device_files 能力。 */
     @Test fun folderGrantsFollowTheSameRulesAsDeviceFiles() {
-        assertEquals(allowsDeviceFiles(spec()), allowsFolderGrants(spec()))
-        assertFalse(allowsFolderGrants(spec(capabilities = setOf("sandbox"))))
-        assertTrue(allowsFolderGrants(spec(capabilities = setOf("device_files"))))
-        assertTrue(allowsFolderGrants(spec(capabilities = setOf("device_files", "sandbox"))))
+        assertEquals(allowsDeviceFiles(spec()), allowsFolderGrants(SandboxStatus.Ready(), spec()))
+        assertFalse(allowsFolderGrants(SandboxStatus.Ready(), spec(capabilities = setOf("sandbox"))))
+        assertTrue(allowsFolderGrants(SandboxStatus.Ready(), spec(capabilities = setOf("device_files"))))
+        assertTrue(allowsFolderGrants(SandboxStatus.Ready(), spec(capabilities = setOf("device_files", "sandbox"))))
+        // 运行环境不支持时(Unsupported)文件夹授权也不可用
+        assertFalse(allowsFolderGrants(SandboxStatus.Unsupported("none"), spec(capabilities = setOf("device_files"))))
     }
 
     @Test fun folderGrantsUseTheSameOwnerTaskRulesAsCoreDeviceFiles() {
         // Owner tasks: phone UI, owner private channel, scheduled trigger.
         for (s in listOf(spec(), spec(RunOrigin.Channel), spec(RunOrigin.Trigger, readOnly = false)))
-            assertTrue("$s", allowsFolderGrants(s) && allowsDeviceFiles(s))
+            assertTrue("$s", allowsFolderGrants(SandboxStatus.Ready(), s) && allowsDeviceFiles(s))
         // Group chats, computer MCP tasks, and every child task (even of an owner task) never get device files.
         for (s in listOf(
             spec(RunOrigin.Channel, groupChat = true),
@@ -57,9 +60,9 @@ class AndroidDeviceFilesTest {
             spec(RunOrigin.Child, ownerParent = true),
             spec(RunOrigin.Child, ownerParent = true, capabilities = setOf("phone", "web", "sandbox")),
             spec(readOnly = true),
-        )) assertFalse("$s", allowsFolderGrants(s) || allowsDeviceFiles(s))
+        )) assertFalse("$s", allowsFolderGrants(SandboxStatus.Ready(), s) || allowsDeviceFiles(s))
         // A restricted run must opt into the device_files capability explicitly.
-        assertFalse(allowsFolderGrants(spec(capabilities = setOf("sandbox"))))
+        assertFalse(allowsFolderGrants(SandboxStatus.Ready(), spec(capabilities = setOf("sandbox"))))
         assertFalse(allowsDeviceFiles(spec(capabilities = setOf("sandbox"))))
         assertFalse(allowsDeviceFiles(spec(readOnly = true, capabilities = setOf("device_files"))))
     }

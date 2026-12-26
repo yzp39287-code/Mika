@@ -257,16 +257,13 @@ class ChatViewModelTest {
     }
 
     @Test fun submittingUnchangedTextClosesTheEditWithoutResending() = runTest {
-        for (spoken in listOf(null, "text")) {
-            val vm = editingVm(Turn("original text", "reply", "succeeded"))
-            if (spoken != null) vm.input("original")
-            vm.submitComposer(ok, spoken) { error("Unexpected edit confirmation") }
+        val vm = editingVm(Turn("original text", "reply", "succeeded"))
+        vm.submitComposer(ok) { error("Unexpected edit confirmation") }
 
-            assertNull(vm.ui.value.editing)
-            assertEquals("stashed draft", vm.ui.value.input)
-            assertEquals("original text", vm.ui.value.exchanges.single().goal)
-            assertTrue(calls.none { it.startsWith("start:") })
-        }
+        assertNull(vm.ui.value.editing)
+        assertEquals("stashed draft", vm.ui.value.input)
+        assertEquals("original text", vm.ui.value.exchanges.single().goal)
+        assertTrue(calls.none { it.startsWith("start:") })
     }
 
     @Test fun submittingChangedTextWithAReplyOrLaterTurnRequiresConfirmation() = runTest {
@@ -274,12 +271,12 @@ class ChatViewModelTest {
             listOf(Turn("original", "reply", "succeeded")),
             listOf(Turn("original", "", "succeeded"), Turn("later", "reply", "succeeded")),
         )
-        for (turns in histories) for (spoken in listOf(null, "change")) {
+        for (turns in histories) {
             val vm = editingVm(*turns.toTypedArray())
             val before = vm.ui.value
-            if (spoken == null) vm.input("original change")
+            vm.input("original change")
             var confirmations = 0
-            vm.submitComposer(ok, spoken) { confirmations++ }
+            vm.submitComposer(ok) { confirmations++ }
 
             assertEquals(1, confirmations)
             assertEquals(before.editing, vm.ui.value.editing)
@@ -290,32 +287,28 @@ class ChatViewModelTest {
     }
 
     @Test fun submittingChangedTextToTheLastUnansweredTurnReplacesIt() = runTest {
-        for (spoken in listOf(null, "change")) {
-            val vm = editingVm(Turn("original", "", "succeeded"))
-            if (spoken == null) vm.input("original change")
-            vm.submitComposer(ok, spoken) { error("Unexpected edit confirmation") }
+        val vm = editingVm(Turn("original", "", "succeeded"))
+        vm.input("original change")
+        vm.submitComposer(ok) { error("Unexpected edit confirmation") }
 
-            val replacement = vm.ui.value.exchanges.single()
-            assertEquals("original change", replacement.goal)
-            assertEquals(listOf("original"), replacement.editHistory)
-            assertNull(vm.ui.value.editing)
-            assertEquals("stashed draft", vm.ui.value.input)
-        }
+        val replacement = vm.ui.value.exchanges.single()
+        assertEquals("original change", replacement.goal)
+        assertEquals(listOf("original"), replacement.editHistory)
+        assertNull(vm.ui.value.editing)
+        assertEquals("stashed draft", vm.ui.value.input)
     }
 
     @Test fun blockedEditKeepsSubmittedTextWithoutRequestingConfirmation() = runTest {
-        for (spoken in listOf(null, "change")) {
-            val vm = editingVm(Turn("original", "reply", "succeeded"))
-            val before = vm.ui.value
-            active.value = listOf(requireNotNull(before.conversationId))
-            if (spoken == null) vm.input("original change")
-            vm.submitComposer(ok, spoken) { error("Unexpected edit confirmation") }
+        val vm = editingVm(Turn("original", "reply", "succeeded"))
+        val before = vm.ui.value
+        active.value = listOf(requireNotNull(before.conversationId))
+        vm.input("original change")
+        vm.submitComposer(ok) { error("Unexpected edit confirmation") }
 
-            assertEquals(before.editing, vm.ui.value.editing)
-            assertEquals(before.exchanges, vm.ui.value.exchanges)
-            assertEquals("original change", vm.ui.value.input)
-            assertTrue(calls.none { it.startsWith("start:") })
-        }
+        assertEquals(before.editing, vm.ui.value.editing)
+        assertEquals(before.exchanges, vm.ui.value.exchanges)
+        assertEquals("original change", vm.ui.value.input)
+        assertTrue(calls.none { it.startsWith("start:") })
     }
 
     @Test fun unsentNewConversationCanBeReopenedAndDeleted() = runTest {
