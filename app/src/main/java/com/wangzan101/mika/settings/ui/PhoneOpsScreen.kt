@@ -1,6 +1,5 @@
 package com.wangzan101.mika.settings.ui
 
-import com.wangzan101.mika.cap.phone.a11y.ScreenCaptureGuide
 
 import com.wangzan101.mika.ui.components.MikaSwitch
 import androidx.compose.ui.semantics.semantics

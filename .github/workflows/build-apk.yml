@@ -173,8 +173,8 @@ jobs:
         if: failure()
         run: |
           set -euo pipefail
-          if ls core/build/test-results/test/*.xml >/dev/null 2>&1; then
-            python3 tools/ci/test_failures.py --offset 10 --limit 10 'core/build/test-results/test/*.xml' | while IFS= read -r line; do
+          if ls core/build/test-results/*/*.xml >/dev/null 2>&1; then
+            python3 tools/ci/test_failures.py --offset 10 --limit 10 'core/build/test-results/*/*.xml' | while IFS= read -r line; do
               echo "::error title=core-test-fail::$line"
             done || true
           fi
@@ -183,8 +183,8 @@ jobs:
         if: failure()
         run: |
           set -euo pipefail
-          if ls core/build/test-results/test/*.xml >/dev/null 2>&1; then
-            python3 tools/ci/test_failures.py --offset 20 --limit 10 'core/build/test-results/test/*.xml' | while IFS= read -r line; do
+          if ls core/build/test-results/*/*.xml >/dev/null 2>&1; then
+            python3 tools/ci/test_failures.py --offset 20 --limit 10 'core/build/test-results/*/*.xml' | while IFS= read -r line; do
               echo "::error title=core-test-fail::$line"
             done || true
           fi
@@ -194,17 +194,17 @@ jobs:
         run: |
           set -euo pipefail
           # 先把失败的用例发成 annotation(公开可读,不用登录);测试报告在失败时已写出
-          if ls core/build/test-results/test/*.xml >/dev/null 2>&1; then
-            python3 tools/ci/test_failures.py --offset 0 --limit 10 'core/build/test-results/test/*.xml' | while IFS= read -r line; do
+          if ls core/build/test-results/*/*.xml >/dev/null 2>&1; then
+            python3 tools/ci/test_failures.py --offset 0 --limit 10 'core/build/test-results/*/*.xml' | while IFS= read -r line; do
               echo "::error title=core-test-fail::$line"
             done || true
           fi
           {
             echo '### Core test failure diagnostics'
-            if ls core/build/test-results/test/*.xml >/dev/null 2>&1; then
+            if ls core/build/test-results/*/*.xml >/dev/null 2>&1; then
               echo '#### Failed tests'
               echo '```'
-              python3 tools/ci/test_failures.py 'core/build/test-results/test/*.xml' | head -n 80 || true
+              python3 tools/ci/test_failures.py 'core/build/test-results/*/*.xml' | head -n 80 || true
               echo '```'
             fi
             if [ -f core-test.log ]; then
@@ -299,6 +299,6 @@ jobs:
             app/build/test-results/testDebugUnitTest/
             app/build/reports/tests/testDebugUnitTest/
             app/build/reports/lint-results-debug.html
-            core/build/test-results/test/
+            core/build/test-results/
           if-no-files-found: ignore
           retention-days: 7

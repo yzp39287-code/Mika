@@ -87,6 +87,8 @@ class PackageDependencyTest {
     private val capAllowed = setOf(
         "cap", "core", "R", "BuildConfig", "MikaApp", "diag", "i18n", "media", "settings", "device", "shell",
         "a11y", "assist", "sandbox", "setup", "web", "ui.theme",
+        // 隐私解锁态是横切的可见性真源:声屏/截屏/浮层/无障碍按它隐藏或跳过(P4)
+        "privacy",
     )
     private val appRef = Regex("""com\.wangzan101\.mika\.([A-Za-z_][A-Za-z0-9_]*(?:\.[a-z][a-z0-9_]*)*)""")
 
