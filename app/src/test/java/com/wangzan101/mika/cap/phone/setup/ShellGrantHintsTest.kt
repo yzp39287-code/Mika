@@ -25,19 +25,19 @@ class ShellGrantHintsTest {
     /** 配对阶段主动提示的厂商安全开关(OPPO/一加/realme 与 vivo/iQOO 各两条,其余为空用通用提示)。 */
     @Test
     fun pairingHintsCoverColorOsAndOriginOsWithoutBrandLiterals() {
-        val oplus = DeviceProfile.family(OPPO, OPPO)
+        val oplus = DeviceProfile.family("OPPO", "OPPO")
         assertEquals(listOf(R.string.rec_hint_oplus, R.string.rec_hint_oplus_restricted), ShellGrantHints.pairingHints(oplus))
-        val vivo = DeviceProfile.family(vivo, vivo)
+        val vivo = DeviceProfile.family("vivo", "vivo")
         assertEquals(listOf(R.string.rec_hint_vivo, R.string.rec_hint_vivo_restricted), ShellGrantHints.pairingHints(vivo))
-        assertEquals(listOf(R.string.rec_hint_xiaomi), ShellGrantHints.pairingHints(DeviceProfile.family(Xiaomi, Redmi)))
-        assertEquals(emptyList<Int>(), ShellGrantHints.pairingHints(DeviceProfile.family(Google, google)))
+        assertEquals(listOf(R.string.rec_hint_xiaomi), ShellGrantHints.pairingHints(DeviceProfile.family("Xiaomi", "Redmi")))
+        assertEquals(emptyList<Int>(), ShellGrantHints.pairingHints(DeviceProfile.family("Google", "google")))
     }
 
     /** 手动保活提示:两族各有自启动/后台耗电两条,其余给通用一条。 */
     @Test
     fun keepAliveHintsAreVendorAware() {
-        assertEquals(listOf(R.string.rec_keep_oplus_autostart, R.string.rec_keep_oplus_battery), ShellGrantHints.keepAliveHints(DeviceProfile.family(OnePlus, OnePlus)))
-        assertEquals(listOf(R.string.rec_keep_vivo_autostart, R.string.rec_keep_vivo_battery), ShellGrantHints.keepAliveHints(DeviceProfile.family(iQOO, iQOO)))
+        assertEquals(listOf(R.string.rec_keep_oplus_autostart, R.string.rec_keep_oplus_battery), ShellGrantHints.keepAliveHints(DeviceProfile.family("OnePlus", "OnePlus")))
+        assertEquals(listOf(R.string.rec_keep_vivo_autostart, R.string.rec_keep_vivo_battery), ShellGrantHints.keepAliveHints(DeviceProfile.family("iQOO", "iQOO")))
         assertEquals(listOf(R.string.rec_keep_generic), ShellGrantHints.keepAliveHints(DeviceProfile.family(null, null)))
     }
 }
