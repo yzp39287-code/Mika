@@ -16,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class GeminiModelTest {
     private lateinit var server: MockWebServer
@@ -36,7 +37,7 @@ class GeminiModelTest {
     private fun JsonObject.arr(k: String) = this[k]!!.jsonArray
     private fun JsonObject.obj(k: String) = this[k]!!.jsonObject
     private fun JsonObject.str(k: String) = this[k]!!.jsonPrimitive.content
-    private fun sentBody() = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+    private fun sentBody() = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
     private fun cand(parts: String, finish: String = "STOP") =
         """{"candidates":[{"content":{"role":"model","parts":$parts},"finishReason":"$finish"}]}"""
 
@@ -48,7 +49,7 @@ class GeminiModelTest {
             r.parts,
         )
         assertEquals(StopReason.ToolUse, r.stopReason)
-        val req = server.takeRequest()
+        val req = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("/v1beta/models/gemini-x:generateContent", req.path)
         assertEquals("gk", req.getHeader("x-goog-api-key"))
     }
@@ -57,14 +58,14 @@ class GeminiModelTest {
         server.enqueue(ok(cand("""[{"text":"ok"}]""")))
         GeminiModel(server.url("/google/v1beta/").toString(), "gk", "gemini-x", Capabilities(true, false, 1000000, false), OkHttpClient())
             .complete("s", user, emptyList())
-        assertEquals("/google/v1beta/models/gemini-x:generateContent", server.takeRequest().path)
+        assertEquals("/google/v1beta/models/gemini-x:generateContent", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
     }
 
     @Test fun streamingBaseUrlEndingInV1betaIsNotDoubled() = runTest {
         server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: " + cand("""[{"text":"ok"}]""") + "\n\n"))
         GeminiModel(server.url("/google/v1beta/").toString(), "gk", "gemini-x", Capabilities(true, false, 1000000, false), OkHttpClient())
             .completeStreaming("s", user, emptyList()) {}
-        assertEquals("/google/v1beta/models/gemini-x:streamGenerateContent?alt=sse", server.takeRequest().path)
+        assertEquals("/google/v1beta/models/gemini-x:streamGenerateContent?alt=sse", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
     }
 
     /** 密钥被拒的回调要带上 HTTP 状态码(接线处据此区分 429 冷却与 401/403 耗尽),并就地换下一把 key 重试。 */
@@ -81,8 +82,8 @@ class GeminiModelTest {
         )
         val r = m.complete("s", user, emptyList())
         assertEquals(listOf(Triple("gk-bad", null, 403)), rejected)
-        assertEquals("gk-bad", server.takeRequest().getHeader("x-goog-api-key"))
-        assertEquals("gk-good", server.takeRequest().getHeader("x-goog-api-key"))
+        assertEquals("gk-bad", server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("x-goog-api-key"))
+        assertEquals("gk-good", server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("x-goog-api-key"))
         assertEquals(listOf(Part.Text("ok")), r.parts)
     }
 
@@ -111,7 +112,7 @@ class GeminiModelTest {
             server.enqueue(ok(cand("""[]""")))
             model(reasoningEffort = effort, name = "MiniMax-M4", reasoningEfforts = listOf("low", "medium", "high", "max"))
                 .complete("s", user, emptyList())
-            val raw = server.takeRequest().body.readUtf8()
+            val raw = server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()
             assertFalse("$effort: $raw", raw.contains("thinkingConfig"))
             assertFalse(raw.contains("thinkingBudget"))
             assertFalse(raw.contains("NONE"))
@@ -126,7 +127,7 @@ class GeminiModelTest {
         server.enqueue(ok(cand("""[]""")))
         model(reasoningEffort = "none", name = "custom-strong", reasoningEfforts = listOf("low", "high"))
             .complete("s", user, emptyList())
-        assertFalse(server.takeRequest().body.readUtf8().contains("thinkingConfig"))
+        assertFalse(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8().contains("thinkingConfig"))
 
         // 普通模型(未命中白名单、目录含 none 或没有目录)照旧能关掉思考
         server.enqueue(ok(cand("""[]""")))
@@ -279,7 +280,7 @@ class GeminiModelTest {
         val r = model().complete("s", user, emptyList())
         val calls = r.parts.filterIsInstance<Part.ToolCall>()
         assertEquals("SIG==", calls[0].opaque); assertEquals(null, calls[1].opaque)
-        server.takeRequest()
+        server.takeRequest(5, TimeUnit.SECONDS)!!
         server.enqueue(ok(cand("""[]""")))
         model().complete("s", user + Message(Role.Assistant, r.parts, Author.Mika), emptyList())
         val mp = sentBody().arr("contents")[1].jsonObject.arr("parts")

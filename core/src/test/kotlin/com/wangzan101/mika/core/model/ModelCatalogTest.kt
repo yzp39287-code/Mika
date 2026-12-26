@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class ModelCatalogTest {
     private lateinit var server: MockWebServer
@@ -27,7 +28,7 @@ class ModelCatalogTest {
         server.enqueue(ok("""{"object":"list","data":[{"id":"deepseek-chat","object":"model"},{"id":"deepseek-reasoner","object":"model"}]}"""))
         val list = models(catalog.openAiCompat("$base/v1/", "sk"))
         assertEquals(listOf(ListedModel("deepseek-chat"), ListedModel("deepseek-reasoner")), list)
-        val req = server.takeRequest()
+        val req = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("GET", req.method)
         assertEquals("/v1/models", req.path)
         assertEquals("Bearer sk", req.getHeader("Authorization"))
@@ -41,7 +42,7 @@ class ModelCatalogTest {
         val (vis, text) = models(catalog.openAiCompat(base, null))
         assertEquals(ListedModel("a/vis", "Vis", toolCalls = true, vision = true, contextTokens = 131072, reasoning = true), vis)
         assertEquals(ListedModel("b/text", toolCalls = false, vision = false, contextTokens = 8192, reasoning = false), text)
-        assertNull(server.takeRequest().getHeader("Authorization"))
+        assertNull(server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("Authorization"))
     }
 
     @Test fun openAiCompatLeavesToolsUnknownForReasoningOnlyOrEmptyParameters() = runTest {
@@ -92,11 +93,11 @@ class ModelCatalogTest {
             ),
             list,
         )
-        val first = server.takeRequest()
+        val first = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("/v1/models?limit=1000", first.path)
         assertEquals("ak", first.getHeader("x-api-key"))
         assertEquals("2023-06-01", first.getHeader("anthropic-version"))
-        assertEquals("/v1/models?limit=1000&after_id=claude-a", server.takeRequest().path)
+        assertEquals("/v1/models?limit=1000&after_id=claude-a", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
     }
 
     /** 中转网关不认 `limit` 回 400:去掉参数再要一次就能列出来。 */
@@ -104,8 +105,8 @@ class ModelCatalogTest {
         server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"unknown parameter limit"}}"""))
         server.enqueue(ok("""{"data":[{"type":"model","id":"claude-a"}],"has_more":false}"""))
         assertEquals(listOf(ListedModel("claude-a")), models(catalog.anthropic("$base/anthropic", "ak")))
-        assertEquals("/anthropic/v1/models?limit=1000", server.takeRequest().path)
-        assertEquals("/anthropic/v1/models", server.takeRequest().path)
+        assertEquals("/anthropic/v1/models?limit=1000", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
+        assertEquals("/anthropic/v1/models", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
     }
 
     /** 去掉参数还是 400:当不支持列模型,让用户手填,不再整个失败。 */
@@ -170,7 +171,7 @@ class ModelCatalogTest {
     @Test fun openAiCompatReadsPerModelProtocolsAndCapabilities() = runTest {
         server.enqueue(ok(perModelApi))
         val list = models(catalog.openAiCompat("$base/zen/v1", "k"))
-        assertEquals("/zen/v1/models", server.takeRequest().path)
+        assertEquals("/zen/v1/models", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
         val chat = ModelEndpoint(ModelProtocol.ChatCompletions, "https://gw.test/inference/openai/v1", "reasoning_content")
         assertEquals(
             listOf(
@@ -237,7 +238,7 @@ class ModelCatalogTest {
             {"slug":"odd","api":{"realtime":{"base_url":"https://x.test"}}}
         ]}"""))
         val list = models(catalog.openAiCompat("$base/v1", "token"))
-        assertEquals("Bearer token", server.takeRequest().getHeader("Authorization"))
+        assertEquals("Bearer token", server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("Authorization"))
         assertEquals(
             listOf(
                 ListedModel("gpt-b", "GPT B", vision = true, contextTokens = 272_000, reasoning = true, reasoningEfforts = listOf("low")),
@@ -265,17 +266,17 @@ class ModelCatalogTest {
         server.enqueue(ok("""{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""))
         val chat = ModelEndpoint(ModelProtocol.ChatCompletions, "$base/inference/openai/v1")
         OpenAiCompatModel(chat.adapterBaseUrl, "k", "glm", caps, http).complete("s", user, emptyList())
-        assertEquals("/inference/openai/v1/chat/completions", server.takeRequest().path)
+        assertEquals("/inference/openai/v1/chat/completions", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
 
         server.enqueue(ok("""{"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn"}"""))
         val messages = ModelEndpoint(ModelProtocol.Messages, "$base/inference/anthropic/v1")
         AnthropicModel(messages.adapterBaseUrl, "k", "claude", caps, http).complete("s", user, emptyList())
-        assertEquals("/inference/anthropic/v1/messages", server.takeRequest().path)
+        assertEquals("/inference/anthropic/v1/messages", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
 
         server.enqueue(ok("""{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}]}"""))
         val generate = ModelEndpoint(ModelProtocol.GenerateContent, "$base/inference/google/v1beta")
         GeminiModel(generate.adapterBaseUrl, "k", "gem", caps, http).complete("s", user, emptyList())
-        assertEquals("/inference/google/v1beta/models/gem:generateContent", server.takeRequest().path)
+        assertEquals("/inference/google/v1beta/models/gem:generateContent", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
     }
 
     @Test fun geminiKeepsOnlyGenerativeModelsAndPages() = runTest {
@@ -286,16 +287,16 @@ class ModelCatalogTest {
         server.enqueue(ok("""{"models":[{"name":"models/gemini-y","supportedGenerationMethods":["generateContent"]}]}"""))
         val list = models(catalog.gemini(base, "gk"))
         assertEquals(listOf(ListedModel("gemini-x", "X", contextTokens = 1_048_576, reasoning = true), ListedModel("gemini-y")), list)
-        val first = server.takeRequest()
+        val first = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("/v1beta/models?pageSize=1000", first.path)
         assertEquals("gk", first.getHeader("x-goog-api-key"))
-        assertEquals("/v1beta/models?pageSize=1000&pageToken=p2", server.takeRequest().path)
+        assertEquals("/v1beta/models?pageSize=1000&pageToken=p2", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
     }
 
     @Test fun geminiBaseUrlEndingInV1betaIsNotDoubled() = runTest {
         server.enqueue(ok("""{"models":[{"name":"models/gemini-x","supportedGenerationMethods":["generateContent"]}]}"""))
         assertEquals(listOf(ListedModel("gemini-x")), models(catalog.gemini("$base/v1beta/", "gk")))
-        assertEquals("/v1beta/models?pageSize=1000", server.takeRequest().path)
+        assertEquals("/v1beta/models?pageSize=1000", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
     }
 
     @Test fun cloudflareWorkersAiSearchesModelsAndParsesCapabilities() = runTest {
@@ -347,7 +348,7 @@ class ModelCatalogTest {
         assertEquals(false, llama.vision)
         assertEquals(false, llama.reasoning)
 
-        val req = server.takeRequest()
+        val req = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("GET", req.method)
         assertEquals("/client/v4/accounts/test-acc-123/ai/models/search?task=Text%20Generation", req.path)
         assertEquals("Bearer cf-token", req.getHeader("Authorization"))
@@ -407,7 +408,7 @@ class ModelCatalogTest {
         ))
         val r = catalog.openAiCompat(server.url("/v1").toString(), "sk") as ModelListResult.Failed
         assertEquals(ListFailure.BadResponse, r.reason)
-        assertEquals("/v1/models", server.takeRequest().path)
+        assertEquals("/v1/models", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
         assertEquals("HTTP 400: model listing is not enabled for this key", r.detail)
     }
 

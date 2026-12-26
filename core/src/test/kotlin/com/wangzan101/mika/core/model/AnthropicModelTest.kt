@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class AnthropicModelTest {
     private lateinit var server: MockWebServer
@@ -37,7 +38,7 @@ class AnthropicModelTest {
     private fun ok(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
     private fun JsonObject.arr(k: String) = this[k]!!.jsonArray
     private fun JsonObject.str(k: String) = this[k]!!.jsonPrimitive.content
-    private fun sentBody() = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+    private fun sentBody() = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
 
     @Test fun parsesToolUseBlocks() = runTest {
         server.enqueue(ok("""{"content":[{"type":"text","text":"ok"},{"type":"tool_use","id":"t1","name":"phone_observe","input":{}}],"stop_reason":"tool_use","usage":{"input_tokens":10,"output_tokens":3,"cache_read_input_tokens":7}}"""))
@@ -45,7 +46,7 @@ class AnthropicModelTest {
         assertEquals(listOf(Part.Text("ok"), Part.ToolCall("t1", "phone_observe", "{}")), r.parts)
         assertEquals(StopReason.ToolUse, r.stopReason)
         assertEquals(Usage(17, 3, 7), r.usage)
-        val req = server.takeRequest()
+        val req = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("/v1/messages", req.path)
         assertEquals("sk-ant", req.getHeader("x-api-key"))
         assertEquals("2023-06-01", req.getHeader("anthropic-version"))
@@ -58,7 +59,7 @@ class AnthropicModelTest {
         server.enqueue(ok("""{"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn"}"""))
         AnthropicModel(server.url("/anthropic/v1/").toString(), "k", "m", Capabilities(true, false, 200000, false), OkHttpClient())
             .complete("s", user, emptyList())
-        assertEquals("/anthropic/v1/messages", server.takeRequest().path)
+        assertEquals("/anthropic/v1/messages", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
     }
 
     @Test fun parsesThinkingBlocksAndStopReasons() = runTest {
@@ -390,7 +391,7 @@ class AnthropicModelTest {
         val tools = listOf(ToolSpec("a", "d", """{"type":"object"}"""), ToolSpec("b", "d", """{"type":"object"}"""))
         server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
         model().complete("SYS", history, tools)
-        val raw = server.takeRequest().body.readUtf8()
+        val raw = server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()
         assertEquals(GOLDEN_ANTHROPIC, raw)
     }
 
@@ -456,7 +457,7 @@ class AnthropicModelTest {
         assertEquals("image/png", img["source"]!!.jsonObject.str("media_type"))
         server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
         model(vision = false).complete("s", m, emptyList())
-        val raw = server.takeRequest().body.readUtf8()
+        val raw = server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()
         assertFalse(raw.contains("\"image\""))
         assertTrue(raw.contains("screenshot omitted"))
     }
@@ -483,7 +484,7 @@ class AnthropicModelTest {
             server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
             model(name = "MiniMax-M4", reasoningEffort = effort, reasoningEfforts = listOf("low", "medium", "high", "max"))
                 .complete("s", user, emptyList())
-            val raw = server.takeRequest().body.readUtf8()
+            val raw = server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()
             val j = Json.parseToJsonElement(raw).jsonObject
             assertFalse("$effort: $raw", j.containsKey("thinking"))
             assertFalse(j.containsKey("output_config"))
@@ -512,8 +513,9 @@ class AnthropicModelTest {
         server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
         model(name = "custom-strong", reasoningEffort = "none", reasoningEfforts = listOf("low", "high"))
             .complete("s", user, emptyList())
-        assertFalse(sentBody().containsKey("thinking"))
-        assertFalse(sentBody().containsKey("output_config"))
+        val guarded = sentBody()
+        assertFalse(guarded.containsKey("thinking"))
+        assertFalse(guarded.containsKey("output_config"))
 
         server.enqueue(ok("""{"content":[],"stop_reason":"end_turn"}"""))
         model(name = "custom-strong", reasoningEffort = "high", reasoningEfforts = listOf("low", "high"))

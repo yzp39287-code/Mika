@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class ResponsesModelTest {
     private lateinit var server: MockWebServer
@@ -37,7 +38,7 @@ class ResponsesModelTest {
     private fun completed(usage: String = """{"input_tokens":12,"output_tokens":4,"input_tokens_details":{"cached_tokens":8}}""") =
         """{"type":"response.completed","response":{"status":"completed","usage":$usage}}"""
 
-    private fun sentBody(): JsonObject = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+    private fun sentBody(): JsonObject = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
 
     @Test fun apiAndChatGptRequestsSendTheSelectedServiceTier() = runTest {
         for (plan in listOf(false, true)) {
@@ -78,7 +79,7 @@ class ResponsesModelTest {
             Message(Role.User, listOf(Part.Text("看图"), Part.Image("QUJD", "image/jpeg")), Author.User),
         )
         model().complete("你是 Mika", history, listOf(tool))
-        val req = server.takeRequest()
+        val req = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("/v1/responses", req.path)
         assertEquals("Bearer k", req.getHeader("Authorization"))
         val body = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
@@ -242,8 +243,8 @@ class ResponsesModelTest {
         val reply = model(token).complete("s", user, emptyList())
         assertEquals(listOf(Part.Text("好")), reply.parts)
         assertEquals(listOf(false, true), asked)
-        assertEquals("Bearer old", server.takeRequest().getHeader("Authorization"))
-        assertEquals("Bearer new", server.takeRequest().getHeader("Authorization"))
+        assertEquals("Bearer old", server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("Authorization"))
+        assertEquals("Bearer new", server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("Authorization"))
         // 固定 Key 被拒不重试
         server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
         expect<ModelError.Auth> { model().complete("s", user, emptyList()) }

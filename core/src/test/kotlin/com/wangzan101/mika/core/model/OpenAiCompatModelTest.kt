@@ -18,6 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class OpenAiCompatModelTest {
     private lateinit var server: MockWebServer
@@ -33,7 +34,7 @@ class OpenAiCompatModelTest {
     private fun MockResponse.setResponseData(b: String) = setHeader("Content-Type", "application/json").setBody(b)
 
     private fun body(): kotlinx.serialization.json.JsonObject =
-        Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
 
     /** Key 里的换行或中文不能在构造请求时把进程打掉,也不能把 Key 发出去。 */
     @Test fun illegalApiKeyFailsBeforeAnyRequest() = runTest {
@@ -57,8 +58,8 @@ class OpenAiCompatModelTest {
         )
         val r = m.complete("sys", user, emptyList())
         assertEquals(listOf(Triple("sk-bad", null, 401)), rejected)
-        assertEquals("Bearer sk-bad", server.takeRequest().getHeader("Authorization"))
-        assertEquals("Bearer sk-good", server.takeRequest().getHeader("Authorization"))
+        assertEquals("Bearer sk-bad", server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("Authorization"))
+        assertEquals("Bearer sk-good", server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("Authorization"))
         assertEquals("hi", r.parts.filterIsInstance<Part.Text>().joinToString("") { it.text })
     }
 
@@ -82,7 +83,7 @@ class OpenAiCompatModelTest {
         assertTrue(r.parts.contains(Part.ToolCall("c1", "phone_tap", """{"ref":"a1"}""")))
         assertEquals(StopReason.ToolUse, r.stopReason)
         assertEquals(Usage(10, 3, 4), r.usage)
-        val req = server.takeRequest()
+        val req = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("/v1/chat/completions", req.path)
         assertEquals("Bearer sk-x", req.getHeader("Authorization"))
         val j = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
@@ -138,7 +139,7 @@ class OpenAiCompatModelTest {
         val r = model(key = null).complete("s", user, emptyList())
         assertEquals(StopReason.MaxTokens, r.stopReason)
         assertNull(r.usage)
-        val req = server.takeRequest()
+        val req = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertNull(req.getHeader("Authorization"))
         assertFalse(req.body.readUtf8().contains("\"tools\""))
     }
@@ -150,7 +151,7 @@ class OpenAiCompatModelTest {
     @Test fun nonStreamRequestAsksForJsonInsteadOfEvents() = runTest {
         server.enqueue(ok("""{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""))
         model().complete("s", user, emptyList())
-        val req = server.takeRequest()
+        val req = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertTrue(req.body.readUtf8().contains("\"stream\":false"))
         assertEquals("application/json", req.getHeader("Accept"))
     }
@@ -290,20 +291,20 @@ class OpenAiCompatModelTest {
     @Test fun sendsImagesOnlyWhenVision() = runTest {
         server.enqueue(ok("""{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""))
         model(vision = false).complete("s", withImage, emptyList())
-        val off = server.takeRequest().body.readUtf8()
+        val off = server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()
         assertFalse(off.contains("image_url"))
         assertTrue(off.contains("[screenshot omitted: the current model cannot see images]"))
 
         server.enqueue(ok("""{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""))
         model(vision = true).complete("s", withImage, emptyList())
-        assertTrue(server.takeRequest().body.readUtf8().contains("data:image/png;base64,QUJD"))
+        assertTrue(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8().contains("data:image/png;base64,QUJD"))
     }
 
     @Test fun sendsJpegMime() = runTest {
         server.enqueue(ok("""{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""))
         val jpeg = listOf(Message(Role.User, listOf(Part.Image("QUJD", mime = "image/jpeg")), Author.Mika))
         model(vision = true).complete("s", jpeg, emptyList())
-        assertTrue(server.takeRequest().body.readUtf8().contains("data:image/jpeg;base64,QUJD"))
+        assertTrue(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8().contains("data:image/jpeg;base64,QUJD"))
     }
 
     private suspend fun errorFor(resp: MockResponse): ModelError {
@@ -367,7 +368,7 @@ class OpenAiCompatModelTest {
             Message(Role.Tool, listOf(Part.ToolResult("c1", "done", false)), Author.Mika),
         )
         model().complete("s", hist, emptyList())
-        val raw = server.takeRequest().body.readUtf8()
+        val raw = server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()
         assertFalse(raw.contains("secret"))
         val msgs: JsonArray = Json.parseToJsonElement(raw).jsonObject["messages"]!!.jsonArray
         val asst = msgs[2].jsonObject
@@ -390,7 +391,7 @@ class OpenAiCompatModelTest {
         server.enqueue(ok("""{"choices":[{"finish_reason":"tool_calls","message":{"content":null,"reasoning_content":"先找入口","tool_calls":[{"id":"c1","type":"function","function":{"name":"phone_tap","arguments":"{}"}}]}}]}"""))
         val first = m.complete("s", user, tools)
         assertEquals(listOf<Any>("先找入口", Part.ToolCall("c1", "phone_tap", "{}")), texts(first.parts))
-        server.takeRequest()
+        server.takeRequest(5, TimeUnit.SECONDS)!!
 
         val history = user + listOf(
             Message(Role.Assistant, first.parts, Author.Mika),
@@ -419,7 +420,7 @@ class OpenAiCompatModelTest {
         server.enqueue(ok("""{"choices":[{"finish_reason":"tool_calls","message":{"content":"","reasoning":"想想","tool_calls":[{"id":"c1","type":"function","function":{"name":"phone_tap","arguments":"{}"}}]}}]}"""))
         val first = m.complete("s", user, tools)
         assertEquals("想想", (first.parts.first() as Part.Thinking).text)
-        server.takeRequest()
+        server.takeRequest(5, TimeUnit.SECONDS)!!
         server.enqueue(ok("""{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""))
         m.complete("s", user + Message(Role.Assistant, first.parts, Author.Mika) +
             Message(Role.Tool, listOf(Part.ToolResult("c1", "done", false)), Author.Mika), tools)
@@ -458,7 +459,7 @@ class OpenAiCompatModelTest {
         server.enqueue(ok("""{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":[{"type":"thinking","thinking":[{"type":"text","text":"先想"},{"type":"text","text":"再想"}]},{"type":"text","text":"答案"}]}}]}"""))
         val first = m.complete("s", user, tools)
         assertEquals(listOf<Any>("先想再想", Part.Text("答案")), texts(first.parts))
-        server.takeRequest()
+        server.takeRequest(5, TimeUnit.SECONDS)!!
         server.enqueue(ok("""{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""))
         m.complete("s", user + Message(Role.Assistant, first.parts, Author.Mika) + Message(Role.User, listOf(Part.Text("接着")), Author.User), tools)
         val content = body()["messages"]!!.jsonArray[2].jsonObject["content"]!!.jsonArray.map { it.jsonObject }
@@ -542,10 +543,10 @@ class OpenAiCompatModelTest {
             Capabilities(true, true, 32000, false, promptCaching = PromptCaching.Explicit), OkHttpClient())
         server.enqueue(ok("""{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""))
         explicit.complete("SYS", history, tools)
-        val rawExplicit = server.takeRequest().body.readUtf8()
+        val rawExplicit = server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()
         server.enqueue(ok("""{"choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}"""))
         model().complete("SYS", history, tools)
-        val rawImplicit = server.takeRequest().body.readUtf8()
+        val rawImplicit = server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()
         assertEquals(GOLDEN_OPENAI_EXPLICIT, rawExplicit)
         assertEquals(GOLDEN_OPENAI_IMPLICIT, rawImplicit)
     }
@@ -615,7 +616,7 @@ class OpenAiCompatModelTest {
                 server.enqueue(ok(reply))
                 OpenAiCompatModel(server.url("/v1").toString().trimEnd('/'), "sk-x", name, caps(), OkHttpClient(), reasoningEffort = effort)
                     .complete("s", user, emptyList())
-                val raw = server.takeRequest().body.readUtf8()
+                val raw = server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()
                 val body = Json.parseToJsonElement(raw).jsonObject
                 assertFalse("$name/$effort 不应发 reasoning_effort: $raw", body.containsKey("reasoning_effort"))
                 assertFalse(body.containsKey("thinking"))
@@ -629,7 +630,7 @@ class OpenAiCompatModelTest {
                 server.enqueue(ok(reply))
                 OpenAiCompatModel(server.url("/v1").toString().trimEnd('/'), "sk-x", name, caps(), OkHttpClient(), reasoningEffort = effort)
                     .complete("s", user, emptyList())
-                val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+                val body = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
                 assertEquals(effort, body["reasoning_effort"]!!.jsonPrimitive.content)
                 assertFalse(body.containsKey("thinking"))
             }
@@ -643,20 +644,20 @@ class OpenAiCompatModelTest {
             server.enqueue(ok(reply))
             OpenAiCompatModel(server.url("/v1").toString().trimEnd('/'), "sk-x", "custom-strong", caps(), OkHttpClient(),
                 reasoningEffort = effort, reasoningEfforts = listOf("low", "high")).complete("s", user, emptyList())
-            val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+            val body = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
             assertFalse("$effort 不在目录档位里", body.containsKey("reasoning_effort"))
         }
         server.enqueue(ok(reply))
         OpenAiCompatModel(server.url("/v1").toString().trimEnd('/'), "sk-x", "custom-strong", caps(), OkHttpClient(),
             reasoningEffort = "high", reasoningEfforts = listOf("low", "high")).complete("s", user, emptyList())
-        val allowed = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val allowed = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
         assertEquals("high", allowed["reasoning_effort"]!!.jsonPrimitive.content)
 
         // DeepSeek 的目录通常写 none:不能因此被当成强制思考,none 照旧发
         server.enqueue(ok(reply))
         OpenAiCompatModel(server.url("/v1").toString().trimEnd('/'), "sk-x", "DeepSeek-V4", caps(), OkHttpClient(),
             reasoningEffort = "none", reasoningEfforts = listOf("none", "low", "high", "max")).complete("s", user, emptyList())
-        val deepseek = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val deepseek = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
         assertEquals("none", deepseek["reasoning_effort"]!!.jsonPrimitive.content)
     }
 

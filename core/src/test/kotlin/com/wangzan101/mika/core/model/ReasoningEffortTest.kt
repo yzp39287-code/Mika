@@ -9,6 +9,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class ReasoningEffortTest {
     private val caps = Capabilities(toolCalls = true, vision = true, contextTokens = 100_000, reasoning = true)
@@ -23,7 +24,7 @@ class ReasoningEffortTest {
                 server.enqueue(done())
                 ResponsesModel(server.url("/v1").toString(), BearerToken.fixed("test-key"), "test-model", caps,
                     OkHttpClient(), chatGptPlan = plan, reasoningEffort = effort).complete("", user, emptyList())
-                val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+                val body = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
                 if (effort == null) assertFalse(body.containsKey("reasoning"))
                 else assertEquals(effort, body["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
             }
@@ -38,7 +39,7 @@ class ReasoningEffortTest {
             ResponsesModel(server.url("/v1").toString(), BearerToken.fixed("k"), "m", caps, OkHttpClient(), reasoningEffort = "high")
                 .complete("", user, emptyList())
             repeat(2) { i ->
-                val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+                val body = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
                 assertEquals("high", body["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
                 assertEquals(i == 0, body.containsKey("include"))
             }

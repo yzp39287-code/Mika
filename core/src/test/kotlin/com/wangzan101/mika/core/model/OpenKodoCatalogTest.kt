@@ -12,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 /** OpenKodo 目录驱动路由:只按公开目录的 provider/capabilities 选协议,不按模型名猜。 */
 class OpenKodoCatalogTest {
@@ -140,10 +141,10 @@ class OpenKodoCatalogTest {
         assertTrue(unmatched.catalogUnmatched)
 
         // 账户目录用 OpenAI 兼容 /v1/models;公开目录无 Key、不带 Authorization
-        val first = server.takeRequest()
+        val first = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("/v1/models", first.path)
         assertEquals("Bearer ok_live_test", first.getHeader("Authorization"))
-        val second = server.takeRequest()
+        val second = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("/api/public/models", second.path)
         assertNull(second.getHeader("Authorization"))
     }
@@ -154,8 +155,8 @@ class OpenKodoCatalogTest {
         server.enqueue(ok(catalog(publicModel("MiniMax-M4", "minimax", efforts = listOf("low", "high")))))
         val result = models(OpenKodoCatalog(http).list(base, "k")).single()
         assertEquals(ModelProtocol.ChatCompletions, result.endpoint!!.protocol)
-        assertEquals("/v1/models", server.takeRequest().path)
-        assertEquals("/api/public/models", server.takeRequest().path)
+        assertEquals("/v1/models", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
+        assertEquals("/api/public/models", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
     }
 
     @Test fun prefixOrAliasNamesAreNotGuessed() = runTest {
@@ -214,9 +215,9 @@ class OpenKodoCatalogTest {
         server.enqueue(ok(catalog(publicModel("MiniMax-M4", "minimax", efforts = listOf("low", "high")))))
         val result = models(OpenKodoCatalog(http, listOf(primary, fallback)).list(base, "k")).single()
         assertEquals(ModelProtocol.ChatCompletions, result.endpoint!!.protocol)
-        assertEquals("/v1/models", server.takeRequest().path)
-        assertEquals("/api/public/models", server.takeRequest().path)
-        val used = server.takeRequest()
+        assertEquals("/v1/models", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
+        assertEquals("/api/public/models", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
+        val used = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("/api/public/models?fallback=1", used.path)
     }
 

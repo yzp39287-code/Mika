@@ -9,6 +9,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 /**
  * Anthropic、Responses 等适配器按密钥池轮换:
@@ -46,7 +47,7 @@ class KeyPoolCoverageTest {
             assertEquals(listOf(Part.Text("ok")), model.complete("s", emptyList(), emptyList()).parts)
             assertEquals(listOf("k1" to 401, "k2" to 429), pool.rejected)
             assertEquals(listOf("k3"), pool.accepted)
-            assertEquals(listOf("k1", "k2", "k3"), (1..3).map { server.takeRequest().getHeader("x-api-key") })
+            assertEquals(listOf("k1", "k2", "k3"), (1..3).map { server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("x-api-key") })
         } finally { server.shutdown() }
     }
 
@@ -74,7 +75,7 @@ class KeyPoolCoverageTest {
             assertEquals("ok", chunks.last())
             assertEquals(listOf("k1" to 403), pool.rejected)
             assertEquals(listOf("k2"), pool.accepted)
-            assertEquals(listOf("k1", "k2"), (1..2).map { server.takeRequest().getHeader("x-api-key") })
+            assertEquals(listOf("k1", "k2"), (1..2).map { server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("x-api-key") })
         } finally { server.shutdown() }
     }
 
@@ -95,7 +96,7 @@ class KeyPoolCoverageTest {
             assertEquals(listOf("k2"), pool.accepted)
             assertEquals(
                 listOf("Bearer k1", "Bearer k2"),
-                (1..2).map { server.takeRequest().getHeader("Authorization") },
+                (1..2).map { server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("Authorization") },
             )
         } finally { server.shutdown() }
     }
@@ -111,7 +112,7 @@ class KeyPoolCoverageTest {
 
             assertTrue(error is ModelError.Auth)
             assertEquals(1, server.requestCount)
-            assertEquals("Bearer fixed", server.takeRequest().getHeader("Authorization"))
+            assertEquals("Bearer fixed", server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("Authorization"))
         } finally { server.shutdown() }
     }
 
@@ -141,7 +142,7 @@ class KeyPoolCoverageTest {
 
             model.complete("s", emptyList(), emptyList())
 
-            assertEquals("single", server.takeRequest().getHeader("x-api-key"))
+            assertEquals("single", server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("x-api-key"))
         } finally { server.shutdown() }
     }
 
@@ -210,7 +211,7 @@ class KeyPoolCoverageTest {
 
             assertEquals(listOf(Part.Text("ok")), model.complete("s", emptyList(), emptyList()).parts)
             assertTrue("不该记账:$rejected", rejected.isEmpty())
-            assertEquals(listOf("k1", "k2"), (1..2).map { server.takeRequest().getHeader("x-api-key") })
+            assertEquals(listOf("k1", "k2"), (1..2).map { server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("x-api-key") })
         } finally { server.shutdown() }
     }
 
@@ -299,7 +300,7 @@ class KeyPoolCoverageTest {
             assertEquals(listOf(Part.Text("ok")), model.complete("s", emptyList(), emptyList()).parts)
             // 记账带上游原样的 400:池按 429 之外的状态同样把坏密钥标耗尽
             assertEquals(listOf("bad" to 400), pool.rejected)
-            assertEquals(listOf("bad", "good"), (1..2).map { server.takeRequest().getHeader("x-goog-api-key") })
+            assertEquals(listOf("bad", "good"), (1..2).map { server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("x-goog-api-key") })
         } finally { server.shutdown() }
     }
 

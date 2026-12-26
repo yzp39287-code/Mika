@@ -253,8 +253,8 @@ jobs:
 
       - name: Run core tests
         id: core-tests
-        # 前面任何一步失败也照跑 core 测试:一次运行同时拿到 Lint / APK 与 core 测试两边的结果
-        if: ${{ env.RUN_CORE_TESTS == 'true' && (success() || failure()) }}
+        # 前面任何一步失败(含 Lint/构建失败或超时)也照跑 core 测试,一次运行拿到两边的结果;整次运行被取消时才跳过
+        if: ${{ env.RUN_CORE_TESTS == 'true' && !cancelled() }}
         timeout-minutes: 25
         run: |
           set -o pipefail
@@ -315,16 +315,32 @@ jobs:
               echo 'core-test.log not found.'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+          # 失败用例 annotation 用满本步的 10 条上限;最后事件和日志尾另起两步发,免得被挤掉
           if [ -f core-test.log ]; then
-            grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference|> Task .* FAILED|[A-Za-z0-9_]+\\.java:[0-9]+: error:|^  symbol:|^  location:)' core-test.log | head -n 30 | while IFS= read -r line; do
+            grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference|> Task .* FAILED|[A-Za-z0-9_]+\\.java:[0-9]+: error:|^  symbol:|^  location:)' core-test.log | head -n 10 | while IFS= read -r line; do
               line="${line//%/%25}"
               echo "::error title=core-test::$line"
             done || true
-            grep -E ' (STARTED|FAILED|PASSED|SKIPPED)$' core-test.log | tail -n 15 | while IFS= read -r line; do
+          fi
+
+      - name: Publish last core test events
+        if: ${{ always() && steps.core-tests.outcome != 'success' && steps.core-tests.outcome != 'skipped' }}
+        run: |
+          set -euo pipefail
+          # 只发最后 10 条:卡住的用例是最后一条 STARTED 而没有后续结果;本步单独发,保证不被 10 条上限截掉
+          if [ -f core-test.log ]; then
+            grep -E ' (STARTED|FAILED|PASSED|SKIPPED)$' core-test.log | tail -n 10 | while IFS= read -r line; do
               line="${line//%/%25}"
               echo "::error title=core-test-event::$line"
             done || true
-            tail -n 25 core-test.log | while IFS= read -r line; do
+          fi
+
+      - name: Publish core test log tail
+        if: ${{ always() && steps.core-tests.outcome != 'success' && steps.core-tests.outcome != 'skipped' }}
+        run: |
+          set -euo pipefail
+          if [ -f core-test.log ]; then
+            tail -n 10 core-test.log | while IFS= read -r line; do
               line="${line//%/%25}"
               echo "::error title=core-tail::$line"
             done || true
