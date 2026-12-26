@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,7 +36,8 @@ class TaskWideApprovalTest {
         val written = mutableListOf<String>()
         override suspend fun read(kind: String, args: JsonObject) = JsonObject(emptyMap())
         override suspend fun write(kind: String, args: JsonObject): JsonObject {
-            written += "$kind ${args["target"]}"
+            // JsonPrimitive.toString() 给字符串加引号,写成 JSON 用的那份;这里要的是对象本身的字面值
+            written += "$kind ${(args["target"] as? JsonPrimitive)?.contentOrNull}"
             return buildJsonObject { put("ok", JsonPrimitive(true)) }
         }
     }

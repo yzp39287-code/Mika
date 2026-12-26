@@ -30,10 +30,18 @@ class DeskPromptTest {
         assertFalse(prompt.contains(DeskTools.ASK_OWNER))
     }
 
-    /** 提示词写明派出去的工作能做什么,看不到工具不等于做不了(#1131)。 */
+    /** 提示词写明派出去的工作能做什么,看不到工具不等于做不了(#1131);列的是 P5 精简后保留的能力。 */
     @Test fun userPromptSaysWhatTheWorkCanDo() {
-        val prompt = DeskPrompt.user(spoken = false)
-        for (can in listOf("shell", "curl", "Python", "download files", "tests code")) assertTrue("missing $can", prompt.contains(can))
+        // 提示词按固定宽度折行,先并成一行再查整句,免得换行位置变了就误报
+        val prompt = DeskPrompt.user(spoken = false).replace(Regex("\\s+"), " ")
+        // 和 DeskTools.WORK_CAN 同一套:手机上的 App 与账号、手机数据和只读日历、工作区文件、记忆/知识/技能
+        for (can in listOf(
+            "operates apps and the user's accounts on the phone",
+            "reads phone data and the calendar",
+            "files in the workspace",
+            "the user's memory, knowledge and skills",
+        )) assertTrue("missing $can", prompt.contains(can))
+        assertTrue(prompt.contains("The work you start runs with far more tools than you have here"))
         assertTrue(prompt.contains("never means it cannot be done"))
     }
 

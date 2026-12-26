@@ -216,11 +216,17 @@ class DeskToolExecutorTest {
         assertFalse(dispatchSpec.description.startsWith("\""))
     }
 
-    /** 派单说明写明派出去的工作能做什么:前台手上没有的工具(命令行、下载……)不等于做不了(#1131)。 */
+    /** 派单说明写明派出去的工作能做什么:前台手上没有的工具(操作手机、读日历……)不等于做不了(#1131)。 */
     @Test
     fun dispatchDescriptionNamesWhatTheWorkCanDo() {
         val description = LlmBrain.toolSpec(DeskTools.specs(DeskToolSet.User).first { LlmBrain.toolSpec(it).name == DeskTools.DISPATCH }).description
-        for (can in listOf("shell", "curl", "Python", "download", "files", "code", "apps", "web")) assertTrue("missing $can", can in description)
+        // 和 roles/front_desk.md 同一套:手机上的 App 与账号、手机数据和只读日历、工作区文件、记忆/知识/技能
+        for (can in listOf(
+            "operates apps and the user's accounts on the phone",
+            "reads phone data and the calendar",
+            "files in the workspace",
+            "the user's memory, knowledge and skills",
+        )) assertTrue("missing $can", can in description)
         assertTrue("never means it cannot be done" in description)
     }
 

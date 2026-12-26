@@ -48,9 +48,10 @@ class SkillFollowTest {
 
     @Test fun declaredSiteMatchesSubdomainsAndPages() {
         val bili = mapOf("s" to SkillPlaces(domains = setOf("bilibili.com")))
-        val page = act(20, "web_navigate").copy(resultJson = """{"ok":true,"url":"https://m.bilibili.com/video/1"}""")
+        // 动作结果里报的 actionSite 是主机名:按声明的域名匹配子域名
+        val page = act(20, "phone_tap").copy(resultJson = """{"ok":true,"actionSite":"m.bilibili.com"}""")
         assertEquals(setOf("s"), followed(listOf(read("s", 10), page), bili))
-        val unrelated = page.copy(resultJson = """{"ok":true,"url":"https://notbilibili.com/video/1"}""")
+        val unrelated = page.copy(resultJson = """{"ok":true,"actionSite":"notbilibili.com"}""")
         assertTrue(followed(listOf(read("s", 10), unrelated), bili).isEmpty())
     }
 
@@ -67,7 +68,7 @@ class SkillFollowTest {
         val result = RunEvent.ToolResult(20, 1, "phone_tap", """{"ok":true,"screen":{"currentApp":"com.tencent.mm","full":false}}""", true, null)
         assertEquals(setOf("s"), followed(listOf(read("s", 10), result), wechat))
         val bili = mapOf("s" to SkillPlaces(domains = setOf("bilibili.com")))
-        val page = RunEvent.ToolResult(20, 1, "web_navigate", """{"ok":true,"currentSite":"m.bilibili.com"}""", true, null)
+        val page = RunEvent.ToolResult(20, 1, "phone_tap", """{"ok":true,"currentSite":"m.bilibili.com"}""", true, null)
         assertEquals(setOf("s"), followed(listOf(read("s", 10), page), bili))
         // 读技能之前的结果不算
         assertTrue(followed(listOf(result.copy(atMs = 5), read("s", 10), act(20)), wechat).isEmpty())

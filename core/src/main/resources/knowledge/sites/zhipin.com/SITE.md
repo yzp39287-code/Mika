@@ -1,4 +1,4 @@
-﻿---
+---
 name: zhipin.com
 display: BOSS直聘
 domains: ["zhipin.com"]

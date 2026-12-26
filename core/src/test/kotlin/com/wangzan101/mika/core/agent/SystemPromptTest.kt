@@ -8,6 +8,8 @@ import com.wangzan101.mika.core.device.access.AppAccessPolicy
 import com.wangzan101.mika.core.device.access.AppAccessState
 import com.wangzan101.mika.core.cap.devicefiles.DeviceFilesPort
 import com.wangzan101.mika.core.cap.phonedata.PhoneDataPort
+import com.wangzan101.mika.core.run.RunId
+import com.wangzan101.mika.core.run.RunSpec
 import com.wangzan101.mika.core.screen.uistate.AppAccessScreenPort
 import com.wangzan101.mika.core.testing.PromptSurface
 import com.wangzan101.mika.core.tool.FakeScreen
@@ -200,6 +202,9 @@ class SystemPromptAssemblyTest {
         }
     }
 
+    /** 段落的头一行要独占一行才算在提示词里:「## Phone」不能靠设备文件夹那段的「## Phone folders」前缀命中。 */
+    private fun hasSection(text: String, firstLine: String) = "\n$firstLine\n" in "\n$text\n"
+
     @Test fun sectionsFollowToolGroups() {
         for ((name, make) in combos) {
             val (d, flags) = make()
@@ -207,13 +212,16 @@ class SystemPromptAssemblyTest {
             val offered = m.offeredTools.first().toSet()
             for ((section, tools) in SECTION_TOOLS) {
                 val first = SystemPrompt.read(section).lineSequence().first()
-                assertEquals("$name: $section", offered.any { it in tools }, first in m.system!!)
+                assertEquals("$name: $section", offered.any { it in tools }, hasSection(m.system!!, first))
             }
             // 各组都收着:折叠的能力段落都不给,只有入口那一段
             val (d2, flags2) = make()
             val collapsed = run(d2, flags2, open = false).system!!
-            for (section in SECTION_TOOLS.keys + "handover") assertFalse("$name collapsed: $section", SystemPrompt.read(section).lineSequence().first() in collapsed)
-            assertTrue(name, SystemPrompt.read("groups").lineSequence().first() in collapsed)
+            for (section in SECTION_TOOLS.keys + "handover") {
+                val first = SystemPrompt.read(section).lineSequence().first()
+                assertFalse("$name collapsed: $section", hasSection(collapsed, first))
+            }
+            assertTrue(name, hasSection(collapsed, SystemPrompt.read("groups").lineSequence().first()))
         }
     }
 
@@ -235,10 +243,23 @@ class SystemPromptAssemblyTest {
         assertTrue(with.contains("phone_data_read"))
     }
 
+    /**
+     * 段落跟着能力登记走:手机数据、设备文件夹要给端口才登记;只读日历是机主任务的常驻能力,
+     * 端口没接上也登记、也发 calendar_read(调用报 calendar_unavailable),所以默认提示词里本来就有日历一段。
+     * 「没登记日历」用 runSpec 的 capabilities 把 calendar 去掉来构造。
+     */
     @Test fun calendarAndDeviceFilesSectionsOnlyWhenProvided() {
-        val none = promptOf(toolDispatcher(FakeScreen()))
+        val phoneOnly = RunSpec(RunId("phone-only"), "t", "thread", capabilities = setOf("phone"))
+        val none = promptOf(toolDispatcher(FakeScreen(), runSpec = phoneOnly))
         assertFalse("## Calendar (read-only)" in none)
         assertFalse("## Phone folders" in none)
+
+        // 机主任务默认装配:日历常驻,端口为空也有 calendar_read 和说明;设备文件夹不给端口就仍然没有
+        val owner = run(toolDispatcher(FakeScreen()))
+        assertTrue("## Calendar (read-only)" in owner.system!!)
+        assertTrue("calendar_read" in owner.offeredTools.first())
+        assertFalse("## Phone folders" in owner.system!!)
+
         val withCal = promptOf(toolDispatcher(FakeScreen(), calendar = fakeCalendar()))
         assertTrue(withCal.contains("## Calendar (read-only)"))
         val withFiles = promptOf(toolDispatcher(FakeScreen(), deviceFiles = fakeDeviceFiles()))

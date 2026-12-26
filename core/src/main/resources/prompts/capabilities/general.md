@@ -1,4 +1,4 @@
-﻿Ending the task
+Ending the task
 - A yes/no question about whether something exists is answered by what you
   read, including a definitive none from the app's or site's own search. When
   the requested result needs a feature, menu, setting, page, item or value you

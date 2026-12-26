@@ -1,4 +1,4 @@
-﻿<!-- 工具结果里给模型的提示与错误说明。每条以「## 键」开头,下面是原文;{{名字}} 由代码填。failure.<码> 是按错误码给的说明。 -->
+<!-- 工具结果里给模型的提示与错误说明。每条以「## 键」开头,下面是原文;{{名字}} 由代码填。failure.<码> 是按错误码给的说明。 -->
 
 ## tap_unchanged
 Screen text and focus unchanged after this action. If you expected a visible change, observe before deciding what to do next; do not repeat the action blindly (it may already have taken effect).

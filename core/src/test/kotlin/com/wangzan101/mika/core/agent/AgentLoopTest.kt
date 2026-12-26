@@ -50,6 +50,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.wangzan101.mika.core.testing.verb
 import com.wangzan101.mika.core.assembly.toolDispatcher
+import com.wangzan101.mika.core.capability.PromptEnv
 
 /** 按脚本回复;脚本项是回复或要抛出的异常。 */
 /** 当看图模型用时默认按定位准度已验证([groundingVerified]);没验证的情形单独测。 */
@@ -85,11 +86,21 @@ private val FIXED_RETRY = RetryPolicy(jitter = { 1.0 })
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AgentLoopTest {
-    /** 只有手机、展开了手机一组之后的系统提示词:几组的入口、交给用户的规矩、手机一段(去掉没提供的工具那几行)。 */
-    private fun phoneOpenedPrompt(base: String) = listOf(
-        base, com.wangzan101.mika.core.capability.PromptEnv(setOf("phone_launch_app", "phone_set_alarm", "phone_system_command"), false).gate(SystemPrompt.read("groups")), SystemPrompt.read("handover"),
-        SystemPrompt.read("phone").lines().filterNot { "<!-- needs: phone_open_link -->" in it || "<!-- needs: phone_find_visually -->" in it }.joinToString("\n"),
-    ).joinToString("\n\n")
+    /**
+     * 只有手机、展开了手机一组之后的系统提示词:几组的入口、交给用户的规矩、手机一段、只读日历一段。
+     * 只读日历对机主任务常驻,端口没接上也登记工具和说明,所以默认装配里始终有日历一段。
+     */
+    private fun phoneOpenedPrompt(base: String): String {
+        // 默认装配没有看图、deepLinks 和手机数据端口:这些 needs 行按实际提供的工具去掉
+        val env = PromptEnv(setOf("phone_launch_app", "phone_set_alarm", "phone_system_command", "calendar_read"), false)
+        return listOf(
+            base,
+            env.gate(SystemPrompt.read("groups")),
+            SystemPrompt.read("handover"),
+            env.gate(SystemPrompt.read("phone")),
+            env.gate(SystemPrompt.read("calendar")),
+        ).joinToString("\n\n")
+    }
 
     private fun loop(
         model: ChatModel, screen: FakeScreen = FakeScreen(), maxSteps: Int = 60, vision: Boolean = false, sink: RunSink = RunSink.NONE,

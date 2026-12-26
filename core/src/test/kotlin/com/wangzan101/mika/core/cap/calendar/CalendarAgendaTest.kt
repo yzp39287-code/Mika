@@ -97,7 +97,8 @@ class CalendarAgendaTest {
 
     @Test fun windowRejectsBadRanges() {
         assertRangeError { CalendarAgenda.window(shanghai, "2026-12-22T10:00", "2026-12-22T09:00") }
-        assertRangeError { CalendarAgenda.window(shanghai, "2026-12-22", "2026-12-22") }
+        // 只给日期时 to 含当天整天:同一天是合法的一整天,反过来的日期才不成区间
+        assertRangeError { CalendarAgenda.window(shanghai, "2026-12-23", "2026-12-22") }
         assertRangeError { CalendarAgenda.window(shanghai, "2026-12-01", "2027-01-05") }
         assertRangeError { CalendarAgenda.window(shanghai, "tomorrow", null) }
         assertRangeError { CalendarAgenda.window(shanghai, "  ", null) }

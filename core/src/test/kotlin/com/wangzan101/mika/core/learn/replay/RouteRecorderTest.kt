@@ -61,13 +61,16 @@ class RouteRecorderTest {
         assertEquals(newBtn, r.steps[1].target)
     }
 
-    @Test fun runsThatUsedTheBrowserAreNotRecorded() {
-        // 网页任务:用过 web_navigate,之后在网页上点的是共用的 tap,也不记
-        val events = run(
-            RunEvent.ModelReply(3, 3, "", "web_navigate", "{}", null, null, null),
-            result(3, "web_navigate", """{"ok":true,"surface":"web"}"""),
-        )
-        assertNull(RouteRecorder.record(goal, events, 0, TOOLS))
+    @Test fun runsThatUsedAnotherCapabilityAreNotRecorded() {
+        // 路线只记手机界面上的做法:用过直接读写手机数据、看日历、翻设备文件这些别的能力的工具,
+        // 哪怕后面在屏幕上点了、按了,这次运行也不记
+        for (tool in listOf("phone_data_read", "calendar_read", "list_device_files")) {
+            val events = run(
+                RunEvent.ModelReply(3, 3, "", tool, "{}", null, null, null),
+                result(3, tool, """{"ok":true}"""),
+            )
+            assertNull(tool, RouteRecorder.record(goal, events, 0, TOOLS))
+        }
     }
 
     @Test fun onlySucceededRunsMakeRoutes() {
@@ -134,11 +137,11 @@ class RouteRecorderTest {
             RunEvent.Confirmation(3, "send", "x", null, null, "declined"),
             RunEvent.Barrier(3, "payment"),
             RunEvent.ToolResult(3, 3, "request_confirmation", """{"ok":false,"error":"payment_requires_takeover"}""", null, null),
-            RunEvent.ModelReply(3, 3, "", "web_navigate", "{}", null, null, null),
-            target(3, "web_interact", "{}"),
-            // 用过沙箱的做法:路线只记屏幕操作
-            RunEvent.ToolResult(3, 3, "run_command", """{"ok":true,"exitCode":0}""", null, null),
-            RunEvent.ModelReply(3, 3, "", "share_file", "{}", null, null, null),
+            // 用过别的能力(直接读写手机数据、看日历、翻设备文件):路线只记手机屏幕上的做法
+            RunEvent.ModelReply(3, 3, "", "calendar_read", "{}", null, null, null),
+            target(3, "phone_data_read", "{}"),
+            RunEvent.ToolResult(3, 3, "list_device_files", """{"ok":true}""", null, null),
+            RunEvent.ModelReply(3, 3, "", "phone_data_write", "{}", null, null, null),
         )
         assertNotNull(RouteRecorder.record(goal, run(), 1, TOOLS))
         for (e in spoilers) assertNull(e.toString(), RouteRecorder.record(goal, run(e), 1, TOOLS))
