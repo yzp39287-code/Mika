@@ -63,7 +63,7 @@ class AndroidSandbox(
     private val onShared: (SharedFile) -> Unit = {},
 ) {
     internal val dirs = SandboxDirs(context)
-    private val exporter = ShareExporter(context)
+    private val exporter: suspend (GatedFile, String) -> SharedFile = ShareExporter(context)::export
     val folderFiles: FolderFiles? = GrantedFolderFiles(context.applicationContext)
     val files: WorkspaceFileGate get() = dirs.gate
     private val quota = ShareQuota()

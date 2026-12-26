@@ -82,18 +82,6 @@ internal fun chatViewModel(app: MikaApp): ChatViewModel = with(app) {
                     ).toString()
                 }.orEmpty()
             },
-            teaching = { teach.blocksTasks() },
-            onTeachingBlocked = {
-                android.widget.Toast.makeText(app, tr(R.string.teach_blocked_task), android.widget.Toast.LENGTH_SHORT).show()
-            },
-            voiceReady = voiceSettings.state.map { it.enabled && it.choice != null }
-                .stateIn(appScope, SharingStarted.Eagerly, voiceSettings.state.value.enabled && voiceSettings.state.value.choice != null),
-            autoRead = voiceSettings.state.map { it.enabled && it.autoRead }
-                .stateIn(appScope, SharingStarted.Eagerly, voiceSettings.state.value.let { it.enabled && it.autoRead }),
-            voicePlayback = voicePlayer.state,
-            speakText = { text -> chatMedia.speak(text) },
-            stopVoice = { voicePlayer.stop() },
-            voiceFailed = voicePlayer::fail,
             projectStore = projects,
             projectDeletionImpact = projectDeleter::impact,
             removeProject = { pid ->
