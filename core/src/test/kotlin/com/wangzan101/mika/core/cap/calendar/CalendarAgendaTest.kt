@@ -119,15 +119,15 @@ class CalendarAgendaTest {
         val w = shanghaiToday()
         val z = shanghai
         val events = listOf(
-            timed(1, at(z, 12, 22, 9), at(z, 12, 22, 10), "内"),
-            timed(2, at(z, 12, 21, 23), at(z, 12, 22, 1), "跨起点"),
-            timed(3, at(z, 12, 21, 23), at(z, 12, 22, 0), "恰在起点结束"),
-            timed(4, at(z, 12, 23, 0), at(z, 12, 23, 1), "恰在终点开始"),
-            timed(5, at(z, 12, 22, 0), at(z, 12, 22, 1), "恰在起点开始"),
-            timed(6, at(z, 12, 22, 12), at(z, 12, 22, 12), "零时长在窗内"),
-            timed(7, at(z, 12, 23, 0), at(z, 12, 23, 0), "零时长在终点"),
-            timed(8, at(z, 12, 22, 0), at(z, 12, 22, 0), "零时长在起点"),
-            timed(9, at(z, 12, 23, 9), at(z, 12, 23, 10), "之后"),
+            timed(1, at(z, 2026, 12, 22, 9), at(z, 2026, 12, 22, 10), "内"),
+            timed(2, at(z, 2026, 12, 21, 23), at(z, 2026, 12, 22, 1), "跨起点"),
+            timed(3, at(z, 2026, 12, 21, 23), at(z, 2026, 12, 22, 0), "恰在起点结束"),
+            timed(4, at(z, 2026, 12, 23, 0), at(z, 2026, 12, 23, 1), "恰在终点开始"),
+            timed(5, at(z, 2026, 12, 22, 0), at(z, 2026, 12, 22, 1), "恰在起点开始"),
+            timed(6, at(z, 2026, 12, 22, 12), at(z, 2026, 12, 22, 12), "零时长在窗内"),
+            timed(7, at(z, 2026, 12, 23, 0), at(z, 2026, 12, 23, 0), "零时长在终点"),
+            timed(8, at(z, 2026, 12, 22, 0), at(z, 2026, 12, 22, 0), "零时长在起点"),
+            timed(9, at(z, 2026, 12, 23, 9), at(z, 2026, 12, 23, 10), "之后"),
         )
         val view = CalendarAgenda.select(events, w)
         // BEGIN ASC, END ASC:跨起点的那件最早,两件同时开始的按结束时间
@@ -177,9 +177,9 @@ class CalendarAgendaTest {
     @Test fun dedupeKeyIsEventIdBeginEnd() {
         val w = shanghaiToday()
         val z = shanghai
-        val a = timed(7, at(z, 12, 22, 9), at(z, 12, 22, 10), "上午")
-        val dup = timed(7, at(z, 12, 22, 9), at(z, 12, 22, 10), "上午")
-        val other = timed(7, at(z, 12, 22, 14), at(z, 12, 22, 15), "下午")
+        val a = timed(7, at(z, 2026, 12, 22, 9), at(z, 2026, 12, 22, 10), "上午")
+        val dup = timed(7, at(z, 2026, 12, 22, 9), at(z, 2026, 12, 22, 10), "上午")
+        val other = timed(7, at(z, 2026, 12, 22, 14), at(z, 2026, 12, 22, 15), "下午")
         val view = CalendarAgenda.select(listOf(a, dup, other), w)
         assertEquals(listOf("上午", "下午"), view.events.map { it.title })
         assertEquals(2, view.total)
@@ -189,9 +189,9 @@ class CalendarAgendaTest {
         val w = shanghaiToday()
         val z = shanghai
         val events = listOf(
-            timed(1, at(z, 12, 22, 10), at(z, 12, 22, 11), "b"),
-            timed(2, at(z, 12, 22, 9), at(z, 12, 22, 11), "a"),
-            timed(3, at(z, 12, 22, 9), at(z, 12, 22, 10), "c"),
+            timed(1, at(z, 2026, 12, 22, 10), at(z, 2026, 12, 22, 11), "b"),
+            timed(2, at(z, 2026, 12, 22, 9), at(z, 2026, 12, 22, 11), "a"),
+            timed(3, at(z, 2026, 12, 22, 9), at(z, 2026, 12, 22, 10), "c"),
         )
         val view = CalendarAgenda.select(events, w, limit = 2)
         assertEquals(listOf("c", "a"), view.events.map { it.title })
@@ -204,7 +204,7 @@ class CalendarAgendaTest {
 
     @Test fun limitIsCappedToTheMaximum() {
         val w = shanghaiToday()
-        val events = (1..120).map { timed(it.toLong(), at(shanghai, 12, 22, 1), at(shanghai, 12, 22, 2), "e$it") }
+        val events = (1..120).map { timed(it.toLong(), at(shanghai, 2026, 12, 22, 1), at(shanghai, 2026, 12, 22, 2), "e$it") }
         assertEquals(CalendarAgenda.MAX_LIMIT, CalendarAgenda.select(events, w, limit = 5000).events.size)
         assertEquals(120, CalendarAgenda.select(events, w, limit = 5000).total)
     }
@@ -226,8 +226,8 @@ class CalendarAgendaTest {
         val w = shanghaiToday()
         val z = shanghai
         val events = listOf(
-            timed(1, at(z, 12, 22, 9), at(z, 12, 22, 10), "周会", "三楼", "带上报表"),
-            timed(2, at(z, 12, 22, 11), at(z, 12, 22, 12), "体检", "医院", null),
+            timed(1, at(z, 2026, 12, 22, 9), at(z, 2026, 12, 22, 10), "周会", "三楼", "带上报表"),
+            timed(2, at(z, 2026, 12, 22, 11), at(z, 2026, 12, 22, 12), "体检", "医院", null),
         )
         assertEquals(listOf("周会"), CalendarAgenda.select(events, w, "三楼").events.map { it.title })
         assertEquals(emptyList<String>(), CalendarAgenda.select(events, w, "报表").events.map { it.title })
@@ -246,7 +246,7 @@ class CalendarAgendaTest {
 
     @Test fun selectTruncatesAndHidesDetailsByDefault() {
         val w = shanghaiToday()
-        val e = timed(1, at(shanghai, 12, 22, 9), at(shanghai, 12, 22, 10), "标".repeat(200), "地".repeat(300), "述".repeat(900))
+        val e = timed(1, at(shanghai, 2026, 12, 22, 9), at(shanghai, 2026, 12, 22, 10), "标".repeat(200), "地".repeat(300), "述".repeat(900))
         val plain = CalendarAgenda.select(listOf(e), w).events.single()
         assertEquals(CalendarAgenda.TITLE_MAX, plain.title.length)
         assertNull(plain.location)
@@ -262,7 +262,7 @@ class CalendarAgendaTest {
         val w = shanghaiToday()
         val z = shanghai
         val events = listOf(
-            timed(1, at(z, 12, 22, 9), at(z, 12, 22, 10), "周会", "三楼", "带上报表"),
+            timed(1, at(z, 2026, 12, 22, 9), at(z, 2026, 12, 22, 10), "周会", "三楼", "带上报表"),
             allDay(2, LocalDate.of(2026, 12, 22), null, "出差"),
         )
         val view = CalendarAgenda.select(events, w)
@@ -300,10 +300,10 @@ class CalendarAgendaTest {
         val now = at(z, 2026, 12, 22, 10, 30)
         val events = listOf(
             allDay(1, LocalDate.of(2026, 12, 22), null, "全天会"),
-            timed(2, at(z, 12, 22, 9), at(z, 12, 22, 10), "已过"),
-            timed(3, at(z, 12, 22, 10), at(z, 12, 22, 11), "进行中"),
-            timed(4, at(z, 12, 22, 14), at(z, 12, 22, 15), "下一件"),
-            timed(5, at(z, 12, 22, 16), at(z, 12, 22, 17), "之后"),
+            timed(2, at(z, 2026, 12, 22, 9), at(z, 2026, 12, 22, 10), "已过"),
+            timed(3, at(z, 2026, 12, 22, 10), at(z, 2026, 12, 22, 11), "进行中"),
+            timed(4, at(z, 2026, 12, 22, 14), at(z, 2026, 12, 22, 15), "下一件"),
+            timed(5, at(z, 2026, 12, 22, 16), at(z, 2026, 12, 22, 17), "之后"),
         )
         val card = CalendarAgenda.todayCard(CalendarAgenda.select(events, w, limit = 100), now)
         assertEquals(LocalDate.of(2026, 12, 22), card.date)
