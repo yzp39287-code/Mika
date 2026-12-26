@@ -800,3 +800,6 @@ class ShellService(
             packageName in taskPackages && (userId == null || taskUser == null || taskUser == userId)
     }
 }
+
+/** 另一份用户(工作资料/分身);负数、当前用户或自己的用户都返回 null。原在 ShellAudioOps.kt,随该文件删除后收在这里。 */
+internal fun ShellService.otherUser(userId: Int): Int? = userId.takeIf { it >= 0 && it != myUser }

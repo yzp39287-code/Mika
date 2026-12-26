@@ -30,9 +30,6 @@ import java.time.format.DateTimeFormatter
  * [vendorPermissions] 是部分系统另加的权限(安卓原版没有):系统里定义了才算这一组要的,见 [ShellBroker.permissionsOf]。
  */
 internal enum class Access(val permissions: List<String>, val appOps: List<String> = emptyList(), val vendorPermissions: List<String> = emptyList()) {
-    Sms(listOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS), listOf("WRITE_SMS")),
-    CallLog(listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)),
-    Contacts(listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)),
     /** 只读日历:只要 READ_CALENDAR,且不经内置助手授予(见 [autoGrantable])。 */
     Calendar(listOf(Manifest.permission.READ_CALENDAR)),
     Media(
@@ -46,7 +43,6 @@ internal enum class Access(val permissions: List<String>, val appOps: List<Strin
     Apps(emptyList(), vendorPermissions = APP_LIST_PERMISSIONS),
     Phone(listOf(Manifest.permission.READ_PHONE_STATE)),
     Settings(listOf(PermissionCommands.WRITE_SECURE_SETTINGS), listOf("WRITE_SETTINGS")),
-    Health(HealthData.permissions),
     None(emptyList());
 }
 

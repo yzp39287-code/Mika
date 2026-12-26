@@ -12,6 +12,7 @@ import android.app.AlarmManager
  * 提醒/计划的闹钟恢复(开机、更新、改时间、换时区、精确闹钟权限变化)也走这里:先 [TriggerRuntime.rearm],
  * 换时区时再 [TriggerRuntime.syncTimeZone](内部会按新时区重排);两处都只重新布置闹钟,不启动任何前台服务。
  * 如果以后另拆 ScheduleRestoreReceiver,让清单只把调度广播投给其中一个,避免同一广播重复 rearm。
+ * 个人精简版已移除 MCP 远程入口与 AI 电话,这里只恢复无障碍/助手与提醒闹钟。
  */
 class BootRestoreReceiver : BootRestoreHandler() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -22,14 +23,5 @@ class BootRestoreReceiver : BootRestoreHandler() {
             intent.action == Intent.ACTION_TIMEZONE_CHANGED) TriggerRuntime.rearm(context)
         // 换了时区:跟随设备时区的当地时间计划立刻按新时区重算(内部会重新布置闹钟),显式钉了其他时区的不动
         if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) TriggerRuntime.syncTimeZone(context)
-        // 开机或更新后局域网那种电脑连接开着就重新监听(USB 那种不跨重启:换了开机编号,这里已按关着算,上次的连接信息也清掉)
-        // 连着崩时不自动拉起(用户打开 Mika 时界面会补上)
-        if (restart && !com.wangzan101.mika.diag.CrashGuard.crashLoop) (context.applicationContext as com.wangzan101.mika.MikaApp).mcp.ensureRunning()
-        // AI 电话之前设置过:把通话运行时拉起来,内置助手恢复连接后它会自动重做开机后丢掉的那一步。
-        // 更新不换开机编号:本次开机已设置好的也要拉起来
-        if (restart) {
-            val access = com.wangzan101.mika.calls.CallTelecomAccess(context.applicationContext)
-            if (access.preparedOnEarlierBoot() || access.ready()) (context.applicationContext as com.wangzan101.mika.MikaApp).calls
-        }
     }
 }

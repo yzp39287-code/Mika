@@ -67,6 +67,6 @@ class CalendarReadOnlyTest {
     @Test fun phoneDataCalendarGroupIsReadOnlyAndNeverAutoGranted() {
         assertEquals(listOf("android.permission.READ_CALENDAR"), Access.Calendar.permissions)
         assertFalse(Access.Calendar.autoGrantable)
-        assertTrue(Access.Contacts.autoGrantable)
+        assertTrue(Access.Media.autoGrantable)
     }
 }

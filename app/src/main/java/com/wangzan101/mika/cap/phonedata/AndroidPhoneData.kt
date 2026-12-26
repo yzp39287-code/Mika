@@ -10,7 +10,9 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * 手机数据工具的 App 侧实现。每类数据先经 [ShellBroker.ensure] 补上缺的权限(内置助手在时一次授好,之后不再经它),
- * 再走安卓的标准接口;标准接口写不进去的(非默认短信 App、系统设置、开关、App 管理)改由助手以 shell 身份做。
+ * 再走安卓的标准接口;标准接口写不进去的(系统设置、开关、App 管理)改由助手以 shell 身份做。
+ * 个人精简版已移除短信/通话记录/联系人/健康/通知/系统音频等广义手机数据,只保留设备状态、应用、使用时长、系统设置、
+ * 剪贴板、媒体、位置与只读日历。
  * 授不上权限时照样调用,拿不到的抛 SecurityException,工具报 permission_missing:原来经界面的路不受影响。
  *
  * 日历是例外:只读、不补授([Access.autoGrantable]),`kind=calendar` 直接交给 [calendarRead] 注入的只读 reader。
@@ -24,19 +26,11 @@ class AndroidPhoneData(
 ) : PhoneDataPort {
     private val app = context.applicationContext
     private val shell = ShellBroker(app, runner, helper)
-    private val comms = CommsData(app, shell)
     private val calendar = CalendarData(calendarRead)
-    private val health = HealthData(app)
     private val device = DeviceData(app, shell)
-    private val notices = NotificationData(app, shell)
-    private val audio = SystemAudioData(app, shell)
 
     private fun accessFor(kind: String): Access = when {
-        kind.startsWith("sms") -> Access.Sms
-        kind.startsWith("call_log") -> Access.CallLog
-        kind.startsWith("contact") -> Access.Contacts
         kind.startsWith("calendar") -> Access.Calendar
-        kind.startsWith("health") -> Access.Health
         kind == "media" -> Access.Media
         kind == "location" -> Access.Location
         kind == "app_usage" || kind == "app_storage" -> Access.Usage
@@ -66,13 +60,6 @@ class AndroidPhoneData(
         // 日历只读:不经内置助手补权限(不自动授予),直接问注入的只读 reader
         if (kind == "calendar") calendar.search(args) else run(kind) {
             when (kind) {
-                "sms" -> comms.sms(args)
-                "sms_code" -> comms.smsCode(args)
-                "sms_thread" -> comms.thread(args)
-                "call_log" -> comms.calls(args)
-                "contacts" -> comms.contacts(args)
-                "contact" -> comms.contact(args)
-                "health" -> health.read(args)
                 "media" -> device.media(args)
                 "clipboard" -> device.clipboard()
                 "device_status" -> device.status()
@@ -81,21 +68,12 @@ class AndroidPhoneData(
                 "app_storage" -> device.storage(args)
                 "apps" -> device.apps(args)
                 "system_setting" -> device.settingRead(args)
-                "notifications" -> notices.read(args)
-                "system_audio" -> audio.record(args)
                 else -> failResult("bad_kind", "Unknown kind $kind.")
             }
         }
 
     override suspend fun write(kind: String, args: JsonObject): JsonObject = run(kind) {
         when (kind) {
-            "sms_insert" -> comms.smsInsert(args)
-            "sms_mark_read" -> comms.smsMarkRead(args)
-            "sms_delete" -> comms.smsDelete(args)
-            "call_log_delete" -> comms.callDelete(args)
-            "contact_save" -> comms.contactSave(args)
-            "contact_delete" -> comms.contactDelete(args)
-            "health_write" -> health.write(args)
             "clipboard" -> device.clipboardWrite(args)
             "system_setting" -> device.settingWrite(args)
             "toggle" -> device.toggle(args)
@@ -105,8 +83,6 @@ class AndroidPhoneData(
             else -> failResult("bad_kind", "Unknown kind $kind.")
         }
     }
-
-    override suspend fun sendSms(to: String, text: String, sim: String?): JsonObject = run("sms_send") { comms.send(to, text, sim) }
 
     /** 相册里一项的 uri 和显示名,与读媒体同一项权限;找不到抛异常。 */
     suspend fun mediaSource(id: String): Pair<android.net.Uri, String> = withContext(Dispatchers.IO) {
