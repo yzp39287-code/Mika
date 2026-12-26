@@ -28,13 +28,8 @@ android {
         buildConfigField("boolean", "ADB_LOGS", "false")
     }
 
-    // 沙箱程序从 nativeLibraryDir 直接执行时要求安装时解压到磁盘;P7 移除沙箱运行时后连同本项一起删。
-    // 保留的库(ML Kit/SQLCipher)不排除任何 ABI。
-    packaging {
-        jniLibs {
-            useLegacyPackaging = true
-        }
-    }
+    // 保留的原生库(ML Kit / SQLCipher)不再需要从 nativeLibraryDir 直接执行,统一走默认压缩打包;
+    // 不使用旧式“安装时解压”打包,16 KB 页对齐由 CI 的 zipalign -P 16 与 check_16kb.py 共同把关。
 
     // 发布用的包(perf、release)按架构再出一份:除了全架构包,另出只带 arm64-v8a 原生库的小包。
     // 两个包代码、资源、版本号、签名都一样,只差 lib/ 下的其他架构;各自是完整 APK,不是一起安装的拆分包。

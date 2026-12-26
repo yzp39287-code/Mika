@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- 定时与提醒:精确闹钟、开机恢复、到点持有唤醒锁。不使用 USE_EXACT_ALARM。 -->
+    <!-- 定时与提醒:精确闹钟、开机恢复、到点持有唤醒锁。只申请可由用户撤销的定时闹钟权限,不申请自动授予的那一种。 -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />

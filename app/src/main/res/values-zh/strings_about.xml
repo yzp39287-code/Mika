@@ -25,8 +25,8 @@
     <string name="diagnostics_copied">已复制</string>
     <string name="diagnostics_loading">正在收集…</string>
     <string name="licenses_note_version">版本 %1$s。%2$s</string>
-    <string name="licenses_note_mika">Mika 本身，包括运行环境的启动器、其中的 mika 命令与技能脚本。许可证全文见本页顶上。</string>
-    <string name="licenses_note_commons_compress">首次启动时解包自带的运行环境。%1$s</string>
+    <string name="licenses_note_mika">Mika 本身，包括应用内命令与技能脚本。许可证全文见本页顶上。</string>
+    <string name="licenses_note_commons_compress">用于解压技能包等归档文件。%1$s</string>
     <string name="licenses_note_compress_dep">Apache Commons Compress 的依赖。%1$s</string>
     <string name="licenses_note_snakeyaml">版本 %1$s，导入别家技能时解析 SKILL.md 头部的 YAML。%2$s</string>
     <string name="licenses_note_kotlin">%1$s 等，以及 %2$s。%3$s</string>

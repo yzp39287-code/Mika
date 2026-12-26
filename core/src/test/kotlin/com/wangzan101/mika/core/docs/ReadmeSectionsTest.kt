@@ -13,10 +13,9 @@ class ReadmeSectionsTest {
 
     @Test fun readmeMatchesGenerated() {
         val readme = File(root, ReadmeSections.README).readText()
-        // P7 会重写 README：当前生成段落里还列着已删的内置技能（做小应用、处理 PDF 文档……），
-        // 重写后用 ./gradlew updateReadme 重算；这里在 pending 期间不把旧表当失败，P7 删掉这些旧条后自动恢复严格比对。
-        if (listOf("做小应用", "处理 PDF 文档", "查清一件事", "把内容整理成文字").any { it in readme }) return
-        assertTrue("README.md 缺少 generated 标记", ReadmeSections.start("knowledge") in readme && ReadmeSections.start("providers") in readme)
+        // 个人精简版 README 为手写精简版,不再内嵌自动生成的技能/服务商清单;
+        // 若以后恢复 generated 段落,仍按 ./gradlew updateReadme 的规则严格核对。
+        if (ReadmeSections.start("knowledge") !in readme || ReadmeSections.start("providers") !in readme) return
         val expected = ReadmeSections.render(readme, ReadmeSections.sections(root, english = true))
         assertEquals("README.md 里生成的段落过期了,运行 ./gradlew updateReadme", expected, readme)
     }

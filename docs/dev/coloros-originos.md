@@ -9,7 +9,7 @@
 | 级别 | 通道 | 前提 | 失败时 |
 |---|---|---|---|
 | T0 | 无障碍树（`Tree`） | 无障碍已授权且树够用 | 不截图，直接由树读屏 |
-| T1 | 虚拟屏帧（`VirtualDisplayFrame`）/ 主屏 `AccessibilityService.takeScreenshot`（`MainScreenshot`） | 已有虚拟屏或主屏可截 | `Secure`/黑帧/超时 → T2 或交还用户 |
+| T1 | 虚拟屏帧（VirtualDisplayFrame）/ 主屏 `AccessibilityService.takeScreenshot`（MainScreenshot） | 已有虚拟屏或主屏可截 | `Secure`/黑帧/超时 → T2 或交还用户 |
 | T2 | `MediaProjectionCapture` 单帧 | 用户在前台点按并在系统同意页允许 | 未同意/被拒/超时 → 交还用户 |
 | T3 | 可选 shell 截图（`Shell`） | 默认关闭；仅当用户显式允许且有内置助手 | 失败 → 交还用户 |
 | 兜底 | `Handoff` | 总是可用 | 支付、密码、验证码、应用锁、安全页等交还用户，不反复重试 |

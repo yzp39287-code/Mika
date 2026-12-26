@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
  * 只读日历端口的安卓实现:查 [CalendarContract.Instances](系统已经展开重复、例外、取消、改期和全天),
  * 只读用户可见的日历,拿到行后按 [CalendarAgenda] 的规则裁剪、去重。
  *
- * 这里没有任何写入路径:不申请 WRITE_CALENDAR,不 insert/update/delete,不读账号、组织者、参与人。
+ * 这里没有任何写入路径:不申请写日历权限,不 insert/update/delete,不读账号、组织者、参与人。
  * 事件正文只在这一次的返回值里用,不写日志、不落盘、不进记忆;查询出错一律映射成结果,不把异常抛给界面。
  *
  * 端口只负责「把窗口里的行如实取回」:[text]、[limit]、是否保留详情都由调用方在 [CalendarAgenda.select] 里统一处理

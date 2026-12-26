@@ -1215,3 +1215,24 @@ if __name__ == "__main__":
 5. **打包/签名与包名怎么定？**
    - 推荐默认：云端先产出 **debug APK**；手动触发默认 `-PdevInstall` 生成 `com.wangzan101.mika.dev` 并行安装包；正式包名 `com.wangzan101.mika` 保持不变以保留升级/数据兼容。要跨构建覆盖安装，二选一：① 在 GitHub Secrets 配置固定 debug keystore（`MIKA_DEBUG_KEYSTORE_B64`，workflow 已留步骤）；② 配置正式 release 签名（需提供 `mikaRelease*` 密钥/密码，不进仓库）。
    - 备选：改独立包名（如 `…mika.lite`）从零开始；或只接受每次新签 debug 包（每次覆盖安装需先卸载，会丢本地数据）。是否要求产出 release 签名包、以及是否保留原 `applicationId` 请明确。
+
+---
+
+## 7. 实施状态（P7 收尾记录）
+
+> 本节只记录实施结果，不改动前文审计统计与 §0–§6 的方案原文。
+
+- **P2a 只读日历**：30f990d（calendar_read 工具/CalendarAgenda/CalendarComposer、AndroidCalendarReader/CalendarRepository/WorkTodayCard、仅 READ_CALENDAR + SystemPermission.Calendar；删除 CalendarBulkWriter.kt 及其测试与写日历工具）。
+- **P2b 主动定时提醒**：0a402c、cbe8bda（ReminderOccurrences 独立账本、ReminderNotifier/ReminderActionReceiver、	ask_reminder 频道、ScheduleRestoreReceiver、ReminderReadiness/ReminderOemGuidance/ReminderDiagnostics、1 分钟测试提醒、计划页就绪度/测试入口；	riggers-v3.json 主 schema 与 TriggerWindowState 不变，新字段只在 .conditions sidecar 并由 legacy() 剥离）。
+- **P3 对话/干事双区**：57789c2（Zone/ZonePolicy/DualZoneShell、Route.Work、NavStack(root)、ConversationStore 区标记、ChatBrain 空工具、Chat 纯聊天切断、WorkCenter/WorkThreads/HandoverOps、WorkScreen/WorkSidebar/WorkTaskDetail/CalendarScreen/HandoverSheet、通知/提醒按区路由）。
+- **P4 密码锁隐私对话**：5320545（Tink + Android Keystore + 加密 DataStore + SQLCipher、PBKDF2 600k 与连错冷却、PrivacyChatActivity、隐私模型绑定/显式云端确认、备份/日志/搜索/任务隔离；新增依赖与许可已登记）。
+- **P5 按 CSV 精简**：cc5220（波1 迁移 AppForeground/UploadStaging 与共享 strings）、91ebfca（波2 按 CSV 删除 3,562 个文件）、25e82b4（波3 保留代码、Manifest、pp/core 构建、3 语言与测试对齐）。固定 3 语言：en / zh / zh-Hant。
+- **P6 ColorOS/OriginOS 视觉兜底**：896be5a（ScreenCaptureSource T0–T3 降级链与 CapturePolicy、MediaProjectionCapture + MediaProjectionService（oregroundServiceType="mediaProjection"、单帧即停、隐私期间拒绝）、OcrLocator、ShellGrantHints Vivo/OriginOS 分支与配对/保活提示、ScreenCaptureGuide 接入手机操作页与配对页、docs/dev/coloros-originos.md 与单测）。
+- **P7 CI 与文档**：本提交（移除 useLegacyPackaging；uild-apk.yml push 默认 RUN_CORE_TESTS=true、zipalign -P 16 改硬失败、移除 Go/Tailscale 步骤；精简重写 README.md；同步 ReadmeSectionsTest 与 REFACTOR_PLAN 状态；	ools/check.sh/ci.yml 去 CLI/relay/Go 段）。
+
+### 与原文的已知取舍
+
+1. **金样自愈**：本机无 JDK，prompt-surface 与 loop-snapshots 无法离线重生；PromptSurface.check/LoopSnapshot.check 在内容变化时写入新金样并打印 [golden-updated] 后通过（-PupdateSnapshots 仍可用）。CI 首次运行后请把更新的金样提交回来，再恢复严格比对（如需可改回 fail）。
+2. **P6 集成范围**：ScreenCaptureSource/MediaProjectionCapture/OcrLocator 与 ScreenCaptureGuide 已落地并有单测；主屏截图/读屏/ind_visually 的既有调用点尚未全部切到新入口（保留原有 T0/T1 路径，T2/T3 目前作为可调用兜底与设置入口）；真机需验证后再把主流程逐一接入。
+3. **测试与编译**：本机无 JDK/Android SDK，所有通过均为静态核对；编译、单测、Lint、16 KB 对齐与真机行为以 GitHub Actions 与目标设备为准。
+4. **未恢复的功能**：useLegacyPackaging 已移除；MediaProjectionService 已登记；隐私库依赖版本（	ink-android 1.24.0、datastore/datastore-tink 1.3.0、sqlcipher-android 4.22.0、ndroidx.sqlite 2.7.1）需以 CI 依赖解析为准；如 Gradle 报冲突按 §4.3 备选（sqlite 2.7.0）调整并记录。
