@@ -286,18 +286,18 @@ class ResponsesModelTest {
 
     @Test fun catalogEffortsWithoutNoneAlsoGuardResponses() = runTest {
         server.enqueue(stream(completed()))
-        ResponsesModel(server.url("/v1").toString().trimEnd('/"), BearerToken.fixed("k"), "custom-strong", caps, OkHttpClient(),
+        ResponsesModel(server.url("/v1").toString().trimEnd('/'), BearerToken.fixed("k"), "custom-strong", caps, OkHttpClient(),
             reasoningEffort = "none", reasoningEfforts = listOf("low", "high")).complete("", user, emptyList())
         assertFalse(sentBody().containsKey("reasoning"))
 
         server.enqueue(stream(completed()))
-        ResponsesModel(server.url("/v1").toString().trimEnd('/"), BearerToken.fixed("k"), "custom-strong", caps, OkHttpClient(),
+        ResponsesModel(server.url("/v1").toString().trimEnd('/'), BearerToken.fixed("k"), "custom-strong", caps, OkHttpClient(),
             reasoningEffort = "high", reasoningEfforts = listOf("low", "high")).complete("", user, emptyList())
         assertEquals("high", sentBody()["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
 
         // 目录含 none(DeepSeek)时不误拦
         server.enqueue(stream(completed()))
-        ResponsesModel(server.url("/v1").toString().trimEnd('/"), BearerToken.fixed("k"), "deepseek-v4", caps, OkHttpClient(),
+        ResponsesModel(server.url("/v1").toString().trimEnd('/'), BearerToken.fixed("k"), "deepseek-v4", caps, OkHttpClient(),
             reasoningEffort = "none", reasoningEfforts = listOf("none", "low", "high")).complete("", user, emptyList())
         assertEquals("none", sentBody()["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
     }
