@@ -30,7 +30,7 @@ class ToolLabelsTest {
         }
         UiText.source = ResFileTexts.english
         assertEquals("Tap", labels.label("tap"))
-        assertEquals("Open web page", labels.label("browser_navigate"))
+        assertEquals("Read calendar", labels.label("calendar_read"))
         assertEquals("Browse device files", labels.label("list_device_files"))
         assertEquals("Copy device file", labels.label("copy_device_file"))
     }
@@ -39,7 +39,7 @@ class ToolLabelsTest {
     @Test
     fun toolWithoutDeclaredLabelIsLocalizedByName() {
         val labels = ToolLabels(knownTools())
-        assertEquals("发送到我的渠道", labels.label("channel_send_owner"))
+        assertEquals("读取日历", labels.label("calendar_read"))
         assertEquals("unknown_tool_name", labels.label("unknown_tool_name"))
         val renamed = object : ToolInfo {
             override val name = "phone_tap"
@@ -60,9 +60,8 @@ class ToolLabelsTest {
         val custom = ToolLabels(ToolIndex(listOf(renamed, plugin)))
         assertEquals("插件自己的说法", custom.label("plugin_x"))
         UiText.source = ResFileTexts.english
-        assertEquals("Send to my chat", labels.label("channel_send_owner"))
+        assertEquals("Read calendar", labels.label("calendar_read"))
         assertEquals("Tap", custom.label("phone_tap"))
-        assertEquals("Wait for page change", labels.label("web_wait_for"))
     }
 
     /** 没声明 label 的内置工具也按码出界面文字,步骤列表和运行过程里不露出工具名;插件工具带自己的 label,不在此列。 */
@@ -70,10 +69,11 @@ class ToolLabelsTest {
     fun builtInToolsWithoutDeclaredLabelAreLocalized() {
         val tools = knownTools()
         val labels = ToolLabels(tools)
+        // 个人精简版保留的内置工具(网页/通知/渠道相关工具已随功能删除)
         val names = listOf(
-            "phone_open_link", "spawn_agent", "schedule_task", "profile_edit", "do_each", "history_read", "notices_read",
-            "view_user_screen", "view_past_screens", "phone_describe", "web_describe", "phone_find_visually", "web_find_visually",
-            "web_script", "web_interact", "task_memory_search", "task_memory_timeline", "task_memory_step",
+            "phone_open_link", "spawn_agent", "schedule_task", "profile_edit", "do_each", "history_read",
+            "view_user_screen", "view_past_screens", "phone_describe", "phone_find_visually",
+            "task_memory_search", "task_memory_timeline", "task_memory_step",
             "update_device_directory_description",
         )
         for (name in names) {
