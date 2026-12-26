@@ -109,22 +109,27 @@ jobs:
             if [ -f app-test.log ]; then
               echo '#### Kotlin / Gradle errors'
               echo '```'
-              grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference)' app-test.log | head -n 80 || true
+              grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference|> Task .* FAILED)' app-test.log | head -n 80 || true
               echo '```'
-              # 同时发成 annotation:公开可读,不用登录也能看到具体错误行。
-              grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference)' app-test.log | head -n 25 | while IFS= read -r line; do
-                line="${line//%/%25}"
-                line="${line//$'\r'/%0D}"
-                echo "::error title=app-test::$line"
-              done || true
               echo '#### Log tail'
               echo '```'
-              tail -n 100 app-test.log || true
+              tail -n 120 app-test.log || true
               echo '```'
             else
               echo 'app-test.log not found (Gradle may have failed before the test task).'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+          # 同时发成 annotation:公开可读,不用登录也能看到具体错误行。
+          if [ -f app-test.log ]; then
+            grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference|> Task .* FAILED)' app-test.log | head -n 30 | while IFS= read -r line; do
+              line="${line//%/%25}"
+              echo "::error title=app-test::$line"
+            done || true
+            tail -n 25 app-test.log | while IFS= read -r line; do
+              line="${line//%/%25}"
+              echo "::error title=app-tail::$line"
+            done || true
+          fi
 
       - name: Run core tests
         if: ${{ env.RUN_CORE_TESTS == 'true' }}
@@ -141,22 +146,26 @@ jobs:
             if [ -f core-test.log ]; then
               echo '#### Kotlin / Gradle errors'
               echo '```'
-              grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference)' core-test.log | head -n 80 || true
+              grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference|> Task .* FAILED)' core-test.log | head -n 80 || true
               echo '```'
-              # 同时发成 annotation:公开可读,不用登录也能看到具体错误行。
-              grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference)' core-test.log | head -n 25 | while IFS= read -r line; do
-                line="${line//%/%25}"
-                line="${line//$'\r'/%0D}"
-                echo "::error title=core-test::$line"
-              done || true
               echo '#### Log tail'
               echo '```'
-              tail -n 100 core-test.log || true
+              tail -n 120 core-test.log || true
               echo '```'
             else
               echo 'core-test.log not found.'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ -f core-test.log ]; then
+            grep -E '(^e: |FAILURE:|What went wrong|Execution failed|Could not |Unresolved reference|> Task .* FAILED)' core-test.log | head -n 30 | while IFS= read -r line; do
+              line="${line//%/%25}"
+              echo "::error title=core-test::$line"
+            done || true
+            tail -n 25 core-test.log | while IFS= read -r line; do
+              line="${line//%/%25}"
+              echo "::error title=core-tail::$line"
+            done || true
+          fi
 
       - name: Lint
         if: ${{ env.RUN_LINT == 'true' }}
