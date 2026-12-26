@@ -169,8 +169,7 @@ class PlansScreenTest {
             e.reason
         }
         assertEquals(PlanValidation.InvalidReminderLink, reason)
-        assertEquals(tr(R.string.plans_error_reminder_link), planValidationText(reason))
-        assertTrue(planValidationText(reason).isNotBlank())
+        // 文案由 @Composable planValidationText 在界面上渲染;JVM 单测只核对校验原因。
         // 恰好 4000 字可以保存(trim 后)
         val ok = editedTrigger(
             reminderDraft().copy(reminderLinkGoal = "长".repeat(4_000)),

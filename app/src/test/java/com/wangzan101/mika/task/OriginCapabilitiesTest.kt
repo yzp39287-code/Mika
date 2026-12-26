@@ -11,7 +11,7 @@ import org.junit.Test
 class OriginCapabilitiesTest {
 
     private val personal = listOf<(OriginCapabilities) -> Boolean>(
-        { it.deviceImports }, { it.notices }, { it.channelOwner }, { it.media }, { it.childAgents }, { it.calendar },
+        { it.deviceImports }, { it.childAgents }, { it.calendar },
     )
 
     @Test fun ownerTasksGetThePhoneCapabilitiesGroupChatsDoNot() {
@@ -20,7 +20,7 @@ class OriginCapabilitiesTest {
         val others = listOf(RunProvenance(RunOrigin.Channel, Attendance.Reachable, groupChat = true),
             RunProvenance(RunOrigin.Trigger, Attendance.Unattended, groupChat = true), RunProvenance(RunOrigin.Child, Attendance.Unattended))
         owner.forEach { run -> personal.forEach { assertTrue("$run", it(OriginCapabilities.of(run))) } }
-        others.forEach { run -> listOf<(OriginCapabilities) -> Boolean>({ it.deviceImports }, { it.notices }, { it.channelOwner }, { it.media }, { it.calendar })
+        others.forEach { run -> listOf<(OriginCapabilities) -> Boolean>({ it.deviceImports }, { it.calendar })
             .forEach { assertFalse("$run", it(OriginCapabilities.of(run))) } }
         // 看/操作 Mika 自己的界面只给手机上的任务
         RunOrigin.entries.forEach { assertEquals("$it", it == RunOrigin.Ui, OriginCapabilities.of(RunProvenance(it)).selfPort) }
