@@ -59,10 +59,12 @@ class ThinkingPolicyTest {
     }
 
     @Test fun nonForcedModelsKeepNone() {
-        // DeepSeek、未登记模型:原样保留,不回归 none
+        // DeepSeek、未登记且没有强制目录声明的模型:原样保留,不回归 none
         assertEquals("none", ThinkingPolicy.sanitizeEffort("DeepSeek-V4", "none"))
         assertEquals("none", ThinkingPolicy.sanitizeEffort("DeepSeek-V4", "none", listOf("none", "low", "high", "max")))
-        assertEquals("none", ThinkingPolicy.sanitizeEffort("other-model", "none", listOf("low", "high")))
+        assertEquals("none", ThinkingPolicy.sanitizeEffort("other-model", "none"))
+        // 目录声明了非空档位却不含 none:算强制思考,不接受 none(与 sanitizeDropsOffAndUnknownValuesForForcedModels 同一规则)
+        assertNull(ThinkingPolicy.sanitizeEffort("other-model", "none", listOf("low", "high")))
         assertFalse(ThinkingPolicy.alwaysThinks("DeepSeek-V4"))
         assertFalse(ThinkingPolicy.alwaysThinks("DeepSeek-V4", listOf("none", "low", "high", "max")))
         assertFalse(ThinkingPolicy.isBannedEffort("DeepSeek-V4", "none"))
