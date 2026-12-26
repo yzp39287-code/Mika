@@ -159,7 +159,7 @@ private val SCREEN_VERBS_MOVED = mapOf(
 )
 
 /** 除了前缀,其余部分也改过的(现在的名字 → 最早的名字;第二次改名的屏幕工具最早是几块屏共用的那个名字)。 */
-private val RENAMED = SCREEN_VERBS_MOVED.flatMap { (old, now) -> listOf("${PHONE}_$now" to old) }
+private val RENAMED: Map<String, String> = SCREEN_VERBS_MOVED.map { (old, now) -> "${PHONE}_$now" to old }.toMap()
 
 /**
  * 整个换了名字的(以前的名字 → 现在的名字)。一个拆成知识、技能两个的列两个:模型调旧名时按参数挑(见 [LegacyNames.replacements]),
